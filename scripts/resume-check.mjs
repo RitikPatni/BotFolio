@@ -235,7 +235,11 @@ async function main() {
   let denylistStatus = denylist.status;
   let scannedPdfText = false;
 
-  if (denylist.status === "missing") {
+  if (denylist.status === "unset") {
+    console.warn(
+      "[resume-check] WARNING: RESUME_PRIVACY_DENYLIST is not set; skipping literal denylist scan (expected in CI).",
+    );
+  } else if (denylist.status === "missing") {
     console.warn(
       "[resume-check] WARNING: privacy denylist file not found; skipping literal denylist scan (expected in CI).",
     );

@@ -289,7 +289,11 @@ async function main() {
   const chromeBin = await findChrome();
   const source = await readResumeSource(rootDir);
   const denylist = await loadPrivacyDenylist();
-  if (denylist.status === "missing") {
+  if (denylist.status === "unset") {
+    console.warn(
+      "[resume-pdf] WARNING: RESUME_PRIVACY_DENYLIST is not set; skipping literal denylist scan (expected in CI).",
+    );
+  } else if (denylist.status === "missing") {
     console.warn(
       "[resume-pdf] WARNING: privacy denylist file not found; skipping literal denylist scan (expected in CI).",
     );

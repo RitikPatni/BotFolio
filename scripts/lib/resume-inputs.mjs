@@ -9,8 +9,6 @@ export const RESUME_PDF_DIST_PATH = "dist/ritik-patni-resume.pdf";
 export const RESUME_LOCK_PATH = "src/data/resume-pdf.lock.json";
 export const RESUME_OG_DIST_PATH = "dist/og/resume.png";
 export const RESUME_OG_SOURCE_PATH = "src/pages/og/resume.png.ts";
-export const DEFAULT_DENYLIST_PATH =
-  "/root/.hermes/profiles/donna/data/private/resume-privacy-denylist.txt";
 
 export const RESUME_INPUT_FILES = [
   "src/content/resume/resume.md",
@@ -162,7 +160,7 @@ export function normalizeUrlForComparison(url) {
 
 const COMMON_PRIVACY_PATTERNS = [
   { name: "tel: URI", re: /tel:/i },
-  { name: "+91 country code", re: /\+91\b/ },
+  { name: "+91 country code", re: /\+91/ },
   {
     name: "10-digit Indian mobile number",
     re: /(?<!\d)[6-9]\d{4}[\s-]?\d{5}(?!\d)/,
@@ -198,11 +196,7 @@ export function checkPrivacyPatterns(
 }
 
 export function resolveDenylistPath() {
-  return (
-    process.env.RESUME_PRIVACY_DENYLIST ||
-    process.env.RESUME_PRIVATE_STRINGS ||
-    DEFAULT_DENYLIST_PATH
-  );
+  return process.env.RESUME_PRIVACY_DENYLIST?.trim() || null;
 }
 
 /**
@@ -211,6 +205,9 @@ export function resolveDenylistPath() {
  */
 export async function loadPrivacyDenylist() {
   const filePath = resolveDenylistPath();
+  if (!filePath) {
+    return { status: "unset", path: null, entries: [] };
+  }
   if (!existsSync(filePath)) {
     return { status: "missing", path: filePath, entries: [] };
   }
