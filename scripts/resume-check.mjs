@@ -240,8 +240,8 @@ async function main() {
       "[resume-check] WARNING: RESUME_PRIVACY_DENYLIST is not set; skipping literal denylist scan (expected in CI).",
     );
   } else if (denylist.status === "missing") {
-    console.warn(
-      "[resume-check] WARNING: privacy denylist file not found; skipping literal denylist scan (expected in CI).",
+    failures.push(
+      "RESUME_PRIVACY_DENYLIST is set, but the file is missing or unreadable.",
     );
   } else if (denylist.status === "empty") {
     failures.push("Privacy denylist file exists but contains no entries.");

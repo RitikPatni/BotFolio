@@ -294,9 +294,10 @@ async function main() {
       "[resume-pdf] WARNING: RESUME_PRIVACY_DENYLIST is not set; skipping literal denylist scan (expected in CI).",
     );
   } else if (denylist.status === "missing") {
-    console.warn(
-      "[resume-pdf] WARNING: privacy denylist file not found; skipping literal denylist scan (expected in CI).",
+    console.error(
+      "[resume-pdf] RESUME_PRIVACY_DENYLIST is set, but the file is missing or unreadable.",
     );
+    process.exit(1);
   } else if (denylist.status === "empty") {
     console.error("[resume-pdf] Privacy denylist file exists but is empty.");
     process.exit(1);

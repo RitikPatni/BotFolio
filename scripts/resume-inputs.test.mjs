@@ -1,4 +1,7 @@
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import test from "node:test";
 import {
   checkPrivacyPatterns,
@@ -67,4 +70,41 @@ test("denylist path comes only from RESUME_PRIVACY_DENYLIST and skips cleanly wh
       process.env.RESUME_PRIVACY_DENYLIST = prev;
     }
   }
+});
+
+test("RESUME_PRIVACY_DENYLIST set to a missing temp path fails non-zero", async () => {
+  const missingPath = join(
+    tmpdir(),
+    `botfolio-missing-denylist-${process.pid}-${Date.now()}.txt`,
+  );
+  const prev = process.env.RESUME_PRIVACY_DENYLIST;
+  try {
+    process.env.RESUME_PRIVACY_DENYLIST = missingPath;
+    const loaded = await loadPrivacyDenylist();
+    assert.equal(loaded.status, "missing");
+  } finally {
+    if (prev === undefined) {
+      delete process.env.RESUME_PRIVACY_DENYLIST;
+    } else {
+      process.env.RESUME_PRIVACY_DENYLIST = prev;
+    }
+  }
+
+  let failed = false;
+  let stderr = "";
+  try {
+    execFileSync(process.execPath, ["scripts/resume-check.mjs"], {
+      encoding: "utf8",
+      stdio: "pipe",
+      env: { ...process.env, RESUME_PRIVACY_DENYLIST: missingPath },
+    });
+  } catch (error) {
+    failed = true;
+    stderr = String(error.stderr ?? "");
+  }
+  assert.equal(failed, true, "resume-check.mjs must exit non-zero on missing denylist");
+  assert.match(
+    stderr,
+    /RESUME_PRIVACY_DENYLIST is set, but the file is missing or unreadable/,
+  );
 });
