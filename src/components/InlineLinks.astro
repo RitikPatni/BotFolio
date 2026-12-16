@@ -1,0 +1,41 @@
+---
+interface Props {
+  text: string;
+  linkClass?: string;
+}
+
+const { text, linkClass = "resume__inline-link" } = Astro.props;
+
+type Token =
+  | { type: "text"; value: string }
+  | { type: "link"; label: string; href: string };
+
+const LINK_RE = /\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)/g;
+const tokens: Token[] = [];
+let cursor = 0;
+
+for (const match of text.matchAll(LINK_RE)) {
+  const index = match.index ?? 0;
+  if (index > cursor) {
+    tokens.push({ type: "text", value: text.slice(cursor, index) });
+  }
+  tokens.push({
+    type: "link",
+    label: match[1],
+    href: match[2],
+  });
+  cursor = index + match[0].length;
+}
+
+if (cursor < text.length) {
+  tokens.push({ type: "text", value: text.slice(cursor) });
+}
+---
+
+{tokens.map((token) =>
+  token.type === "link" ? (
+    <a class={linkClass} href={token.href}>{token.label}</a>
+  ) : (
+    token.value
+  ),
+)}

@@ -1,0 +1,225 @@
+/* ==========================================================================
+   /resume A4 print stylesheet — also drives the Chromium-generated PDF.
+   Imported only by src/pages/resume/index.astro so @page ships on /resume only.
+   The hex values below are the approved Doop canvas `print` theme (forced light
+   white paper + dark ink regardless of screen dark theme) and belong only here.
+   ========================================================================== */
+
+@page {
+  size: A4 portrait;
+  margin: 12mm 14mm;
+}
+
+@media print {
+  :root[data-theme]:has(.resume) {
+    color-scheme: light;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+    --bg: #ffffff;
+    --bg-soft: #ffffff;
+    --text: #18191a;
+    --text-muted: #36393c;
+    --text-dim: #525659;
+    --line: #d2d4d2;
+    --accent-start: #8a3216;
+    --accent-text: #8a3216;
+  }
+
+  :root:has(.resume) {
+    .base-layout__header,
+    .base-layout__footer,
+    .base-layout__skip-link,
+    .resume__action {
+      display: none;
+    }
+
+    .base-layout,
+    .base-layout__main {
+      min-block-size: 0;
+      background: var(--bg);
+    }
+
+    .base-layout__main {
+      padding: 0;
+      inline-size: 100%;
+      max-inline-size: none;
+    }
+  }
+
+  .resume {
+    max-inline-size: none;
+    padding: 0;
+    display: grid;
+    gap: 12px;
+
+    & &__hero {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto;
+      grid-template-areas:
+        "name location"
+        "role role"
+        "links links";
+      align-items: baseline;
+      gap: 4px 16px;
+      padding-block-end: 9px;
+      border-bottom: 1.5px solid var(--text);
+    }
+
+    & &__id,
+    & &__contact {
+      display: contents;
+    }
+
+    & &__name {
+      grid-area: name;
+      font-size: 26px;
+      font-weight: 600;
+      line-height: 1.1;
+      letter-spacing: -0.025em;
+    }
+
+    & &__location {
+      grid-area: location;
+      justify-self: end;
+      font-size: 12px;
+      line-height: 1.3;
+      white-space: nowrap;
+    }
+
+    & &__role {
+      grid-area: role;
+      font-size: 12.5px;
+      line-height: 1.32;
+    }
+
+    & &__links {
+      grid-area: links;
+      gap: 2px 16px;
+      padding-block-start: 2px;
+    }
+
+    & &__contact-link {
+      min-block-size: 0;
+      min-inline-size: 0;
+      font-size: 11.5px;
+      line-height: 1.3;
+      text-underline-offset: 0.2em;
+      text-decoration-thickness: 0.75px;
+    }
+
+    & &__section {
+      border-top: none;
+      padding-block-start: 0;
+      margin-block-start: 0;
+      gap: 6px;
+    }
+
+    & &__section-title {
+      font-size: 13.5px;
+      font-weight: 600;
+      line-height: 1.22;
+      letter-spacing: -0.01em;
+      padding-block-end: 3px;
+      border-bottom: 1px solid var(--line);
+      break-after: avoid;
+    }
+
+    & &__summary {
+      font-size: 12px;
+      line-height: 1.4;
+      max-inline-size: none;
+    }
+
+    & &__skills {
+      gap: 3px;
+    }
+
+    & &__skill-row {
+      grid-template-columns: 162px minmax(0, 1fr);
+      gap: 2px 10px;
+    }
+
+    & &__skill-label,
+    & &__skill-items {
+      font-size: 11.75px;
+      line-height: 1.38;
+    }
+
+    & &__experience-list {
+      gap: 10px;
+    }
+
+    & &__earlier-list {
+      gap: 4px;
+    }
+
+    & &__projects {
+      padding-inline-start: 14px;
+      gap: 3px;
+    }
+
+    & &__project-item {
+      font-size: 11.75px;
+      line-height: 1.38;
+      padding-inline-start: 2px;
+    }
+
+    & &__inline-link--project::after,
+    & .resume-entry__company-link::after {
+      display: none;
+    }
+
+    & .resume-entry {
+      gap: 3px;
+      break-inside: avoid;
+    }
+
+    & .resume-entry__head {
+      flex-direction: row;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 4px 12px;
+    }
+
+    & .resume-entry__title {
+      font-size: 12.5px;
+      line-height: 1.28;
+    }
+
+    & .resume-entry__company-link {
+      text-decoration-thickness: 1px;
+    }
+
+    & .resume-entry__meta {
+      font-size: 11.5px;
+      line-height: 1.28;
+      white-space: nowrap;
+    }
+
+    & .resume-entry__bullets {
+      padding-inline-start: 14px;
+      gap: 2.5px;
+    }
+
+    & .resume-entry__bullet {
+      font-size: 11.75px;
+      line-height: 1.38;
+      padding-inline-start: 2px;
+    }
+
+    & .resume-entry--compact {
+      gap: 2px;
+
+      & .resume-entry__title {
+        font-size: 12.25px;
+      }
+
+      & .resume-entry__desc {
+        font-size: 11.75px;
+        line-height: 1.38;
+        padding-block-start: 0;
+        max-inline-size: none;
+      }
+    }
+  }
+}

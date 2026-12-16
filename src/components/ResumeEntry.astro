@@ -1,0 +1,58 @@
+---
+import InlineLinks from "./InlineLinks.astro";
+
+interface Props {
+  company: string;
+  href?: string;
+  qualifier?: string;
+  role: string;
+  start: number;
+  end: number | "Present";
+  location: string;
+  bullets?: string[];
+  description?: string;
+  compact?: boolean;
+}
+
+const {
+  company,
+  href,
+  qualifier,
+  role,
+  start,
+  end,
+  location,
+  bullets,
+  description,
+  compact = false,
+} = Astro.props;
+---
+
+<article class:list={["resume-entry", { "resume-entry--compact": compact }]}>
+  <header class="resume-entry__head">
+    <h3 class="resume-entry__title">{href ? (
+      <a class="resume-entry__company-link" href={href}>{company}</a>
+    ) : (
+      <span class="resume-entry__company">{company}</span>
+    )}{qualifier && <span class="resume-entry__qualifier"> ({qualifier})</span>}<span class="resume-entry__sep" aria-hidden="true">, </span><span class="resume-entry__role">{role}</span></h3>
+    <p class="resume-entry__meta">
+      <span class="resume-entry__dates">{start} – {end}</span>, {location}
+    </p>
+  </header>
+
+  {bullets && bullets.length > 0 && (
+    <ul class="resume-entry__bullets">
+      {bullets.map((bullet) => (
+        <li class="resume-entry__bullet">
+          <InlineLinks text={bullet} />
+        </li>
+      ))}
+    </ul>
+  )}
+
+  {description && (
+    <p class="resume-entry__desc">
+      <InlineLinks text={description} />
+    </p>
+  )}
+</article>

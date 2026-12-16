@@ -67,4 +67,91 @@ const resources = defineCollection({
   }),
 });
 
-export const collections = { blog, newsletter, books, highlights, resources };
+const MONTH_DATE_RE =
+  /\b(?:Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|Jun(?:e)?|Jul(?:y)?|Aug(?:ust)?|Sep(?:t|tember)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)\.?\s+(?:19|20)\d{2}\b/i;
+
+const resumeString = z
+  .string()
+  .min(1)
+  .refine((value) => !/[·•]/.test(value), {
+    message: "Resume strings must not contain middle dots or bullet glyphs.",
+  })
+  .refine((value) => !/tel:/i.test(value), {
+    message: "Resume strings must not contain tel: links.",
+  })
+  .refine((value) => !MONTH_DATE_RE.test(value), {
+    message: "Resume strings must use years-only dates (no month-level dates).",
+  })
+  .refine((value) => !value.includes("—"), {
+    message: "Resume strings must not contain em dashes.",
+  });
+
+const resumeHref = resumeString.refine(
+  (value) => /^https?:\/\//i.test(value) || /^mailto:/i.test(value),
+  { message: "Resume links must be absolute https:// or mailto: URLs." },
+);
+
+const resumeYear = z.number().int().min(1990).max(2100);
+
+const resumeSchema = z.strictObject({
+  name: resumeString,
+  role: resumeString,
+  location: resumeString,
+  contact: z
+    .array(
+      z.strictObject({
+        label: resumeString,
+        href: resumeHref,
+      }),
+    )
+    .min(1),
+  skills: z
+    .array(
+      z.strictObject({
+        category: resumeString,
+        items: resumeString,
+      }),
+    )
+    .min(1),
+  experience: z
+    .array(
+      z.strictObject({
+        company: resumeString,
+        href: resumeHref.optional(),
+        qualifier: resumeString.optional(),
+        role: resumeString,
+        start: resumeYear,
+        end: z.union([resumeYear, z.literal("Present")]),
+        location: resumeString,
+        bullets: z.array(resumeString).min(1),
+      }),
+    )
+    .min(1),
+  earlier: z
+    .array(
+      z.strictObject({
+        company: resumeString,
+        role: resumeString,
+        start: resumeYear,
+        end: z.union([resumeYear, z.literal("Present")]),
+        location: resumeString,
+        description: resumeString,
+      }),
+    )
+    .min(1),
+  projects: z.array(resumeString).min(1),
+});
+
+const resume = defineCollection({
+  loader: glob({ pattern: "**/*.md", base: "./src/content/resume" }),
+  schema: resumeSchema,
+});
+
+export const collections = {
+  blog,
+  newsletter,
+  books,
+  highlights,
+  resources,
+  resume,
+};
