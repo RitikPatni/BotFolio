@@ -180,16 +180,13 @@
   }
 
   &__socials {
+    grid-column: 1 / -1;
     display: flex;
     flex-wrap: wrap;
     /* Row gap clears the links' extended hit areas when they wrap. */
     gap: 1rem 0.5rem;
     align-items: center;
-    justify-content: flex-end;
-
-    @media (max-width: 48rem) {
-      justify-content: center;
-    }
+    justify-content: center;
   }
 
   &__social-link {
