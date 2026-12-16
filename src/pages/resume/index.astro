@@ -3,6 +3,7 @@ import { getCollection } from "astro:content";
 import BaseLayout from "../../layouts/BaseLayout/BaseLayout.astro";
 import ResumeEntry from "../../components/ResumeEntry.astro";
 import InlineLinks from "../../components/InlineLinks.astro";
+import { findResumeGuardViolations } from "../../utils/resume-guard";
 import "./_resume.scss";
 import "./_resume.print.scss";
 
@@ -21,16 +22,10 @@ if (!summary) {
   throw new Error("src/content/resume/resume.md must include a summary body.");
 }
 
-const MONTH_DATE_RE =
-  /\b(?:Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|Jun(?:e)?|Jul(?:y)?|Aug(?:ust)?|Sep(?:t|tember)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)\.?\s+(?:19|20)\d{2}\b/i;
-
-if (
-  /[·•—]/.test(summary) ||
-  /tel:/i.test(summary) ||
-  MONTH_DATE_RE.test(summary)
-) {
+const summaryViolations = findResumeGuardViolations(summary);
+if (summaryViolations.length > 0) {
   throw new Error(
-    "Resume summary contains a disallowed character or date format.",
+    `Resume summary violates guard rule(s): ${summaryViolations.join(", ")}.`,
   );
 }
 ---

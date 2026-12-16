@@ -1,6 +1,7 @@
 import { defineCollection } from "astro:content";
 import { z } from "astro/zod";
 import { glob } from "astro/loaders";
+import { findResumeGuardViolations } from "./utils/resume-guard";
 
 const baseSchema = z.object({
   title: z.string(),
@@ -67,23 +68,16 @@ const resources = defineCollection({
   }),
 });
 
-const MONTH_DATE_RE =
-  /\b(?:Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|Jun(?:e)?|Jul(?:y)?|Aug(?:ust)?|Sep(?:t|tember)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)\.?\s+(?:19|20)\d{2}\b/i;
-
 const resumeString = z
   .string()
   .min(1)
-  .refine((value) => !/[·•]/.test(value), {
-    message: "Resume strings must not contain middle dots or bullet glyphs.",
-  })
-  .refine((value) => !/tel:/i.test(value), {
-    message: "Resume strings must not contain tel: links.",
-  })
-  .refine((value) => !MONTH_DATE_RE.test(value), {
-    message: "Resume strings must use years-only dates (no month-level dates).",
-  })
-  .refine((value) => !value.includes("—"), {
-    message: "Resume strings must not contain em dashes.",
+  .superRefine((value, ctx) => {
+    for (const violation of findResumeGuardViolations(value)) {
+      ctx.addIssue({
+        code: "custom",
+        message: `Resume content violates guard rule: ${violation}.`,
+      });
+    }
   });
 
 const resumeHref = resumeString.refine(
