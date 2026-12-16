@@ -5,6 +5,8 @@ import process from "node:process";
 const distRoot = join(process.cwd(), "dist");
 const failures = [];
 const ignoredRoutes = new Set(["/contact", "/photography/PhotographyLightbox"]);
+const requiredRoutes = ["/resume"];
+const auditedRoutes = new Set();
 
 const walk = async (directory) => {
   const entries = await readdir(directory, { withFileTypes: true });
@@ -103,7 +105,16 @@ try {
   for (const file of files) {
     const route = routeForFile(file);
     const html = await readFile(file, "utf8");
+    if (!ignoredRoutes.has(route)) {
+      auditedRoutes.add(route);
+    }
     checkDocument(route, html);
+  }
+
+  for (const route of requiredRoutes) {
+    if (!auditedRoutes.has(route)) {
+      failures.push(`${route}: required route was not found in dist for a11y audit`);
+    }
   }
 } catch (error) {
   console.error(`Unable to audit built routes: ${error.message}`);
@@ -115,4 +126,10 @@ if (failures.length > 0) {
   process.exit(1);
 }
 
-console.log(JSON.stringify({ ok: true, checked: "all generated HTML routes" }, null, 2));
+console.log(
+  JSON.stringify(
+    { ok: true, checked: "all generated HTML routes", requiredRoutes },
+    null,
+    2,
+  ),
+);
