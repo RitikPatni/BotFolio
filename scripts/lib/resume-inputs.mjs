@@ -14,6 +14,8 @@ export const RESUME_INPUT_FILES = [
   "src/pages/resume/index.astro",
   "src/components/ResumeEntry.astro",
   "src/components/InlineLinks.astro",
+  "src/layouts/BaseLayout/BaseLayout.astro",
+  "src/layouts/BaseLayout/BaseLayout.scss",
   "src/styles/v2-tokens.scss",
   "src/styles/v2-typography.scss",
   "src/styles/field-notes.scss",

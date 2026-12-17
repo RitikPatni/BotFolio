@@ -12,10 +12,14 @@ import {
   computeResumeInputsSha256,
   sha256File,
 } from "./lib/resume-inputs.mjs";
+import { findResumeGuardViolations } from "../src/utils/resume-guard.ts";
 
 const execFileAsync = promisify(execFile);
 const rootDir = process.cwd();
 const distDir = join(rootDir, "dist");
+const resumeSourcePath =
+  process.env.RESUME_SOURCE_PATH ||
+  join(rootDir, "src/content/resume/resume.md");
 const failures = [];
 
 async function walk(directory, suffix) {
@@ -168,7 +172,23 @@ async function main() {
     failures.push("dist/sitemap.xml is missing https://ritikpatni.me/resume");
   }
 
-  // 3. Optional external privacy denylist (HTML + PDF text)
+  // 3. Raw source scan (including YAML comments) + optional external denylist
+  let rawResume = "";
+  if (!existsSync(resumeSourcePath)) {
+    failures.push("Missing src/content/resume/resume.md");
+  } else {
+    rawResume = await readFile(resumeSourcePath, "utf8");
+    for (const violation of findResumeGuardViolations(rawResume)) {
+      failures.push(
+        `src/content/resume/resume.md: raw-file guard violation (${violation})`,
+      );
+    }
+    htmlTargets.push({
+      name: "src/content/resume/resume.md",
+      content: rawResume,
+    });
+  }
+
   const denylist = await scanOptionalDenylist(
     htmlTargets,
     existsSync(distPdfPath) ? distPdfPath : publicPdfPath,
@@ -183,7 +203,7 @@ async function main() {
     JSON.stringify(
       {
         ok: true,
-        checked: "resume hash lock, structure, @page scoping, sitemap, OG, optional denylist",
+        checked: "resume hash lock, structure, @page scoping, sitemap, OG, raw-file guard, optional denylist",
         htmlFilesScanned: htmlFiles.length,
         denylistStatus: denylist.status,
         scannedPdfText: denylist.scannedPdfText,

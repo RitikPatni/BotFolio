@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
@@ -59,4 +60,44 @@ test("resume-check warns when RESUME_PRIVACY_DENYLIST is unset and fails non-zer
     stderr,
     /RESUME_PRIVACY_DENYLIST is set, but the file is missing or unreadable/,
   );
+});
+
+test("resume-check scans raw resume.md including YAML comments for guard and denylist matches", () => {
+  const dir = mkdtempSync(join(tmpdir(), "botfolio-raw-resume-test-"));
+  try {
+    const tempResume = join(dir, "resume.md");
+    const tempDenylist = join(dir, "denylist.txt");
+    writeFileSync(
+      tempResume,
+      "---\nname: Synthetic User\n# +910000000000\n# SYNTHETIC-COMMENT-TOKEN-999\n---\nSummary text.\n",
+      "utf8",
+    );
+    writeFileSync(tempDenylist, "SYNTHETIC-COMMENT-TOKEN-999\n", "utf8");
+
+    let failed = false;
+    let stderr = "";
+    try {
+      execFileSync(process.execPath, ["scripts/resume-check.mjs"], {
+        encoding: "utf8",
+        stdio: "pipe",
+        env: {
+          ...process.env,
+          RESUME_SOURCE_PATH: tempResume,
+          RESUME_PRIVACY_DENYLIST: tempDenylist,
+        },
+      });
+    } catch (error) {
+      failed = true;
+      stderr = String(error.stderr ?? "");
+    }
+
+    assert.equal(failed, true, "resume-check.mjs must fail on disallowed YAML comment");
+    assert.match(stderr, /raw-file guard violation \(\+91 country code\)/);
+    assert.match(
+      stderr,
+      /src\/content\/resume\/resume\.md: matched privacy denylist entry #1 \(value redacted\)/,
+    );
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
