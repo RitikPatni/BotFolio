@@ -132,6 +132,10 @@ async function assertPdfQuality(pdfPath) {
   ]);
 
   const failures = [];
+  const title = infoOut.match(/^Title:\s*(.+)$/m)?.[1]?.trim() ?? "";
+  if (title !== "Ritik Patni, Resume") {
+    failures.push(`Expected PDF Title "Ritik Patni, Resume", got "${title}"`);
+  }
   const pages = Number.parseInt(infoOut.match(/^Pages:\s+(\d+)/m)?.[1] ?? "0", 10);
   if (pages !== 1) failures.push(`Expected 1 PDF page, got ${pages}`);
 

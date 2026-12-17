@@ -31,7 +31,7 @@ if (summaryViolations.length > 0) {
 ---
 
 <BaseLayout
-  title="Resume"
+  title="Ritik Patni, Resume"
   description={data.role}
   path="/resume"
   image="/og/resume.png"
@@ -87,7 +87,6 @@ if (summaryViolations.length > 0) {
         {data.experience.map((job) => (
           <ResumeEntry
             company={job.company}
-            href={job.href}
             qualifier={job.qualifier}
             role={job.role}
             start={job.start}

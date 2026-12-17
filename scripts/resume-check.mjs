@@ -129,6 +129,28 @@ async function main() {
     }
     if (!html.includes("<!--email_off-->")) failures.push("dist/resume.html missing <!--email_off-->");
     if (!html.includes("/og/resume.png")) failures.push("dist/resume.html missing /og/resume.png");
+
+    const expectedTitle = "Ritik Patni, Resume";
+    if (!html.includes(`<title>${expectedTitle}</title>`)) {
+      failures.push(`dist/resume.html missing <title>${expectedTitle}</title>`);
+    }
+    if (!new RegExp(`<meta\\b[^>]*property=["']og:title["'][^>]*content=["']${expectedTitle}["']`, "i").test(html)) {
+      failures.push(`dist/resume.html missing matching og:title="${expectedTitle}"`);
+    }
+
+    const expectedContacts = [
+      "https://linkedin.com/in/ritikpatni",
+      "https://github.com/RitikPatni",
+      "https://ritikpatni.me/blog",
+      "mailto:hi@ritikpatni.me",
+    ];
+    const actualContacts = [...html.matchAll(/<a\b[^>]*class=["'][^"']*\bresume__contact-link\b[^"']*["'][^>]*>/gi)]
+      .map((m) => m[0].match(/\bhref=["']([^"']+)["']/i)?.[1] ?? "");
+    if (JSON.stringify(actualContacts) !== JSON.stringify(expectedContacts)) {
+      failures.push(
+        `dist/resume.html contact link order mismatch: got ${JSON.stringify(actualContacts)}, expected ${JSON.stringify(expectedContacts)}`,
+      );
+    }
   }
 
   if (!existsSync(ogDistPath)) {

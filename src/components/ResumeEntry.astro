@@ -3,7 +3,6 @@ import InlineLinks from "./InlineLinks.astro";
 
 interface Props {
   company: string;
-  href?: string;
   qualifier?: string;
   role: string;
   start: number;
@@ -16,7 +15,6 @@ interface Props {
 
 const {
   company,
-  href,
   qualifier,
   role,
   start,
@@ -30,11 +28,7 @@ const {
 
 <article class:list={["resume-entry", { "resume-entry--compact": compact }]}>
   <header class="resume-entry__head">
-    <h3 class="resume-entry__title">{href ? (
-      <a class="resume-entry__company-link" href={href}>{company}</a>
-    ) : (
-      <span class="resume-entry__company">{company}</span>
-    )}{qualifier && <span class="resume-entry__qualifier"> ({qualifier})</span>}<span class="resume-entry__sep">, </span><span class="resume-entry__role">{role}</span></h3>
+    <h3 class="resume-entry__title"><span class="resume-entry__company">{company}</span>{qualifier && <span class="resume-entry__qualifier"> ({qualifier})</span>}<span class="resume-entry__sep">, </span><span class="resume-entry__role">{role}</span></h3>
     <p class="resume-entry__meta">
       <span class="resume-entry__dates">{start} – {end}</span>, {location}
     </p>

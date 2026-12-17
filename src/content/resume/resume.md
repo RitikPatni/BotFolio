@@ -3,14 +3,14 @@ name: Ritik Patni
 role: Senior Frontend Engineer, React/Next.js, TypeScript, Design Systems, Product UI
 location: Hyderabad, India
 contact:
-  - label: hi@ritikpatni.me
-    href: "mailto:hi@ritikpatni.me"
+  - label: linkedin.com/in/ritikpatni
+    href: "https://linkedin.com/in/ritikpatni"
   - label: github.com/RitikPatni
     href: "https://github.com/RitikPatni"
   - label: ritikpatni.me/blog
     href: "https://ritikpatni.me/blog"
-  - label: linkedin.com/in/ritikpatni
-    href: "https://linkedin.com/in/ritikpatni"
+  - label: hi@ritikpatni.me
+    href: "mailto:hi@ritikpatni.me"
 skills:
   - category: Core
     items: "React, Next.js (App Router, SSR/ISR/SSG), TypeScript, Angular, Vue, JavaScript (ESNext), HTML, CSS, Tailwind"
