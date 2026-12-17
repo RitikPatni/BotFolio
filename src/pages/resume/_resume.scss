@@ -3,7 +3,7 @@
    Specificity note: field-notes.scss declares `:root h1/h2/h3/p/li` at (0,1,1),
    so typography rules here use `.resume .resume__*` (0,2,0) and focus rules
    use (0,3,0) to cleanly override shell defaults.
-   Heading scale (52/44/38/34, 26/24/22/21 at weight 450), 56.5ch reading
+   Heading scale (52/44/38/34, 26/24/22/21 at weight 450), 58ch reading
    measure, and 64rem/48rem/22.5rem tiers are documented exceptions in DESIGN.md.
    ========================================================================== */
 
@@ -71,6 +71,7 @@
     line-height: 1.25;
     text-decoration: none;
     white-space: nowrap;
+    -webkit-user-select: none;
     user-select: none;
     touch-action: manipulation;
     transition:
@@ -177,9 +178,10 @@
     color: var(--text);
   }
 
-  /* 56.5ch instead of 58ch: `ch` is wider in self-hosted Schibsted Grotesk
-     than in the comp's web font, so 56.5ch (~565px) keeps bullet lines <=74
-     characters and matches the approved comp line breaks. */
+  /* 58ch matches the approved unhinted comp (~567.3px where 1ch = 9.781px in
+     Schibsted Grotesk v1.100). Self-hosted and web-font glyph widths are
+     identical; Linux font hinting rounds 1ch to 10.000px, so measure unhinted
+     with --font-render-hinting=none. */
   & &__summary {
     margin: 0;
     font-family: var(--font-body);
@@ -187,7 +189,7 @@
     font-weight: 400;
     line-height: 1.62;
     color: var(--text-muted);
-    max-inline-size: 56.5ch;
+    max-inline-size: 58ch;
   }
 
   & &__skills {
@@ -220,7 +222,7 @@
     font-weight: 400;
     line-height: 1.55;
     color: var(--text-muted);
-    max-inline-size: 56.5ch;
+    max-inline-size: 58ch;
     text-wrap: pretty;
   }
 
@@ -240,7 +242,7 @@
     padding-inline-start: 1.125rem;
     display: grid;
     gap: 0.5rem;
-    max-inline-size: 56.5ch;
+    max-inline-size: 58ch;
   }
 
   & &__project-item {
@@ -345,7 +347,7 @@
     padding-inline-start: 1.125rem;
     display: grid;
     gap: 0.5rem;
-    max-inline-size: 56.5ch;
+    max-inline-size: 58ch;
   }
 
   & .resume-entry__bullet {
@@ -372,7 +374,7 @@
     font-weight: 400;
     line-height: 1.62;
     color: var(--text-muted);
-    max-inline-size: 56.5ch;
+    max-inline-size: 58ch;
   }
 
   /* Tablet tier: 48rem <= width < 64rem (exact 768px renders as tablet). */
@@ -395,6 +397,10 @@
 
     & &__role {
       font-size: 1.0625rem;
+    }
+
+    & &__action {
+      padding-block-start: 0.25rem;
     }
 
     & &__location {
@@ -566,6 +572,7 @@
     & .resume-entry__desc {
       font-size: 0.9375rem;
       line-height: 1.58;
+      padding-block-start: 0.125rem;
       max-inline-size: none;
     }
   }

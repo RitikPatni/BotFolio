@@ -189,6 +189,7 @@ async function main() {
     const args = [
       "--headless",
       "--disable-gpu",
+      "--font-render-hinting=none",
       "--no-pdf-header-footer",
       `--user-data-dir=${join(tempDir, "profile")}`,
       "--virtual-time-budget=5000",
