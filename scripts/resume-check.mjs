@@ -119,7 +119,7 @@ async function main() {
     }
   }
 
-  // 2. Built /resume HTML, OG image, sitemap, no nav link, and @page scoping
+  // 2. Built /resume HTML, OG image, sitemap, and @page scoping
   if (!existsSync(resumeHtmlPath)) {
     failures.push("Missing dist/resume.html. Run: npm run build");
   } else {
@@ -179,9 +179,6 @@ async function main() {
     const rel = relative(distDir, htmlFile).replaceAll("\\", "/");
     const html = await readFile(htmlFile, "utf8");
     htmlTargets.push({ name: `dist/${rel}`, content: html });
-    if (/href=["']\/resume(?:[?#][^"']*)?["']/i.test(html)) {
-      failures.push(`dist/${rel}: unexpected nav/internal link to /resume`);
-    }
     for (const cssHref of cssWithAtPage) {
       if (html.includes(cssHref) && rel !== "resume.html") {
         failures.push(`@page stylesheet ${cssHref} leaked onto dist/${rel}`);

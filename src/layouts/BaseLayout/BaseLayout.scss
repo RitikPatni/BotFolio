@@ -235,7 +235,7 @@ html[data-theme-switching] *::after {
 }
 
 /* Nav. The links scroll sideways when they outgrow the bar (measured: below
-   ~700px). baseLayout.client.ts flags [data-nav-scroller] with overflow /
+   ~647px with 7 links). baseLayout.client.ts flags [data-nav-scroller] with overflow /
    scrolled / at-end state; the mask fades whichever edge hides links, and the
    hint sits on the faded (transparent) right edge while links remain there. */
 .nav-links {
@@ -243,7 +243,12 @@ html[data-theme-switching] *::after {
   flex-wrap: nowrap;
   gap: 0.125rem;
   min-inline-size: 0;
+  /* overflow-x: auto clips at the padding box. 8px clears the shell's ring
+     (2px outline + 4px offset) on every side; 44 + 16 fills the 60px bar. */
+  padding: var(--size-2);
   overflow-x: auto;
+  /* Tab scrolls a link clear of the left fade and of "More →". */
+  scroll-padding-inline: calc(1.5rem + var(--size-2)) calc(5.5rem + var(--size-2));
   scrollbar-width: none;
   -ms-overflow-style: none;
 
@@ -263,14 +268,25 @@ html[data-theme-switching] *::after {
   &[data-nav-overflowing="true"][data-nav-scrolled="true"][data-nav-at-end="false"] {
     mask-image: linear-gradient(to right, transparent 0, black 1.5rem, black calc(100% - 5.5rem), transparent calc(100% - 3.75rem));
   }
+
+  /* Keyboard only: while a link shows its ring, drop the fade so no part of
+     it is faded out (WCAG 2.4.11). Mouse and tap focus keep the mask. Must
+     stay after the rules above: equal specificity, wins on order. */
+  &[data-nav-overflowing="true"]:has(.nav-link:focus-visible) {
+    mask-image: none;
+  }
 }
 
-/* Transparent block borders pad the tap box to 44px while background-clip
-   keeps the visible pill at its original size. A pseudo-element can't do
-   this here: the scrolling nav clips anything outside the link. */
+/* Transparent block borders pad the tap box while background-clip keeps the
+   visible pill at its original size; min-block-size makes it a full 44px
+   (borders alone gave 43.09 desktop / 42.22 mobile). A pseudo-element can't
+   do this here: the scrolling nav clips anything outside the link. */
 .nav-link {
   position: relative;
   flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  min-block-size: 2.75rem;
   padding: 0.5rem 0.75rem;
   border-block: 0.125rem solid transparent;
   background-clip: padding-box;
@@ -351,6 +367,13 @@ html[data-theme-switching] *::after {
   }
 }
 
+/* Pairs with the :has() mask rule: while a nav link has keyboard focus the
+   hint would sit on top of it. The [hidden] state the script manages is
+   untouched; this only hides it visually. */
+.base-layout__nav-wrap:has(.nav-link:focus-visible) .nav-scroll-hint {
+  display: none;
+}
+
 @media (max-width: 48rem) {
   .base-layout__bar {
     gap: 0.5rem;
@@ -360,7 +383,7 @@ html[data-theme-switching] *::after {
     padding: 0.4rem 0.6rem;
     border-block-width: 0.3rem;
     border-radius: 6px / calc(6px + 0.3rem);
-    font-size: 0.8125rem;
+    font-size: 0.875rem;
 
     &.active::after {
       left: 0.6rem;
