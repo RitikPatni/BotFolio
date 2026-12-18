@@ -1,6 +1,7 @@
 import { defineCollection } from "astro:content";
 import { z } from "astro/zod";
 import { glob } from "astro/loaders";
+import { findResumeGuardViolations } from "./utils/resume-guard";
 
 const baseSchema = z.object({
   title: z.string(),
@@ -67,4 +68,84 @@ const resources = defineCollection({
   }),
 });
 
-export const collections = { blog, newsletter, books, highlights, resources };
+const resumeString = z
+  .string()
+  .min(1)
+  .superRefine((value, ctx) => {
+    for (const violation of findResumeGuardViolations(value)) {
+      ctx.addIssue({
+        code: "custom",
+        message: `Resume content violates guard rule: ${violation}.`,
+      });
+    }
+  });
+
+const resumeHref = resumeString.refine(
+  (value) => /^https?:\/\//i.test(value) || /^mailto:/i.test(value),
+  { message: "Resume links must be absolute https:// or mailto: URLs." },
+);
+
+const resumeYear = z.number().int().min(1990).max(2100);
+
+const resumeSchema = z.strictObject({
+  name: resumeString,
+  role: resumeString,
+  location: resumeString,
+  contact: z
+    .array(
+      z.strictObject({
+        label: resumeString,
+        href: resumeHref,
+      }),
+    )
+    .min(1),
+  skills: z
+    .array(
+      z.strictObject({
+        category: resumeString,
+        items: resumeString,
+      }),
+    )
+    .min(1),
+  experience: z
+    .array(
+      z.strictObject({
+        company: resumeString,
+        href: resumeHref.optional(),
+        qualifier: resumeString.optional(),
+        role: resumeString,
+        start: resumeYear,
+        end: z.union([resumeYear, z.literal("Present")]),
+        location: resumeString,
+        bullets: z.array(resumeString).min(1),
+      }),
+    )
+    .min(1),
+  earlier: z
+    .array(
+      z.strictObject({
+        company: resumeString,
+        role: resumeString,
+        start: resumeYear,
+        end: z.union([resumeYear, z.literal("Present")]),
+        location: resumeString,
+        description: resumeString,
+      }),
+    )
+    .min(1),
+  projects: z.array(resumeString).min(1),
+});
+
+const resume = defineCollection({
+  loader: glob({ pattern: "**/*.md", base: "./src/content/resume" }),
+  schema: resumeSchema,
+});
+
+export const collections = {
+  blog,
+  newsletter,
+  books,
+  highlights,
+  resources,
+  resume,
+};

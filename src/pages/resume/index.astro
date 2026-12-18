@@ -1,0 +1,132 @@
+---
+import { getCollection } from "astro:content";
+import BaseLayout from "../../layouts/BaseLayout/BaseLayout.astro";
+import ResumeEntry from "../../components/ResumeEntry.astro";
+import InlineLinks from "../../components/InlineLinks.astro";
+import { findResumeGuardViolations } from "../../utils/resume-guard";
+import "./_resume.scss";
+import "./_resume.print.scss";
+
+const entries = await getCollection("resume");
+if (entries.length !== 1) {
+  throw new Error(
+    `Expected exactly 1 entry in src/content/resume, found ${entries.length}.`,
+  );
+}
+
+const entry = entries[0];
+const data = entry.data;
+const summary = (entry.body ?? "").trim();
+
+if (!summary) {
+  throw new Error("src/content/resume/resume.md must include a summary body.");
+}
+
+const summaryViolations = findResumeGuardViolations(summary);
+if (summaryViolations.length > 0) {
+  throw new Error(
+    `Resume summary violates guard rule(s): ${summaryViolations.join(", ")}.`,
+  );
+}
+---
+
+<BaseLayout
+  title="Ritik Patni, Resume"
+  description={data.role}
+  path="/resume"
+  image="/og/resume.png"
+>
+  <article class="resume" aria-label="Resume">
+    <header class="resume__hero">
+      <div class="resume__id">
+        <h1 class="resume__name">{data.name}</h1>
+        <p class="resume__role">{data.role}</p>
+      </div>
+
+      <address class="resume__contact">
+        <p class="resume__location">{data.location}</p>
+        <div class="resume__links">
+          {/* Cloudflare Email Obfuscation rewrites addresses to "[email protected]"
+              and only decodes them on a full page load, so they stay garbled after a
+              router navigation. email_off opts these links out. */}
+          <Fragment set:html="<!--email_off-->" />
+          {data.contact.map((item) => (
+            <a class="resume__contact-link" href={item.href}>{item.label}</a>
+          ))}
+          <Fragment set:html="<!--/email_off-->" />
+        </div>
+      </address>
+
+      <div class="resume__action">
+        <a class="resume__download" href="/ritik-patni-resume.pdf" download>
+          Download PDF
+        </a>
+      </div>
+    </header>
+
+    <section class="resume__section" aria-labelledby="resume-summary">
+      <h2 id="resume-summary" class="resume__section-title">Summary</h2>
+      <p class="resume__summary">{summary}</p>
+    </section>
+
+    <section class="resume__section" aria-labelledby="resume-skills">
+      <h2 id="resume-skills" class="resume__section-title">Skills</h2>
+      <dl class="resume__skills">
+        {data.skills.map((skill) => (
+          <div class="resume__skill-row">
+            <dt class="resume__skill-label">{skill.category}</dt>
+            <dd class="resume__skill-items">{skill.items}</dd>
+          </div>
+        ))}
+      </dl>
+    </section>
+
+    <section class="resume__section" aria-labelledby="resume-experience">
+      <h2 id="resume-experience" class="resume__section-title">Experience</h2>
+      <div class="resume__experience-list">
+        {data.experience.map((job) => (
+          <ResumeEntry
+            company={job.company}
+            qualifier={job.qualifier}
+            role={job.role}
+            start={job.start}
+            end={job.end}
+            location={job.location}
+            bullets={job.bullets}
+          />
+        ))}
+      </div>
+    </section>
+
+    <section class="resume__section" aria-labelledby="resume-earlier">
+      <h2 id="resume-earlier" class="resume__section-title">Earlier experience</h2>
+      <div class="resume__earlier-list">
+        {data.earlier.map((job) => (
+          <ResumeEntry
+            company={job.company}
+            role={job.role}
+            start={job.start}
+            end={job.end}
+            location={job.location}
+            description={job.description}
+            compact
+          />
+        ))}
+      </div>
+    </section>
+
+    <section class="resume__section" aria-labelledby="resume-projects">
+      <h2 id="resume-projects" class="resume__section-title">Projects</h2>
+      <ul class="resume__projects">
+        {data.projects.map((project) => (
+          <li class="resume__project-item">
+            <InlineLinks
+              text={project}
+              linkClass="resume__inline-link resume__inline-link--project"
+            />
+          </li>
+        ))}
+      </ul>
+    </section>
+  </article>
+</BaseLayout>
