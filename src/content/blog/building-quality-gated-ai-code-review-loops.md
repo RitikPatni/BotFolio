@@ -5,10 +5,7 @@ date: "2026-08-07"
 draft: false
 tags:
   - "ai"
-  - "code-review"
-  - "workflow"
-  - "quality"
-  - "multi-model"
+  - "devtools"
 category: "blog"
 ---
 AI coding agents are fast. They are also wrong often enough that speed without verification becomes a liability. The problem is not generation; it is allowing generated code to receive one cursory pass and land in a repository unchecked.

@@ -4,7 +4,7 @@ description: "Tally marks are written differently in different parts of the worl
 date: "2021-06-21"
 draft: false
 tags:
-  - "obsidian-import"
+  - "notes"
 category: "blog"
 ---
 Tally marks are written differently in different parts of the world. The Reddit guide below shows them side by side.

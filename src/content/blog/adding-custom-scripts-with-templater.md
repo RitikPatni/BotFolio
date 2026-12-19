@@ -4,8 +4,7 @@ description: "I learned how we can create custom scripts in Obsidian with templa
 date: "2021-06-23"
 draft: false
 tags:
-  - "obsidian-import"
-  - "til"
+  - "obsidian"
 category: "blog"
 ---
 I learned how we can create custom scripts in Obsidian with templater and now it opens another set of possible things that I can do with obsidian.

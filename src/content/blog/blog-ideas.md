@@ -4,7 +4,7 @@ description: "1. Releases with Commitizen and Sentry"
 date: "2021-05-10"
 draft: true
 tags:
-  - "obsidian-import"
+  - "notes"
 category: "blog"
 ---
 1. Releases with Commitizen and Sentry

@@ -4,7 +4,7 @@ description: "In order to set a custom domain you need to create a `netlify.toml
 date: "2021-09-21"
 draft: false
 tags:
-  - "obsidian-import"
+  - "obsidian"
 category: "blog"
 ---
 ## Custom Domains with Obsidian Publish and Netlify
