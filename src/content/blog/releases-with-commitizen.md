@@ -4,7 +4,7 @@ description: "Release management on the web with Husky, S3, Commitizen, and a CI
 date: "2021-05-10"
 draft: false
 tags:
-  - "obsidian-import"
+  - "devtools"
 category: "blog"
 ---
 - Part 1: Husky

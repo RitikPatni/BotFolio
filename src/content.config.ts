@@ -2,6 +2,7 @@ import { defineCollection } from "astro:content";
 import { z } from "astro/zod";
 import { glob } from "astro/loaders";
 import { findResumeGuardViolations } from "./utils/resume-guard";
+import { BLOG_TAGS } from "./config/tags";
 
 const baseSchema = z.object({
   title: z.string(),
@@ -20,6 +21,7 @@ const highlightsSchema = baseSchema.extend({
 const blog = defineCollection({
   loader: glob({ pattern: "**/*.md", base: "./src/content/blog" }),
   schema: baseSchema.extend({
+    tags: z.array(z.enum(BLOG_TAGS)).min(1).max(2),
     source_url: z.string().default(""),
     source_type: z.string().default(""),
     source_title: z.string().default(""),

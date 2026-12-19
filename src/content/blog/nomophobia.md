@@ -4,8 +4,7 @@ description: "Nomophobia is the fancy term for the fear of being without Cell Ph
 date: "2021-07-08"
 draft: false
 tags:
-  - "obsidian-import"
-  - "til"
+  - "notes"
 category: "blog"
 ---
 Nomophobia is the fancy term for the fear of being without Cell Phone

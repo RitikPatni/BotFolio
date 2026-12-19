@@ -4,8 +4,7 @@ description: "Learned about obsidian `garbleText` which can hide all the text in
 date: "2021-06-22"
 draft: false
 tags:
-  - "obsidian-import"
-  - "til"
+  - "obsidian"
 category: "blog"
 ---
 Learned about obsidian `garbleText` which can hide all the text in the Obsidian Window. This can come in handy when you want to show the overview of your obsidian but are not sure but also want to make sure to not show content.

@@ -4,8 +4,7 @@ description: "Using multiple images and gradients in a single CSS background dec
 date: "2021-06-30"
 draft: false
 tags:
-  - "css"
-  - "til"
+  - "frontend"
 category: "blog"
 ---
 Today I discovered a clever trick with CSS background images. It's possible to have multiple images in a single `background-image` declaration, which is unique and can come in handy for many use cases.

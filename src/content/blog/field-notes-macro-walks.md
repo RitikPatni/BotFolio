@@ -5,7 +5,6 @@ date: "2021-06-17"
 draft: true
 tags:
   - "photography"
-  - "macro"
 category: "blog"
 ---
 Draft note. This should stay hidden from the live blog listing.
