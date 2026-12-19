@@ -42,6 +42,47 @@
     }
   }
 
+  /* Resume / Uses doors above #connect: the Home ledger's link style. */
+  &__links {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0.25rem 1.5rem;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  &__link {
+    box-sizing: border-box;
+    display: inline-flex;
+    align-items: baseline;
+    gap: 0.6rem;
+    min-block-size: 2.75rem;
+    padding-block: 0.5rem;
+    border-bottom: 1px solid var(--line);
+    font-family: var(--font-ui);
+    font-size: 1rem;
+    color: var(--text);
+    text-decoration: none;
+    transition: border-color var(--dur-fast) var(--ease-soft), color var(--dur-fast) var(--ease-soft);
+
+    /* Pointer only: on touch, :hover sticks after the tap. */
+    @media (hover: hover) and (pointer: fine) {
+      &:hover {
+        border-color: var(--accent-start);
+        color: var(--accent-text);
+      }
+    }
+  }
+
+  &__link-arrow {
+    font-family: var(--font-meta);
+    font-style: italic;
+    font-size: 0.94rem;
+    color: var(--text-muted);
+  }
+
   &__tags {
     display: flex;
     flex-wrap: wrap;

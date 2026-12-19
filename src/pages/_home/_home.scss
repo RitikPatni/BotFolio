@@ -65,9 +65,12 @@
     text-decoration: none;
     transition: border-color var(--dur-base) var(--ease-soft), color var(--dur-base) var(--ease-soft);
 
-    &:hover {
-      border-color: var(--accent-start);
-      color: var(--accent-text);
+    /* Pointer only: on touch, :hover sticks after the tap. */
+    @media (hover: hover) and (pointer: fine) {
+      &:hover {
+        border-color: var(--accent-start);
+        color: var(--accent-text);
+      }
     }
   }
 }
@@ -216,7 +219,7 @@
   }
 
   .index-hero__ledger {
-    gap: 0.25rem 1.5rem;
+    gap: 0.25rem var(--size-2);
   }
 }
 
