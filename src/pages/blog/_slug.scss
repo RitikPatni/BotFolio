@@ -8,7 +8,7 @@
   }
 
   &-meta {
-    font-size: 0.85rem;
+    font-size: 0.875rem; /* 14px floor (was 13.6px) */
     font-weight: 400;
     color: var(--text-dim);
     margin: 0 0 1rem;
@@ -19,6 +19,50 @@
 
   &-lead {
     max-width: 640px;
+  }
+}
+
+/* .page-hero clips for its glow; --gradient-hero is none in both themes,
+   so let a focus ring on a wrapped topic link show (it clipped 6px at 320). */
+.page-hero.slug-hero {
+  overflow: visible;
+}
+
+/* Lines break only at the em-space separators, never inside "1 min read",
+   a date or the topic group. */
+.slug-hero-meta__item,
+.slug-hero-topics {
+  white-space: nowrap;
+}
+
+/* Active topics: prose-style links at meta scale. */
+.slug-hero-topic {
+  position: relative;
+  color: var(--text-muted);
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-decoration-color: var(--text-dim);
+  text-underline-offset: 3px;
+  transition:
+    color var(--dur-fast) var(--ease-soft),
+    text-decoration-color var(--dur-fast) var(--ease-soft);
+
+  /* 44px hit area, centred; short labels widen to 44px. */
+  &::after {
+    content: "";
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    inline-size: max(100%, 2.75rem);
+    block-size: 2.75rem;
+    translate: -50% -50%;
+  }
+
+  @media (hover: hover) and (pointer: fine) {
+    &:hover {
+      color: var(--accent-text);
+      text-decoration-color: var(--accent-start);
+    }
   }
 }
 

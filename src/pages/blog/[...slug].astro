@@ -8,16 +8,25 @@ import { formatDisplayDate } from "../../utils/date";
 import { excerpt, stripMarkdown } from "../../utils/excerpt";
 import { slugOf } from "../../utils/slug";
 import { documentUri } from "../../utils/standardSite.mjs";
+import { getTagPages } from "../../utils/tagPages";
 
 export async function getStaticPaths() {
   const posts = await getCollection("blog", ({ data }) => !data.draft);
+  /* Only topics with a page link, so a post never points at a missing /tags/<slug>. */
+  const topicLabels = new Map((await getTagPages()).map(({ tag, label }) => [tag, label]));
   return posts.map((post) => ({
     params: { slug: post.id.replace(/\.md$/, "") },
-    props: { post },
+    props: {
+      post,
+      topics: post.data.tags.flatMap((tag) => {
+        const label = topicLabels.get(tag);
+        return label ? [{ href: `/tags/${tag}`, label }] : [];
+      }),
+    },
   }));
 }
 
-const { post } = Astro.props;
+const { post, topics } = Astro.props;
 const { Content } = await render(post);
 const reading = readingTimeMinutes(post.body ?? "");
 /* Imported descriptions are often the post's opening sentence; showing it as
@@ -55,7 +64,11 @@ import "./_floating-like.scss";
   <section class="slug-hero page-hero page-hero--detail">
     <div class="slug-hero-content page-hero__inner">
       <p class="slug-hero-meta page-hero__meta">
-        {formatDisplayDate(post.data.date)}&emsp;{post.data.authors.join(" & ")}&emsp;{reading} min read
+        <span class="slug-hero-meta__item">{formatDisplayDate(post.data.date)}</span>&emsp;<span class="slug-hero-meta__item">{post.data.authors.join(" & ")}</span>&emsp;<span class="slug-hero-meta__item">{reading} min read</span>{topics.length > 0 && (
+          <Fragment>&emsp;<span class="slug-hero-topics"><span class="visually-hidden">Topics: </span>{topics.map((topic, i) => (
+            <Fragment>{i > 0 && ", "}<a class="slug-hero-topic" href={topic.href}>{topic.label}</a></Fragment>
+          ))}</span></Fragment>
+        )}
       </p>
       <h1 class="slug-hero-title page-hero__title">{post.data.title}</h1>
       {showLead && <p class="slug-hero-lead page-hero__lead">{excerpt(post.data.description)}</p>}
