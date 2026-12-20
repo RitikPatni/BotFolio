@@ -27,7 +27,7 @@ const rowsByYear = years.map((year) => ({
   rows: rows.filter((row) => toDate(row.date).getUTCFullYear() === year),
 }));
 ---
-<BaseLayout title={label} description={description} path={`/tags/${tag}`}>
+<BaseLayout title={`${label} | Topics`} description={description} path={`/tags/${tag}`}>
   <div class="tags-page">
     <section class="page-hero page-hero--standard tags-hero">
       <div class="page-hero__inner">

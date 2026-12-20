@@ -159,8 +159,11 @@
 /* Filter pills */
 .blog-filters {
   display: flex;
+  flex-wrap: wrap;
+  align-items: center;
   justify-content: flex-start;
-  gap: 0.5rem;
+  gap: 1rem 0.5rem; /* row-gap 1rem keeps wrapped hit areas apart (overlap was 47.87px² at 390 with .75rem) */
+  max-inline-size: 54rem; /* the list column, so "Topics →" ends on the row edge */
   padding: 0 0 2rem;
 }
 
@@ -169,7 +172,7 @@
   padding: 0.35rem 0.85rem;
   border: 1px solid var(--line);
   border-radius: var(--radius-round);
-  font-size: 0.85rem;
+  font-size: 0.875rem; /* 14px floor (was 13.6px) */
   font-weight: 400;
   color: var(--text-muted);
   text-decoration: none;
@@ -196,5 +199,36 @@
     color: var(--text);
     background: color-mix(in srgb, var(--accent-start) 8%, transparent);
     border-color: color-mix(in srgb, var(--accent-start) 40%, var(--line));
+  }
+}
+
+/* Navigation, not a fifth filter: it closes the row on the right. Same voice as .tags-back. */
+.blog-topics-link {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  margin-inline-start: auto;
+  font-family: var(--font-meta);
+  font-style: italic;
+  font-size: 0.98rem;
+  color: var(--text-muted);
+  text-decoration: none;
+  transition: color var(--dur-fast) var(--ease-soft);
+
+  /* The text stays compact; the tap box is 44px tall. */
+  &::after {
+    content: "";
+    position: absolute;
+    inset-inline: 0;
+    top: 50%;
+    block-size: 2.75rem;
+    translate: 0 -50%;
+  }
+
+  @media (hover: hover) and (pointer: fine) {
+    &:hover {
+      color: var(--accent-text);
+    }
   }
 }
