@@ -139,12 +139,18 @@ function normalizeDate(value) {
   return text;
 }
 
+function isStrictIsoDate(value) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const d = new Date(`${value}T00:00:00Z`);
+  return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === value;
+}
+
 function normalizeList(value) {
   if (!Array.isArray(value)) return [];
   return value.map((t) => String(t).trim()).filter(Boolean);
 }
 
-function normalizeRecord(data, collectionName, filePath) {
+export function normalizeRecord(data, collectionName, filePath, issueList = issues) {
   const missingRequired = [];
   for (const key of ["title", "description", "date"]) {
     if (!Object.prototype.hasOwnProperty.call(data, key) || String(data[key]).trim() === "") {
@@ -153,7 +159,7 @@ function normalizeRecord(data, collectionName, filePath) {
   }
 
   if (missingRequired.length > 0) {
-    issues.push(`${filePath}: missing required keys [${missingRequired.join(", ")}]`);
+    issueList.push(`${filePath}: missing required keys [${missingRequired.join(", ")}]`);
   }
 
   const normalized = {
@@ -164,6 +170,14 @@ function normalizeRecord(data, collectionName, filePath) {
     tags: normalizeList(data.tags),
     category: String(data.category ?? collectionName).trim() || collectionName,
   };
+
+  if (collectionName === "blog" && Object.prototype.hasOwnProperty.call(data, "updated")) {
+    const rawUpdated = String(data.updated ?? "").trim();
+    normalized.updated = rawUpdated;
+    if (!isStrictIsoDate(rawUpdated)) {
+      issueList.push(`${filePath}: updated is not strict YYYY-MM-DD ('${rawUpdated}')`);
+    }
+  }
 
   if (collectionName === "highlights") {
     normalized.source_url = String(data.source_url ?? "").trim();
@@ -180,22 +194,22 @@ function normalizeRecord(data, collectionName, filePath) {
     normalized.openlibrary_url = String(data.openlibrary_url ?? "").trim();
 
     if (normalized.published_year && !/^\d{4}$/.test(normalized.published_year)) {
-      issues.push(`${filePath}: published_year must be YYYY when present ('${normalized.published_year}')`);
+      issueList.push(`${filePath}: published_year must be YYYY when present ('${normalized.published_year}')`);
     }
     if (normalized.openlibrary_url && !/^https?:\/\//.test(normalized.openlibrary_url)) {
-      issues.push(`${filePath}: openlibrary_url must start with http(s), got '${normalized.openlibrary_url}'`);
+      issueList.push(`${filePath}: openlibrary_url must start with http(s), got '${normalized.openlibrary_url}'`);
     }
     if (normalized.language && !["english", "hindi", "other", "unknown"].includes(normalized.language)) {
-      issues.push(`${filePath}: language must be one of english|hindi|other|unknown when present ('${normalized.language}')`);
+      issueList.push(`${filePath}: language must be one of english|hindi|other|unknown when present ('${normalized.language}')`);
     }
   }
 
   if (collectionName === "highlights" && normalized.source_url && !/^https?:\/\//.test(normalized.source_url)) {
-    issues.push(`${filePath}: source_url must start with http(s), got '${normalized.source_url}'`);
+    issueList.push(`${filePath}: source_url must start with http(s), got '${normalized.source_url}'`);
   }
 
   if (!/^\d{4}-\d{2}-\d{2}$/.test(normalized.date)) {
-    issues.push(`${filePath}: date is not strict YYYY-MM-DD ('${normalized.date}')`);
+    issueList.push(`${filePath}: date is not strict YYYY-MM-DD ('${normalized.date}')`);
   }
 
   return normalized;
@@ -212,14 +226,19 @@ function pushYamlList(lines, key, values) {
   }
 }
 
-function serializeFrontmatter(record, collectionName) {
+export function serializeFrontmatter(record, collectionName) {
   const lines = [
     "---",
     `title: ${yamlEscape(record.title)}`,
     `description: ${yamlEscape(record.description)}`,
     `date: ${yamlEscape(record.date)}`,
-    `draft: ${record.draft ? "true" : "false"}`,
   ];
+
+  if (collectionName === "blog" && record.updated !== undefined) {
+    lines.push(`updated: ${yamlEscape(record.updated)}`);
+  }
+
+  lines.push(`draft: ${record.draft ? "true" : "false"}`);
 
   pushYamlList(lines, "tags", record.tags);
 
@@ -336,7 +355,9 @@ async function main() {
   process.exit(hasBlocking ? 1 : 0);
 }
 
-main().catch((error) => {
-  console.error("Frontmatter parity script failed:", error);
-  process.exit(1);
-});
+if (process.argv[1] && path.resolve(process.argv[1]) === __filename) {
+  main().catch((error) => {
+    console.error("Frontmatter parity script failed:", error);
+    process.exit(1);
+  });
+}
