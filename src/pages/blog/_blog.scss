@@ -102,8 +102,10 @@
   border-bottom: 1px solid var(--line);
   transition: border-color 200ms;
 
-  &:hover {
-    border-color: color-mix(in srgb, var(--accent-start) 20%, var(--line));
+  @media (hover: hover) and (pointer: fine) {
+    &:hover {
+      border-color: color-mix(in srgb, var(--accent-start) 20%, var(--line));
+    }
   }
 
   &--featured {

@@ -60,7 +60,7 @@ try {
     }
   }
 
-  for (const route of ["/", "/about", "/blog", "/coding", "/library", "/photography", "/resume", "/uses"]) {
+  for (const route of ["/", "/about", "/blog", "/coding", "/library", "/photography", "/resume", "/tags", "/uses"]) {
     await assertRoute(route, "required route contract");
   }
 

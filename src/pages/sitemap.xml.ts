@@ -1,6 +1,7 @@
 import type { APIContext } from "astro";
 import { getCollection } from "astro:content";
 import { slugOf } from "../utils/slug";
+import { getTagPages } from "../utils/tagPages";
 
 function toUrl(base: string, path: string) {
   return new URL(path, base).toString();
@@ -22,6 +23,7 @@ export async function GET(context: APIContext) {
     "/resources",
     "/photography",
     "/resume",
+    "/tags",
     /* /contact is a noindex redirect stub to /about#connect — not listed. */
   ];
 
@@ -40,8 +42,11 @@ export async function GET(context: APIContext) {
     ({ data }) => !data.draft,
   );
 
+  const tagPages = await getTagPages();
+
   const dynamicPaths = [
     ...blog.map((item) => `/blog/${slugOf(item)}`),
+    ...tagPages.map(({ tag }) => `/tags/${tag}`),
     ...newsletter.map((item) => `/newsletter/${slugOf(item)}`),
     ...books.map((item) => `/library/books/${slugOf(item)}`),
     ...highlights.map((item) => `/library/highlights/${slugOf(item)}`),
