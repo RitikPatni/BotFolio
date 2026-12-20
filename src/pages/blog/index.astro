@@ -5,30 +5,17 @@ import { readingTimeMinutes } from "../../utils/readingTime";
 import { dateTimestamp, formatDayMonth, isoDate, toDate } from "../../utils/date";
 import { excerpt } from "../../utils/excerpt";
 import { slugOf } from "../../utils/slug";
-
-const GENERIC_READING_DESCRIPTION = "What I'm reading this week.";
-
-/* The weekly digest's links, by title: "Taking Back CSS-Tricks, ...". Site
-   names after " – " or " | " are dropped; the author follows each link. */
-const readingListSummary = (body: string) =>
-  [...body.matchAll(/^- \[([^\]]+)\]\(/gm)]
-    .map(([, title]) => title.split(/ [–|] /)[0].trim())
-    .filter((title) => !/^share on /i.test(title))
-    .join(", ");
+import { blogRowDescription } from "../../utils/readingList";
 
 const blogPosts = (await getCollection("blog"))
   .filter((post) => !post.data.draft)
   .map((post) => {
     const words = post.body ?? "";
     const isReadingList = post.data.tags.includes("reading");
-    const description =
-      isReadingList && post.data.description === GENERIC_READING_DESCRIPTION
-        ? readingListSummary(words) || post.data.description
-        : post.data.description;
     return {
       slug: `/blog/${slugOf(post)}`,
       title: post.data.title,
-      description: excerpt(description),
+      description: excerpt(blogRowDescription(post)),
       date: post.data.date,
       readingTime: readingTimeMinutes(words),
       category: isReadingList ? "reading" : "blog",

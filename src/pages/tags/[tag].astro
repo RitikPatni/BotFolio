@@ -1,0 +1,60 @@
+---
+import BaseLayout from "../../layouts/BaseLayout/BaseLayout.astro";
+import { excerpt } from "../../utils/excerpt";
+import { formatDayMonth, isoDate, toDate } from "../../utils/date";
+import { readingTimeMinutes } from "../../utils/readingTime";
+import { blogRowDescription } from "../../utils/readingList";
+import { slugOf } from "../../utils/slug";
+import { getTagPages, postCount, type TagPage } from "../../utils/tagPages";
+import "../blog/_blog.scss";
+import "./_tags.scss";
+
+export async function getStaticPaths() {
+  return (await getTagPages()).map((page) => ({ params: { tag: page.tag }, props: page }));
+}
+
+const { tag, label, description, posts } = Astro.props as TagPage;
+const rows = posts.map((post) => ({
+  slug: `/blog/${slugOf(post)}`,
+  title: post.data.title,
+  description: excerpt(blogRowDescription(post)),
+  date: post.data.date,
+  readingTime: readingTimeMinutes(post.body ?? ""),
+}));
+const years = [...new Set(rows.map((row) => toDate(row.date).getUTCFullYear()))];
+const rowsByYear = years.map((year) => ({
+  year,
+  rows: rows.filter((row) => toDate(row.date).getUTCFullYear() === year),
+}));
+---
+<BaseLayout title={label} description={description} path={`/tags/${tag}`}>
+  <div class="tags-page">
+    <section class="page-hero page-hero--standard tags-hero">
+      <div class="page-hero__inner">
+        <p class="tags-hero__back"><a class="tags-back" href="/tags"><span aria-hidden="true">←</span> All topics</a></p>
+        <h1 class="page-hero__title">{label}</h1>
+        <p class="page-hero__lead">{description}</p>
+        <p class="tags-hero__count">{postCount(posts.length)}</p>
+      </div>
+    </section>
+    <section class="blog-posts" aria-label="Posts">
+      {rowsByYear.map(({ year, rows: yearRows }) => (
+        <section class="blog-year" aria-labelledby={`blog-year-${year}`}>
+          <h2 class="blog-year__title" id={`blog-year-${year}`}>{year}</h2>
+          <div class="blog-list">
+            {yearRows.map((row) => (
+              <article class="blog-card blog-row card-link">
+                <time class="blog-card-date" datetime={isoDate(row.date)}>{formatDayMonth(row.date)}</time>
+                <div class="blog-row__body">
+                  <h3 class="blog-card-title"><a class="card-link__target" href={row.slug}>{row.title}</a></h3>
+                  {row.description && <p class="blog-card-desc">{row.description}</p>}
+                  <p class="blog-card-meta">{row.readingTime} min read</p>
+                </div>
+              </article>
+            ))}
+          </div>
+        </section>
+      ))}
+    </section>
+  </div>
+</BaseLayout>

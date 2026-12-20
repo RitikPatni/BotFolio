@@ -1,0 +1,30 @@
+---
+import BaseLayout from "../../layouts/BaseLayout/BaseLayout.astro";
+import { getTagPages, postCount } from "../../utils/tagPages";
+import "./_tags.scss";
+
+const lead = "Notes grouped by topic.";
+const topics = await getTagPages();
+---
+<BaseLayout title="Topics" description={lead} path="/tags">
+  <div class="tags-page">
+    <section class="page-hero page-hero--standard">
+      <div class="page-hero__inner">
+        <h1 class="page-hero__title">Topics</h1>
+        <p class="page-hero__lead">{lead}</p>
+      </div>
+    </section>
+    <section class="tags-index" aria-label="Topics">
+      <ul class="tags-list">
+        {topics.map(({ tag, label, description, posts }) => (
+          <li class="tags-row card-link">
+            <h2 class="tags-row__label"><a class="card-link__target" href={`/tags/${tag}`}>{label}</a></h2>
+            <p class="tags-row__desc">{description}</p>
+            <span class="tags-row__count">{postCount(posts.length)}</span>
+          </li>
+        ))}
+      </ul>
+      <p class="tags-foot"><a class="tags-back" href="/blog"><span aria-hidden="true">←</span> All notes</a></p>
+    </section>
+  </div>
+</BaseLayout>
