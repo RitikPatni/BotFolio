@@ -113,12 +113,6 @@
   margin: 0 0 0.75rem;
 }
 
-/* .page-hero clips for its glow; --gradient-hero is none in both themes,
-   so let the back-link ring (2px at a 4px offset) show. */
-.page-hero.tags-hero {
-  overflow: visible;
-}
-
 /* 14px reading floor for the reused row meta (0.8rem on /blog). */
 .tags-page .blog-card-meta {
   font-size: 0.875rem;

@@ -1,0 +1,13 @@
+---
+/* Hairline ledger row: one stretched title link (.card-link), optional
+   description, italic tabular count. Styles: .tags-row in _tags.scss. */
+interface Props {
+  href: string;
+  label: string;
+  description?: string;
+  meta: string;
+}
+
+const { href, label, description, meta } = Astro.props;
+---
+<li class="tags-row card-link"><h2 class="tags-row__label"><a class="card-link__target" href={href}>{label}</a></h2>{description && <p class="tags-row__desc">{description}</p>}<span class="tags-row__count">{meta}</span></li>

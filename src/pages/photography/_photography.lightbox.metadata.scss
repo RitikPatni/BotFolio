@@ -111,10 +111,16 @@
   border-radius: var(--radius-round);
   transition: color 180ms ease, background-color 180ms ease;
 
-  &:hover,
   &:focus-visible {
     color: var(--text);
     background: color-mix(in srgb, var(--text) 8%, transparent);
+  }
+
+  @media (hover: hover) and (pointer: fine) {
+    &:hover {
+      color: var(--text);
+      background: color-mix(in srgb, var(--text) 8%, transparent);
+    }
   }
 }
 

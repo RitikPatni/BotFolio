@@ -1,0 +1,15 @@
+/* 44px tap box, centred on the element; the visible size stays as set.
+   Short labels widen to 44px. Emits no CSS until included. */
+@mixin hit-target-44 {
+  position: relative;
+
+  &::after {
+    content: "";
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    inline-size: max(100%, 2.75rem);
+    block-size: 2.75rem;
+    translate: -50% -50%;
+  }
+}

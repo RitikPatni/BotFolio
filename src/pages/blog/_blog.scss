@@ -1,3 +1,5 @@
+@use "../../styles/hit-target" as *;
+
 /* Notes listing. Hero, filters and list carry no inline padding: they sit on
    the main container's content edge like every other route. */
 
@@ -204,7 +206,7 @@
 
 /* Navigation, not a fifth filter: it closes the row on the right. Same voice as .tags-back. */
 .blog-topics-link {
-  position: relative;
+  @include hit-target-44;
   display: inline-flex;
   align-items: center;
   gap: 0.4rem;
@@ -215,16 +217,6 @@
   color: var(--text-muted);
   text-decoration: none;
   transition: color var(--dur-fast) var(--ease-soft);
-
-  /* The text stays compact; the tap box is 44px tall. */
-  &::after {
-    content: "";
-    position: absolute;
-    inset-inline: 0;
-    top: 50%;
-    block-size: 2.75rem;
-    translate: 0 -50%;
-  }
 
   @media (hover: hover) and (pointer: fine) {
     &:hover {

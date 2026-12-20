@@ -2,6 +2,7 @@
 import crypto from "node:crypto";
 import BaseLayout from "../../layouts/BaseLayout/BaseLayout.astro";
 import FloatingLikeButton from "../../components/FloatingLikeButton.astro";
+import HeroMeta from "../../components/HeroMeta.astro";
 import { getCollection, render } from "astro:content";
 import { readingTimeMinutes } from "../../utils/readingTime";
 import { formatDisplayDate } from "../../utils/date";
@@ -63,13 +64,7 @@ import "./_floating-like.scss";
   />
   <section class="slug-hero page-hero page-hero--detail">
     <div class="slug-hero-content page-hero__inner">
-      <p class="slug-hero-meta page-hero__meta">
-        <span class="slug-hero-meta__item">{formatDisplayDate(post.data.date)}</span>&emsp;<span class="slug-hero-meta__item">{post.data.authors.join(" & ")}</span>&emsp;<span class="slug-hero-meta__item">{reading} min read</span>{topics.length > 0 && (
-          <Fragment>&emsp;<span class="slug-hero-topics"><span class="visually-hidden">Topics: </span>{topics.map((topic, i) => (
-            <Fragment>{i > 0 && ", "}<a class="slug-hero-topic" href={topic.href}>{topic.label}</a></Fragment>
-          ))}</span></Fragment>
-        )}
-      </p>
+      <HeroMeta items={[formatDisplayDate(post.data.date), post.data.authors.join(" & "), `${reading} min read`]} topics={topics} />
       <h1 class="slug-hero-title page-hero__title">{post.data.title}</h1>
       {showLead && <p class="slug-hero-lead page-hero__lead">{excerpt(post.data.description)}</p>}
     </div>

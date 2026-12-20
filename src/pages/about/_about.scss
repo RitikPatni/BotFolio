@@ -166,10 +166,16 @@
       border-color var(--dur-fast) var(--ease-soft),
       background-color var(--dur-fast) var(--ease-soft);
 
-    &:hover,
     &:focus-visible {
       border-color: color-mix(in srgb, var(--text) 28%, var(--line));
       background: color-mix(in srgb, var(--bg-soft) 84%, var(--bg));
+    }
+
+    @media (hover: hover) and (pointer: fine) {
+      &:hover {
+        border-color: color-mix(in srgb, var(--text) 28%, var(--line));
+        background: color-mix(in srgb, var(--bg-soft) 84%, var(--bg));
+      }
     }
 
     /* Lift only for a real pointer: on touch, :hover sticks after the tap. */
