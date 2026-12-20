@@ -1,3 +1,5 @@
+@use "../../styles/hit-target" as *;
+
 /* ═════════════════════════════════════════════════════════════════
    V2 Blog Post — Stripe-inspired
    ═════════════════════════════════════════════════════════════════ */
@@ -22,12 +24,6 @@
   }
 }
 
-/* .page-hero clips for its glow; --gradient-hero is none in both themes,
-   so let a focus ring on a wrapped topic link show (it clipped 6px at 320). */
-.page-hero.slug-hero {
-  overflow: visible;
-}
-
 /* Lines break only at the em-space separators, never inside "1 min read",
    a date or the topic group. */
 .slug-hero-meta__item,
@@ -37,7 +33,7 @@
 
 /* Active topics: prose-style links at meta scale. */
 .slug-hero-topic {
-  position: relative;
+  @include hit-target-44;
   color: var(--text-muted);
   text-decoration: underline;
   text-decoration-thickness: 1px;
@@ -46,17 +42,6 @@
   transition:
     color var(--dur-fast) var(--ease-soft),
     text-decoration-color var(--dur-fast) var(--ease-soft);
-
-  /* 44px hit area, centred; short labels widen to 44px. */
-  &::after {
-    content: "";
-    position: absolute;
-    left: 50%;
-    top: 50%;
-    inline-size: max(100%, 2.75rem);
-    block-size: 2.75rem;
-    translate: -50% -50%;
-  }
 
   @media (hover: hover) and (pointer: fine) {
     &:hover {
@@ -127,8 +112,10 @@
     text-decoration-color: var(--text-dim);
     transition: text-decoration-color 200ms;
 
-    &:hover {
-      text-decoration-color: var(--accent-start);
+    @media (hover: hover) and (pointer: fine) {
+      &:hover {
+        text-decoration-color: var(--accent-start);
+      }
     }
   }
 

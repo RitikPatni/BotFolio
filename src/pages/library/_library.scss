@@ -146,6 +146,7 @@
     a { text-decoration: underline; text-underline-offset: 2px; }
   }
 
+  /* Ungated on purpose: on touch, this tap is the only way to reveal the overlay and its Book notes link. */
   /* Reveal on hover OR keyboard focus (a11y parity). */
   &:hover,
   &:focus-within {
@@ -249,8 +250,10 @@
     text-decoration: underline;
     text-underline-offset: 2px;
 
-    &:hover {
-      color: var(--text);
+    @media (hover: hover) and (pointer: fine) {
+      &:hover {
+        color: var(--text);
+      }
     }
   }
 }

@@ -59,8 +59,10 @@
       transition: background-color var(--dur-base) var(--ease-soft);
     }
 
-    &:hover { background: transparent !important; }
-    &:hover::before { background: color-mix(in srgb, var(--accent-wash) 14%, transparent); }
+    @media (hover: hover) and (pointer: fine) {
+      &:hover { background: transparent !important; }
+      &:hover::before { background: color-mix(in srgb, var(--accent-wash) 14%, transparent); }
+    }
 
     @media (max-width: 48rem) { --newsletter-wash-inset: var(--size-2); }
   }
@@ -91,7 +93,9 @@
       text-underline-offset: 3px;
       text-decoration-color: var(--text-dim);
 
-      &:hover { text-decoration-color: var(--accent-start); }
+      @media (hover: hover) and (pointer: fine) {
+        &:hover { text-decoration-color: var(--accent-start); }
+      }
 
       /* Tap box extends to 44px tall; the list gap keeps boxes apart. */
       &::after { content: ""; position: absolute; inset: -0.75rem 0; }

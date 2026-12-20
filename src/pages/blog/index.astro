@@ -1,5 +1,6 @@
 ---
 import BaseLayout from "../../layouts/BaseLayout/BaseLayout.astro";
+import BackLink from "../../components/BackLink.astro";
 import { getCollection } from "astro:content";
 import { readingTimeMinutes } from "../../utils/readingTime";
 import { dateTimestamp, formatDayMonth, isoDate, toDate } from "../../utils/date";
@@ -96,7 +97,7 @@ import "./_blog.scss";
         {categoryLabel[cat]}
       </a>
     ))}
-    <a class="blog-topics-link" href="/tags">Topics <span aria-hidden="true">→</span></a>
+    <BackLink class="blog-topics-link" href="/tags" label="Topics" direction="forward" />
   </div>
   <p class="visually-hidden" role="status" aria-live="polite" data-blog-filter-status></p>
 

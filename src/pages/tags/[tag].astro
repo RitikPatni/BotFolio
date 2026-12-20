@@ -1,5 +1,6 @@
 ---
 import BaseLayout from "../../layouts/BaseLayout/BaseLayout.astro";
+import BackLink from "../../components/BackLink.astro";
 import { excerpt } from "../../utils/excerpt";
 import { formatDayMonth, isoDate, toDate } from "../../utils/date";
 import { readingTimeMinutes } from "../../utils/readingTime";
@@ -31,7 +32,7 @@ const rowsByYear = years.map((year) => ({
   <div class="tags-page">
     <section class="page-hero page-hero--standard tags-hero">
       <div class="page-hero__inner">
-        <p class="tags-hero__back"><a class="tags-back" href="/tags"><span aria-hidden="true">←</span> All topics</a></p>
+        <p class="tags-hero__back"><BackLink href="/tags" label="All topics" /></p>
         <h1 class="page-hero__title">{label}</h1>
         <p class="page-hero__lead">{description}</p>
         <p class="tags-hero__count">{postCount(posts.length)}</p>

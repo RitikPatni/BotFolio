@@ -28,12 +28,14 @@
       border-bottom: 1px solid var(--line);
     }
 
-    &:hover {
-      background: color-mix(in srgb, var(--accent-wash) 14%, transparent);
-    }
+    @media (hover: hover) and (pointer: fine) {
+      &:hover {
+        background: color-mix(in srgb, var(--accent-wash) 14%, transparent);
+      }
 
-    &:hover .not-found__link-title {
-      color: var(--accent-text);
+      &:hover .not-found__link-title {
+        color: var(--accent-text);
+      }
     }
   }
 

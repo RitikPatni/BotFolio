@@ -163,9 +163,11 @@
   display: block;
   text-decoration: none;
 
-  &:hover {
-    .slug__related-item-title {
-      text-decoration-color: var(--accent-start);
+  @media (hover: hover) and (pointer: fine) {
+    &:hover {
+      .slug__related-item-title {
+        text-decoration-color: var(--accent-start);
+      }
     }
   }
 }
@@ -294,8 +296,10 @@
     text-decoration-color: var(--text-dim);
     transition: text-decoration-color 200ms;
 
-    &:hover {
-      text-decoration-color: var(--accent-start);
+    @media (hover: hover) and (pointer: fine) {
+      &:hover {
+        text-decoration-color: var(--accent-start);
+      }
     }
   }
 

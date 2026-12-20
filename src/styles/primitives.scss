@@ -23,8 +23,10 @@
   text-underline-offset: var(--size-relative-1);
 }
 
-.primitive-link:hover {
-  text-decoration-thickness: var(--border-size-2);
+@media (hover: hover) and (pointer: fine) {
+  .primitive-link:hover {
+    text-decoration-thickness: var(--border-size-2);
+  }
 }
 
 .primitive-chip {
@@ -50,9 +52,11 @@
   cursor: pointer;
 }
 
-.primitive-button:hover {
-  border-color: var(--muted);
-  background: var(--bg);
+@media (hover: hover) and (pointer: fine) {
+  .primitive-button:hover {
+    border-color: var(--muted);
+    background: var(--bg);
+  }
 }
 
 .primitive-input {
@@ -80,3 +84,6 @@
   white-space: nowrap;
   border: 0;
 }
+
+/* 44px tap boxes: @include hit-target-44 from ./_hit-target.scss (a mixin,
+   kept out of this file because @use-ing it would re-emit this module). */

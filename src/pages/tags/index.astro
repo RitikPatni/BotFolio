@@ -1,5 +1,7 @@
 ---
 import BaseLayout from "../../layouts/BaseLayout/BaseLayout.astro";
+import BackLink from "../../components/BackLink.astro";
+import LedgerRow from "../../components/LedgerRow.astro";
 import { getTagPages, postCount } from "../../utils/tagPages";
 import "./_tags.scss";
 
@@ -17,14 +19,10 @@ const topics = await getTagPages();
     <section class="tags-index" aria-label="Topics">
       <ul class="tags-list">
         {topics.map(({ tag, label, description, posts }) => (
-          <li class="tags-row card-link">
-            <h2 class="tags-row__label"><a class="card-link__target" href={`/tags/${tag}`}>{label}</a></h2>
-            <p class="tags-row__desc">{description}</p>
-            <span class="tags-row__count">{postCount(posts.length)}</span>
-          </li>
+          <LedgerRow href={`/tags/${tag}`} label={label} description={description} meta={postCount(posts.length)} />
         ))}
       </ul>
-      <p class="tags-foot"><a class="tags-back" href="/blog"><span aria-hidden="true">←</span> All notes</a></p>
+      <p class="tags-foot"><BackLink href="/blog" label="All notes" /></p>
     </section>
   </div>
 </BaseLayout>

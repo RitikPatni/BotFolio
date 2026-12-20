@@ -1,0 +1,18 @@
+---
+/* Hero meta line: nowrap items joined by em spaces, then optional topic
+   links behind a hidden "Topics: " prefix. Styles: .slug-hero-meta* and
+   .slug-hero-topic in _slug.scss (14px, 44px targets, fine-pointer hover). */
+interface Props {
+  items: string[];
+  topics?: { href: string; label: string }[];
+}
+
+const { items, topics = [] } = Astro.props;
+---
+<p class="slug-hero-meta page-hero__meta">{items.map((item, i) => (
+  <Fragment>{i > 0 && <Fragment>&emsp;</Fragment>}<span class="slug-hero-meta__item">{item}</span></Fragment>
+))}{topics.length > 0 && (
+  <Fragment>&emsp;<span class="slug-hero-topics"><span class="visually-hidden">Topics: </span>{topics.map((topic, i) => (
+    <Fragment>{i > 0 && ", "}<a class="slug-hero-topic" href={topic.href}>{topic.label}</a></Fragment>
+  ))}</span></Fragment>
+)}</p>
