@@ -1,0 +1,152 @@
+---
+import BaseLayout from "../../layouts/BaseLayout/BaseLayout.astro";
+import BackLink from "../../components/BackLink.astro";
+import { getCollection } from "astro:content";
+import {
+  ARCHIVE_FILTERS,
+  buildArchive,
+  countByFilter,
+  entryCount,
+  groupByYear,
+  type ArchiveFilter,
+} from "../../utils/archive";
+import { formatDayMonth, isoDate } from "../../utils/date";
+import "../blog/_blog.scss";
+import "../tags/_tags.scss";
+import "./_archive.scss";
+
+const entries = buildArchive({
+  blog: await getCollection("blog"),
+  newsletter: await getCollection("newsletter"),
+  books: await getCollection("books"),
+  highlights: await getCollection("highlights"),
+});
+const years = groupByYear(entries);
+const totals = countByFilter(entries);
+const lead = `${entryCount(entries.length)} from ${years.at(-1)?.year} to ${years[0]?.year}, newest first.`;
+
+const filterLabel: Record<ArchiveFilter, string> = {
+  all: "All",
+  blog: "Blog",
+  newsletter: "Newsletter",
+  library: "Library",
+};
+/* data-in lists the filters an element shows under; _archive.scss hides the
+   rest by the data-filter on .archive. Counts are rendered once per filter. */
+const filtersIn = (counts: Record<ArchiveFilter, number>) =>
+  ARCHIVE_FILTERS.filter((filter) => counts[filter] > 0);
+---
+
+<BaseLayout title="Archive" description={lead} path="/archive">
+  <div class="archive" data-archive data-filter="all">
+    <section class="page-hero page-hero--standard">
+      <div class="page-hero__inner">
+        <h1 class="page-hero__title">Archive</h1>
+        <p class="page-hero__lead">{lead}</p>
+      </div>
+    </section>
+
+    <div class="blog-filters">
+      {ARCHIVE_FILTERS.map((filter) => (
+        <a
+          href={filter === "all" ? "/archive" : `/archive?type=${filter}`}
+          data-archive-filter={filter}
+          data-status={entryCount(totals[filter])}
+          class:list={["blog-filter-pill", { "is-active": filter === "all" }]}
+          aria-current={filter === "all" ? "page" : undefined}
+        >
+          {filterLabel[filter]}
+        </a>
+      ))}
+      <BackLink class="blog-topics-link" href="/tags" label="Topics" direction="forward" />
+    </div>
+    <p class="visually-hidden" role="status" aria-live="polite" data-archive-status></p>
+
+    {/* data-astro-reload: a plain in-page jump. The router doesn't know about the
+        filter's pushState, so it would refetch the page instead of scrolling. */}
+    <nav class="archive-years" aria-label="Jump to year">
+      {years.map(({ year, counts }) => (
+        <a href={`#year-${year}`} data-astro-reload data-in={filtersIn(counts).join(" ")}>
+          {year}
+          {filtersIn(counts).map((filter) => (
+            <span class="tags-row__count" data-in={filter}>{counts[filter]}<span class="visually-hidden">{counts[filter] === 1 ? " entry" : " entries"}</span></span>
+          ))}
+        </a>
+      ))}
+    </nav>
+
+    {/* Before the list, so a ?type= visit never paints the full one.
+        data-astro-rerun: ClientRouter runs an inline script once per session. */}
+    <script is:inline data-astro-rerun>
+      (() => {
+        const archive = document.querySelector("[data-archive]");
+        if (!archive) return;
+        const pills = [...archive.querySelectorAll("[data-archive-filter]")];
+        const status = archive.querySelector("[data-archive-status]");
+
+        /* The script runs on every visit: drop the previous visit's window
+           listener, and this one when the page leaves. */
+        window.__rpArchiveFilterAbort?.abort();
+        const lifecycle = new AbortController();
+        window.__rpArchiveFilterAbort = lifecycle;
+        document.addEventListener("astro:before-swap", () => lifecycle.abort(), {
+          once: true,
+          signal: lifecycle.signal,
+        });
+
+        /* An unknown or missing type shows everything. */
+        const applyFilter = (type, announce) => {
+          const active = pills.find((pill) => pill.dataset.archiveFilter === type) ?? pills[0];
+          const changed = archive.dataset.filter !== active.dataset.archiveFilter;
+          archive.dataset.filter = active.dataset.archiveFilter;
+          pills.forEach((pill) => {
+            pill.classList.toggle("is-active", pill === active);
+            if (pill === active) pill.setAttribute("aria-current", "page");
+            else pill.removeAttribute("aria-current");
+          });
+          if (announce && changed) status.textContent = active.dataset.status;
+        };
+        const typeInUrl = () => new URL(window.location.href).searchParams.get("type");
+
+        pills.forEach((pill) => {
+          pill.addEventListener("click", (event) => {
+            if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+            event.preventDefault();
+            if (pill.hasAttribute("aria-current")) return;
+            window.history.pushState({ ...window.history.state }, "", pill.href);
+            applyFilter(pill.dataset.archiveFilter, true);
+          });
+        });
+        window.addEventListener("popstate", () => applyFilter(typeInUrl(), true), {
+          signal: lifecycle.signal,
+        });
+        applyFilter(typeInUrl(), false);
+      })();
+    </script>
+
+    <section class="blog-posts" aria-label="Entries">
+      <div class="archive-list">
+        {years.map(({ year, entries: yearEntries, counts }) => (
+          <section class="blog-year archive-year" id={`year-${year}`} aria-labelledby={`year-${year}-title`} data-in={filtersIn(counts).join(" ")}>
+            <div class="archive-year__head">
+              <h2 class="blog-year__title" id={`year-${year}-title`}>{year}</h2>
+              {filtersIn(counts).map((filter) => (
+                <span class="tags-row__count" data-in={filter}>{entryCount(counts[filter])}</span>
+              ))}
+            </div>
+            <ul class="tags-list">
+              {yearEntries.map((entry) => (
+                <li class="archive-row card-link" data-in={`all ${entry.filter}`}>
+                  <time class="blog-card-date" datetime={isoDate(entry.date)}>{formatDayMonth(entry.date)}</time>
+                  <a class="card-link__target" href={entry.href}>{entry.title}</a>
+                  <span class="tags-row__count">{entry.label}</span>
+                </li>
+              ))}
+            </ul>
+          </section>
+        ))}
+      </div>
+      <p class="tags-foot"><BackLink href="/blog" label="All notes" /></p>
+    </section>
+  </div>
+</BaseLayout>

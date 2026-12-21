@@ -17,6 +17,7 @@ export async function GET(context: APIContext) {
     "/coding",
     "/about",
     "/blog",
+    "/archive",
     "/newsletter",
     "/uses",
     "/library",
