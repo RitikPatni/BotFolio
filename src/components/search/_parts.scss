@@ -1,0 +1,98 @@
+/* The field, highlight and key glyph shared by /search and the search dialog. */
+@mixin press {
+  @media (prefers-reduced-motion: no-preference) {
+    &:active {
+      transform: scale(0.97);
+    }
+  }
+}
+
+.search-field {
+  display: flex;
+  align-items: center;
+  max-inline-size: 54rem;
+  min-block-size: 3.375rem; /* the 44px clear button and its ring fit inside */
+  border: 1px solid var(--text-dim); /* --line is under 3:1 for a control edge */
+  border-radius: var(--radius-md);
+  background: var(--bg-soft);
+
+  &:has(.search-field__input:focus-visible) {
+    outline: 2px solid var(--accent-start);
+    outline-offset: 2px;
+  }
+
+  &__input {
+    flex: 1;
+    min-inline-size: 0;
+    block-size: 3.25rem;
+    margin: 0;
+    padding: 0 0.25rem 0 1rem;
+    border: 0;
+    background: transparent;
+    color: var(--text);
+    caret-color: var(--accent-start);
+    font-size: max(16px, 1em);
+    appearance: none;
+
+    /* The ring is on .search-field. */
+    &:focus-visible {
+      outline: none;
+    }
+
+    &::placeholder {
+      color: var(--text-dim);
+      opacity: 1;
+    }
+
+    &::-webkit-search-cancel-button {
+      appearance: none;
+    }
+  }
+
+  &__clear {
+    flex: none;
+    display: grid;
+    place-items: center;
+    inline-size: 2.75rem;
+    block-size: 2.75rem;
+    margin-inline-end: 4px;
+    padding: 0;
+    border: 0;
+    border-radius: var(--radius-sm);
+    background: transparent;
+    color: var(--text-muted);
+    cursor: pointer;
+    touch-action: manipulation;
+    transition: transform var(--dur-fast) var(--ease-out);
+    @include press;
+
+    &[hidden] {
+      display: none;
+    }
+
+    @media (hover: hover) and (pointer: fine) {
+      &:hover {
+        color: var(--accent-text);
+      }
+    }
+
+    .base-layout &:focus-visible {
+      outline: 2px solid var(--accent-start);
+      outline-offset: 2px;
+    }
+
+    svg {
+      inline-size: 1.125rem;
+      block-size: 1.125rem;
+    }
+  }
+}
+
+.search-mark {
+  padding-inline: 0.12em;
+  border-block-end: 1px solid var(--accent-start); /* the wash alone is about 1.3:1 on the page */
+  background: var(--accent-wash);
+  color: var(--text);
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+}

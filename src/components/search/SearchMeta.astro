@@ -1,0 +1,20 @@
+---
+/* What the search index knows about a page. Filters, not metadata: Pagefind
+   searches metadata, so a "Book" label there would match every book. */
+import { toArchiveEntry, type SourceCollection, type SourceEntry } from "../../utils/archive";
+import { isoDate } from "../../utils/date";
+
+interface Props {
+  collection: SourceCollection;
+  entry: SourceEntry;
+}
+
+const { collection, entry } = Astro.props;
+const { filter, label, date } = toArchiveEntry(collection, entry);
+/* Only blog tags are curated; the others are import leftovers. */
+const tags = collection === "blog" ? entry.data.tags : [];
+---
+<meta name="search:type" content={filter} data-pagefind-filter="type[content]" />
+<meta name="search:label" content={label} data-pagefind-filter="label[content]" />
+<meta name="search:date" content={isoDate(date)} data-pagefind-filter="date[content]" />
+{tags.map((tag) => <meta name="search:tag" content={tag} data-pagefind-filter="tag[content]" />)}

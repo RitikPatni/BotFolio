@@ -3,14 +3,20 @@ import { slugOf } from "./slug.ts";
 
 export const ARCHIVE_FILTERS = ["all", "blog", "newsletter", "library"] as const;
 export type ArchiveFilter = (typeof ARCHIVE_FILTERS)[number];
+export const ARCHIVE_FILTER_LABELS: Record<ArchiveFilter, string> = {
+  all: "All",
+  blog: "Blog",
+  newsletter: "Newsletter",
+  library: "Library",
+};
 
 /* The part of a collection entry the archive reads, so this file never needs
    astro:content and runs under plain node in scripts/archive.test.mjs. */
-type SourceEntry = {
+export type SourceEntry = {
   id: string;
   data: { title: string; date: Date; draft: boolean; tags: readonly string[] };
 };
-type SourceCollection = "blog" | "newsletter" | "books" | "highlights";
+export type SourceCollection = "blog" | "newsletter" | "books" | "highlights";
 
 export type ArchiveEntry = {
   title: string;
@@ -44,22 +50,26 @@ const byNewest = (a: ArchiveEntry, b: ArchiveEntry) =>
   a.title.localeCompare(b.title, "en") ||
   a.label.localeCompare(b.label, "en");
 
+export const toArchiveEntry = (name: SourceCollection, entry: SourceEntry): ArchiveEntry => {
+  const { base, filter, label } = SOURCES[name];
+  return {
+    title: entry.data.title,
+    href: `${base}/${slugOf(entry)}`,
+    date: entry.data.date,
+    filter,
+    label: label(entry.data.tags),
+  };
+};
+
 export const buildArchive = (
   collections: Record<SourceCollection, readonly SourceEntry[]>,
 ): ArchiveEntry[] =>
   (Object.keys(SOURCES) as SourceCollection[])
-    .flatMap((name) => {
-      const { base, filter, label } = SOURCES[name];
-      return collections[name]
+    .flatMap((name) =>
+      collections[name]
         .filter(({ data }) => !data.draft)
-        .map((entry) => ({
-          title: entry.data.title,
-          href: `${base}/${slugOf(entry)}`,
-          date: entry.data.date,
-          filter,
-          label: label(entry.data.tags),
-        }));
-    })
+        .map((entry) => toArchiveEntry(name, entry)),
+    )
     .sort(byNewest);
 
 export const countByFilter = (entries: readonly ArchiveEntry[]) =>

@@ -1,6 +1,7 @@
 ---
 import BaseLayout from "../../layouts/BaseLayout/BaseLayout.astro";
 import BackLink from "../../components/BackLink.astro";
+import SearchLink from "../../components/search/SearchLink.astro";
 import { getCollection } from "astro:content";
 import { readingTimeMinutes } from "../../utils/readingTime";
 import { dateTimestamp, formatDayMonth, isoDate, toDate } from "../../utils/date";
@@ -100,6 +101,7 @@ import "./_blog.scss";
     <span class="blog-filters__links">
       <BackLink class="blog-topics-link" href="/tags" label="Topics" direction="forward" />
       <BackLink class="blog-topics-link" href="/archive" label="Archive" direction="forward" />
+      <SearchLink />
     </span>
   </div>
   <p class="visually-hidden" role="status" aria-live="polite" data-blog-filter-status></p>

@@ -1,0 +1,17 @@
+---
+import BackLink from "../BackLink.astro";
+import "./_link.scss";
+---
+<BackLink class="blog-topics-link" href="/search" label="Search" direction="forward" aria-keyshortcuts="Meta+K Control+K">
+  <span class="search-shortcut" data-search-shortcut aria-hidden="true" hidden><kbd class="search-kbd"></kbd><kbd class="search-kbd">K</kbd></span>
+</BackLink>
+{/* Inline, so the right key is there at first paint and the row never shifts.
+    Without JS the hint stays hidden, like the shortcut. */}
+<script is:inline data-astro-rerun>
+  (() => {
+    const hint = document.querySelector("[data-search-shortcut]");
+    if (!hint) return;
+    hint.firstElementChild.textContent = /mac|iphone|ipad/i.test(navigator.userAgent) ? "⌘" : "Ctrl";
+    hint.hidden = false;
+  })();
+</script>

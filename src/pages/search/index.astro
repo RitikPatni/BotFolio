@@ -1,0 +1,98 @@
+---
+import { getCollection } from "astro:content";
+import BackLink from "../../components/BackLink.astro";
+import BaseLayout from "../../layouts/BaseLayout/BaseLayout.astro";
+import { ARCHIVE_FILTERS, ARCHIVE_FILTER_LABELS, buildArchive, entryCount } from "../../utils/archive";
+import { getTagPages } from "../../utils/tagPages";
+import "../blog/_blog.scss";
+import "../tags/_tags.scss";
+import "../archive/_archive.scss";
+import "./_search.scss";
+
+const lead = "Full-text search across posts, newsletters, books, and highlights.";
+const topics = await getTagPages();
+const entries = buildArchive({
+  blog: await getCollection("blog"),
+  newsletter: await getCollection("newsletter"),
+  books: await getCollection("books"),
+  highlights: await getCollection("highlights"),
+});
+---
+
+<BaseLayout title="Search" description={lead} path="/search">
+  <div class="search" data-search data-state="empty">
+    {/* Before the content, so a ?q= visit never paints the empty state. */}
+    <script is:inline data-astro-rerun>
+      if ((new URLSearchParams(location.search).get("q") ?? "").trim().length > 1) {
+        document.querySelector("[data-search]").dataset.state = "loading";
+      }
+    </script>
+    <noscript>
+      <style is:inline>[data-search] form, [data-search] .blog-filters { display: none; }</style>
+    </noscript>
+    <section class="page-hero page-hero--standard">
+      <div class="page-hero__inner">
+        <h1 class="page-hero__title">Search</h1>
+        <p class="page-hero__lead">{lead}</p>
+      </div>
+    </section>
+
+    <form role="search" action="/search">
+      <div class="search-field">
+        <input class="search-field__input" data-search-input name="q" type="search" placeholder="Search by word or title" aria-label="Search" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="search" />
+        <button class="search-field__clear" data-search-clear type="button" aria-label="Clear search" hidden>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"></path></svg>
+        </button>
+      </div>
+    </form>
+    <div class="blog-filters">
+      {ARCHIVE_FILTERS.map((filter) => (
+        <a
+          href={filter === "all" ? "/search" : `/search?type=${filter}`}
+          data-search-type={filter}
+          class:list={["blog-filter-pill", { "is-active": filter === "all" }]}
+          aria-current={filter === "all" ? "page" : undefined}
+        >{ARCHIVE_FILTER_LABELS[filter]}</a>
+      ))}
+    </div>
+
+    <section class="search__body" aria-label="Results">
+      <noscript><p class="search__prompt">Search needs JavaScript. The archive and topics below work without it.</p></noscript>
+      <p class="search__status" role="status" data-search-status></p>
+      <ul class="tags-list" data-show="results" data-search-list></ul>
+      <template data-search-row>
+        <li class="blog-card blog-row search-row card-link">
+          <time class="blog-card-date"></time>
+          <div class="blog-row__body">
+            <h2 class="blog-card-title"><a class="card-link__target"></a></h2>
+            <p class="blog-card-desc"></p>
+            <p class="blog-card-meta"></p>
+          </div>
+        </li>
+      </template>
+
+      <div data-show="empty">
+        <p class="search__prompt">Type a word, or start with a topic.</p>
+        <h2 class="blog-year__title">Topics</h2>
+        <nav class="archive-years" aria-label="Topics">
+          {topics.map(({ tag, label, posts }) => (
+            <a href={`/tags/${tag}`}>{label}<span class="tags-row__count">{posts.length}<span class="visually-hidden">{posts.length === 1 ? " post" : " posts"}</span></span></a>
+          ))}
+        </nav>
+        <p class="search__links"><BackLink href="/archive" label={`All ${entryCount(entries.length)} by year`} direction="forward" /></p>
+      </div>
+      <p class="search__prompt" data-show="zero">Check the spelling, or try a single word.</p>
+      <p class="search__prompt" data-show="error">Reload the page to try again, or browse instead.</p>
+      <p class="search__links" data-show="zero error">
+        <BackLink href="/archive" label="Archive" direction="forward" />
+        <BackLink href="/tags" label="Topics" direction="forward" />
+      </p>
+    </section>
+  </div>
+</BaseLayout>
+
+<script>
+  import { bindSearchPage } from "../../utils/search/page.client";
+
+  bindSearchPage();
+</script>

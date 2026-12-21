@@ -1,0 +1,96 @@
+@use "../../components/search/parts";
+
+/* /search. Rows and pills come from _blog.scss, topics from _archive.scss,
+   list, counts and links from _tags.scss. */
+.search {
+  .blog-filters {
+    padding-block: 1.25rem 1rem;
+  }
+
+  .blog-filter-pill {
+    touch-action: manipulation;
+    transition:
+      background-color var(--dur-fast) var(--ease-soft),
+      border-color var(--dur-fast) var(--ease-soft),
+      color var(--dur-fast) var(--ease-soft),
+      transform var(--dur-fast) var(--ease-out);
+    @include parts.press;
+  }
+
+  .tags-list {
+    border-block-start: 0; /* .blog-card draws its own top rule */
+  }
+
+  &__body {
+    max-inline-size: 54rem;
+    padding-block: 0 4rem;
+  }
+
+  &__status {
+    min-block-size: 1.65em;
+    margin: 0 0 0.75rem;
+    font-family: var(--font-meta);
+    font-style: italic;
+    font-size: 0.94rem;
+    font-variant-numeric: tabular-nums;
+    color: var(--text-muted);
+    overflow-wrap: anywhere;
+  }
+
+  &[data-state="zero"] &__status,
+  &[data-state="error"] &__status {
+    margin-block: 1rem 0.75rem;
+    font-family: inherit;
+    font-style: normal;
+    font-size: var(--fs-h2);
+    letter-spacing: -0.01em;
+    line-height: 1.2;
+    color: var(--text);
+    text-wrap: pretty;
+  }
+
+  &__prompt {
+    max-inline-size: 40rem;
+    margin: 0 0 2rem;
+    color: var(--text-muted);
+
+    &[data-show] {
+      margin-block-end: 0; /* zero and error: the links below bring the gap */
+    }
+  }
+
+  &__links {
+    display: flex;
+    flex-wrap: wrap;
+    column-gap: 1.5rem;
+    margin: 1.25rem 0 0;
+  }
+}
+
+/* data-show lists the states a block belongs to. "loading" (set before paint
+   for a ?q= visit) matches none, so the empty state never flashes. */
+@each $state in empty, loading, results, zero, error {
+  .search[data-state="#{$state}"] [data-show]:not([data-show~="#{$state}"]) {
+    display: none;
+  }
+}
+
+.base-layout .search-row .blog-card-title {
+  font-size: 1.3rem;
+  letter-spacing: -0.01em;
+  line-height: 1.3; /* h2 here, h3 on /blog: same look */
+}
+
+.search-row {
+  .blog-card-date {
+    white-space: nowrap;
+  }
+
+  .blog-card-desc {
+    display: -webkit-box;
+    overflow: hidden;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+  }
+}

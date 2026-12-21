@@ -1,0 +1,21 @@
+---
+/* Mounted once in BaseLayout. The dialog, its styles and the index load on the
+   first Cmd+K / Ctrl+K, so an ordinary visit pays for this listener only. */
+---
+<script>
+  import { isApplePlatform, isSearchShortcut } from "../../utils/search/shortcut";
+
+  const apple = isApplePlatform(navigator.userAgent);
+
+  document.addEventListener("keydown", (event) => {
+    if (!isSearchShortcut(event, apple)) return;
+    /* The photo viewer is modal and owns the arrow keys: leave it alone. */
+    if (document.querySelector("dialog[open]:not(.search-dialog)")) return;
+    event.preventDefault();
+    if (event.repeat) return;
+    import("../../utils/search/dialog.client").then(
+      ({ openSearchDialog }) => openSearchDialog(),
+      () => window.location.assign("/search"),
+    );
+  });
+</script>
