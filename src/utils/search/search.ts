@@ -4,7 +4,7 @@ import { formatDisplayDate } from "../date.ts";
 /* Pure search logic: no DOM, so scripts/search.test.mjs runs it under node. */
 export const MIN_QUERY_LENGTH = 2;
 export const DIALOG_LIMIT = 8;
-export const PROBE_LIMIT = 40;
+export const SCAN_BATCH = 24;
 export const DEBOUNCE_MS = 150;
 
 export type Segment = { text: string; hit: boolean };
@@ -196,7 +196,7 @@ const stemWord = (word: string) => {
 
   if (w.endsWith("ing")) stripInflection("ing");
   else if (w.endsWith("ied") && w.length > 4) w = `${w.slice(0, -3)}y`;
-  else if (w.endsWith("ed")) stripInflection("ed");
+  else if (w.endsWith("ed") && !w.endsWith("eed")) stripInflection("ed");
 
   for (const [suffix, replacement] of STEM_SUFFIXES) {
     if (suffix === "er" && w.endsWith("eer")) continue;
@@ -252,29 +252,29 @@ export const isRelevantHit = (fragment: PagefindFragment, query: string) => {
   );
 };
 
-/* Probe the top hits to drop unknown-word prefix fallbacks without fetching
-   every fragment on broad queries. When every top hit passes, keep the rest
-   lazy; when any fail, keep probing up to PROBE_LIMIT and count only relevant
-   hits among those checked so unchecked fallback rows never inflate counts. */
+/* Probe the top DIALOG_LIMIT hits to drop unknown-word prefix fallbacks
+   without fetching extra fragments on clean queries, keeping the dialog to
+   8 fetches. When every top hit passes, keep the rest lazy; when any fail,
+   scan all remaining hits in larger parallel batches so every relevant page
+   is returned with an accurate count. */
 export const collectRelevantHits = async (
   results: readonly SearchResultSource[],
   query: string,
-  batchSize = DIALOG_LIMIT,
-  probeLimit = PROBE_LIMIT,
+  initialBatch = DIALOG_LIMIT,
+  scanBatch = SCAN_BATCH,
 ) => {
   const content = results.filter(isContentMatch);
   if (!content.length) {
     return { matched: [] as PagefindFragment[], tail: [] as SearchResultSource[] };
   }
-  const firstEnd = Math.min(content.length, batchSize);
+  const firstEnd = Math.min(content.length, initialBatch);
   const firstBatch = await Promise.all(content.slice(0, firstEnd).map((result) => result.data()));
   const matched = firstBatch.filter((fragment) => isRelevantHit(fragment, query));
   if (matched.length === firstBatch.length) {
     return { matched, tail: content.slice(firstEnd) };
   }
-  const limit = Math.min(content.length, probeLimit);
-  for (let start = firstEnd; start < limit; start += batchSize) {
-    const end = Math.min(start + batchSize, limit);
+  for (let start = firstEnd; start < content.length; start += scanBatch) {
+    const end = Math.min(start + scanBatch, content.length);
     const batch = await Promise.all(content.slice(start, end).map((result) => result.data()));
     for (const fragment of batch) {
       if (isRelevantHit(fragment, query)) matched.push(fragment);

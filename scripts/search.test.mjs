@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
-  collectRelevantHits, createRetryLoader, excerptSegments, isContentMatch, isRelevantHit,
-  isSearchable, moveSelection, parseSearchParams, PROBE_LIMIT, resultCount, scrollRestoreTarget,
+  collectRelevantHits, createRetryLoader, DIALOG_LIMIT, excerptSegments, isContentMatch,
+  isRelevantHit, isSearchable, moveSelection, parseSearchParams, resultCount, scrollRestoreTarget,
   searchHref, titleSegments, toSearchHit,
 } from "../src/utils/search/search.ts";
 import { isApplePlatform, isSearchShortcut } from "../src/utils/search/shortcut.ts";
@@ -202,25 +202,72 @@ test("unknown-word prefix fallbacks are dropped; stems, prefixes and title hits 
   );
 });
 
-test("relevance probing keeps checking past the top 8 and keeps counts honest", async () => {
+test("stemmer does not strip ed from words ending in eed", () => {
+  const frag = (title, word) => ({
+    url: "/blog/sample.html",
+    excerpt: `<mark>${word}</mark>`,
+    meta: { title },
+    filters: { date: ["2024-01-01"], label: ["Post"], type: ["blog"] },
+    content: word,
+    locations: [0],
+  });
+  assert.equal(isRelevantHit(frag("Custom Domains", "need"), "needed"), true);
+  assert.equal(isRelevantHit(frag("Reading List", "needs"), "needed"), true);
+  assert.equal(isRelevantHit(frag("Notes", "needing"), "needed"), true);
+  assert.equal(isRelevantHit(frag("TIL", "needed"), "need"), true);
+  assert.equal(isRelevantHit(frag("RSS", "feed"), "feeds"), true);
+  assert.equal(isRelevantHit(frag("RSS", "feeds"), "feed"), true);
+  assert.equal(isRelevantHit(frag("Notes", "fed"), "fed"), true);
+  assert.equal(isRelevantHit(frag("Notes", "fed"), "feed"), false);
+  assert.equal(isRelevantHit(frag("Perf", "speed"), "speeded"), true);
+  assert.equal(isRelevantHit(frag("Perf", "speeded"), "speed"), true);
+});
+
+test("relevance probing scans past position 40 in larger batches while keeping clean queries to 8 fetches", async () => {
+  let fetched = 0;
+  let inFlight = 0;
+  let maxConcurrent = 0;
   const makeRef = (title, word) => ({
     words: [0],
-    data: async () => ({
-      url: `/${title.toLowerCase().replace(/\s+/g, "-")}.html`,
-      excerpt: `<mark>${word}</mark>`,
-      meta: { title },
-      filters: { date: ["2024-01-01"], label: ["Post"], type: ["blog"] },
-      content: word,
-      locations: [0],
-    }),
+    data: async () => {
+      fetched += 1;
+      inFlight += 1;
+      maxConcurrent = Math.max(maxConcurrent, inFlight);
+      await new Promise((resolve) => setTimeout(resolve, 1));
+      inFlight -= 1;
+      return {
+        url: `/${title.toLowerCase().replace(/\s+/g, "-")}.html`,
+        excerpt: `<mark>${word}</mark>`,
+        meta: { title },
+        filters: { date: ["2024-01-01"], label: ["Post"], type: ["blog"] },
+        content: word,
+        locations: [0],
+      };
+    },
   });
-  const noisy = Array.from({ length: 12 }, (_, i) => makeRef(`Highlight ${i}`, "Highlights"));
-  const relevant = [makeRef("Reading List 30", "highly"), makeRef("Reading List 34", "highly")];
-  const trailingNoise = Array.from({ length: 50 }, (_, i) => makeRef(`Extra ${i}`, "Highlights"));
-  const found = await collectRelevantHits([...noisy, ...relevant, ...trailingNoise], "highly");
-  assert.equal(found.matched.length, 2);
+
+  /* Clean query: all top DIALOG_LIMIT hits pass, so only 8 fragments are fetched. */
+  const cleanHits = Array.from({ length: 50 }, (_, i) => makeRef(`Clean ${i}`, "highly"));
+  const clean = await collectRelevantHits(cleanHits, "highly");
+  assert.equal(clean.matched.length, DIALOG_LIMIT);
+  assert.equal(clean.tail.length, 42);
+  assert.equal(fetched, DIALOG_LIMIT);
+
+  /* Mixed query: hits past position 40 (at indices 54 and 85 of 90) are all found. */
+  fetched = 0;
+  maxConcurrent = 0;
+  const results = Array.from({ length: 90 }, (_, i) => {
+    if (i === 12 || i === 13 || i === 54 || i === 85) return makeRef(`Hit ${i}`, "highly");
+    return makeRef(`Noise ${i}`, "Highlights");
+  });
+  const found = await collectRelevantHits(results, "highly");
+  assert.deepEqual(
+    found.matched.map((hit) => hit.meta.title),
+    ["Hit 12", "Hit 13", "Hit 54", "Hit 85"],
+  );
   assert.equal(found.tail.length, 0);
-  assert.ok(PROBE_LIMIT >= 40);
+  assert.equal(fetched, 90);
+  assert.ok(maxConcurrent > DIALOG_LIMIT, `expected batch concurrency > ${DIALOG_LIMIT}, got ${maxConcurrent}`);
 });
 
 test("retry loader uses a new specifier after a failed import and caches success", async () => {
