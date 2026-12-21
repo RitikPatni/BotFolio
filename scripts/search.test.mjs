@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
-  excerptSegments, isContentMatch, isSearchable, moveSelection, parseSearchParams, resultCount,
-  searchHref, titleSegments, toSearchHit,
+  createRetryLoader, excerptSegments, isContentMatch, isRelevantHit, isSearchable, moveSelection,
+  parseSearchParams, resultCount, scrollRestoreTarget, searchHref, titleSegments, toSearchHit,
 } from "../src/utils/search/search.ts";
 import { isApplePlatform, isSearchShortcut } from "../src/utils/search/shortcut.ts";
 
@@ -96,4 +96,92 @@ test("image-only metadata hits are dropped; body and title hits are kept", () =>
     { words: [12] },
     { words: [4], matchedMetaFields: ["image"] },
   ].map(isContentMatch), [false, false, true, true, true, true]);
+});
+
+test("unknown-word prefix fallbacks are dropped; stems, prefixes and title hits stay", () => {
+  const frag = (title, excerpt, content, locations) => ({
+    url: "/blog/sample.html",
+    excerpt,
+    meta: { title },
+    filters: { date: ["2024-01-01"], label: ["Post"], type: ["blog"] },
+    ...(content ? { content, locations } : {}),
+  });
+  assert.equal(isRelevantHit(frag("This Is a True Story", "get <mark>a</mark> puppy"), "avatar"), false);
+  assert.equal(isRelevantHit(frag("Reading List #18", "mentioned in the <mark>post.</mark>"), "postgres"), false);
+  assert.equal(isRelevantHit(frag("Types of USB C", "8 <mark>types</mark> of USB"), "typescript"), false);
+  assert.equal(isRelevantHit(frag("Proposal for CSS @when", "<mark>B</mark>"), "biryani"), false);
+  assert.equal(isRelevantHit(frag("Weekly Notes #14", "<mark>WorstWorkWednesday</mark>"), "wedding"), false);
+  assert.equal(
+    isRelevantHit(frag("Proposal for CSS @when", "<mark>CSS</mark> and <mark>a</mark>"), "css avatar"),
+    false,
+  );
+  assert.equal(
+    isRelevantHit(frag("Numbers in JS", "you can <mark>write</mark> numbers", "you can write numbers", [2]), "writing"),
+    true,
+  );
+  assert.equal(
+    isRelevantHit(frag("Reading List #18", "good <mark>read.</mark>", "good read.", [1]), "reading"),
+    true,
+  );
+  assert.equal(isRelevantHit(frag("Nomophobia", "<mark>Nomophobia</mark>"), "nomophobia"), true);
+  assert.equal(isRelevantHit(frag("Verity", ""), "ver"), true);
+  assert.equal(isRelevantHit(frag("Weekly Notes #1", ""), "Weekly Notes #1"), true);
+  assert.equal(
+    isRelevantHit(frag("CSS read-only attribute", "<mark>:read-only</mark>", ":read-only", [0]), "css"),
+    true,
+  );
+});
+
+test("retry loader uses a new specifier after a failed import and caches success", async () => {
+  const seen = [];
+  const failed = new Set();
+  let shouldFail = true;
+  const load = createRetryLoader("/pagefind/pagefind.js", async (specifier) => {
+    seen.push(specifier);
+    if (failed.has(specifier)) throw new Error("cached failure");
+    if (shouldFail) {
+      shouldFail = false;
+      failed.add(specifier);
+      throw new Error("network error");
+    }
+    return { ok: true, specifier };
+  });
+  await assert.rejects(() => load(), /network error/);
+  const instance = await load();
+  assert.equal(instance.ok, true);
+  assert.equal(instance.specifier, "/pagefind/pagefind.js?retry=1");
+  assert.equal(await load(), instance);
+  assert.deepEqual(seen, ["/pagefind/pagefind.js", "/pagefind/pagefind.js?retry=1"]);
+});
+
+test("scroll restoration waits until enough rows exist or the final batch arrives", () => {
+  assert.equal(scrollRestoreTarget(0, 1200, true), null);
+  assert.equal(scrollRestoreTarget(Number.NaN, 1200, true), null);
+  assert.equal(scrollRestoreTarget(1865, 1100, false), null);
+  assert.equal(scrollRestoreTarget(1865, 2200, false), 1865);
+  assert.equal(scrollRestoreTarget(900, 900, false), 900);
+  assert.equal(scrollRestoreTarget(900, 700, true), 900);
+});
+
+test("shortcut check does not throw when key is undefined", () => {
+  assert.equal(
+    isSearchShortcut({ key: undefined, metaKey: true, ctrlKey: false, altKey: false, shiftKey: false }, true),
+    false,
+  );
+  assert.equal(
+    isSearchShortcut({ metaKey: false, ctrlKey: true, altKey: false, shiftKey: false }, false),
+    false,
+  );
+});
+
+test("searchHref works without URLSearchParams.size", () => {
+  const desc = Object.getOwnPropertyDescriptor(URLSearchParams.prototype, "size");
+  Object.defineProperty(URLSearchParams.prototype, "size", { value: undefined, configurable: true });
+  try {
+    assert.equal(searchHref("", "all"), "/search");
+    assert.equal(searchHref("css grid"), "/search?q=css+grid");
+    assert.equal(searchHref("css", "blog"), "/search?q=css&type=blog");
+  } finally {
+    if (desc) Object.defineProperty(URLSearchParams.prototype, "size", desc);
+  }
 });

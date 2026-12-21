@@ -61,8 +61,9 @@ const createDialog = () => {
   const list = find<HTMLElement>('[role="listbox"]');
   const all = find<HTMLAnchorElement>(".search-dialog__all");
   const row = find<HTMLTemplateElement>("template");
-  let options: HTMLElement[] = [];
+  let options: HTMLAnchorElement[] = [];
   let active = -1;
+  let shownQuery = "";
   let timer = 0;
   let latest = 0;
 
@@ -82,6 +83,7 @@ const createDialog = () => {
   /* The count is spoken only; the footer link already shows it. */
   const show = (hits: SearchHit[], message: string, query = "", total = 0) => {
     select(-1);
+    shownQuery = query;
     options = hits.map((hit, index) => {
       const option = cloneRow(row) as HTMLAnchorElement;
       option.id = `search-option-${index}`;
@@ -109,10 +111,12 @@ const createDialog = () => {
     try {
       const found = await searchSite(query, "all");
       const hits = await found.load(0, DIALOG_LIMIT);
-      if (ticket !== latest) return;
+      if (ticket !== latest || cleanQuery(input.value) !== query) return;
       show(hits, found.total ? resultCount(found.total) : `No results for “${query}”`, query, found.total);
     } catch {
-      if (ticket === latest) show([], "Search could not load. Press Enter to open the search page.");
+      if (ticket === latest && cleanQuery(input.value) === query) {
+        show([], "Search could not load. Press Enter to open the search page.");
+      }
     }
   };
 
@@ -124,28 +128,53 @@ const createDialog = () => {
 
   input.addEventListener("input", () => {
     clear.hidden = input.value === "";
-    select(-1);
+    const query = cleanQuery(input.value);
     window.clearTimeout(timer);
+    latest += 1;
+    if (query === shownQuery) return;
+    select(-1);
     timer = window.setTimeout(run, DEBOUNCE_MS);
   });
   input.addEventListener("keydown", (event) => {
     if (event.isComposing) return;
+    const isCurrent = cleanQuery(input.value) === shownQuery;
     if (event.key === "ArrowDown" || event.key === "ArrowUp") {
       event.preventDefault();
+      if (!isCurrent) return;
       select(moveSelection(active, event.key === "ArrowDown" ? 1 : -1, options.length));
-    } else if (event.key === "Enter" && options[active]) {
-      event.preventDefault();
-      options[active].click();
+    } else if (event.key === "Enter") {
+      const option = isCurrent ? options[active] : undefined;
+      if (option) {
+        event.preventDefault();
+        if (event.metaKey || event.ctrlKey) {
+          window.open(option.href, "_blank", "noopener");
+        } else {
+          option.click();
+        }
+      } else if (event.metaKey || event.ctrlKey) {
+        event.preventDefault();
+        const query = cleanQuery(input.value);
+        if (query) window.open(searchHref(query), "_blank", "noopener");
+      }
     }
   });
   clear.addEventListener("click", () => {
     input.value = "";
     clear.hidden = true;
     window.clearTimeout(timer);
-    void run();
+    latest += 1;
+    show([], "");
     input.focus();
   });
-  find<HTMLElement>("form").addEventListener("submit", leave);
+  find<HTMLElement>("form").addEventListener("submit", (event) => {
+    const query = cleanQuery(input.value);
+    if (!query) {
+      event.preventDefault();
+      return;
+    }
+    input.value = query;
+    leave();
+  });
   find<HTMLElement>(".search-dialog__close").addEventListener("click", () => dialog.close());
 
   /* A drag that starts inside and ends on the backdrop is not a dismissal. */

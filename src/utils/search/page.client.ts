@@ -8,10 +8,17 @@ import {
   parseSearchParams,
   parseType,
   resultCount,
+  scrollRestoreTarget,
   searchHref,
 } from "./search.ts";
 
 const BATCH = 20;
+let savedScrollY = 0;
+
+const readHistoryScrollY = () => {
+  const y = Number((window.history.state as { scrollY?: unknown } | null)?.scrollY);
+  return Number.isFinite(y) && y > 0 ? y : 0;
+};
 
 /* The URL is the state. Back and Forward need no popstate listener here: the
    router fetches and swaps the page for every entry that carries its state,
@@ -31,6 +38,27 @@ const initSearchPage = () => {
   let { query, type } = parseSearchParams(new URLSearchParams(location.search));
   let timer = 0;
   let latest = 0;
+  let restoreY = savedScrollY;
+  savedScrollY = 0;
+
+  const cancelRestore = () => {
+    restoreY = 0;
+  };
+  const restoreSignals = new AbortController();
+  if (restoreY > 0) {
+    window.addEventListener("wheel", cancelRestore, { once: true, passive: true, signal: restoreSignals.signal });
+    window.addEventListener("touchstart", cancelRestore, { once: true, passive: true, signal: restoreSignals.signal });
+  }
+
+  const maybeRestoreScroll = (done: boolean) => {
+    if (restoreY <= 0) return;
+    const maxScroll = document.documentElement.scrollHeight - window.innerHeight;
+    const target = scrollRestoreTarget(restoreY, maxScroll, done);
+    if (target === null) return;
+    restoreY = 0;
+    restoreSignals.abort();
+    window.scrollTo({ top: target, behavior: "instant" });
+  };
 
   const setState = (state: "empty" | "results" | "zero" | "error", message: string) => {
     root.dataset.state = state;
@@ -64,12 +92,18 @@ const initSearchPage = () => {
         });
         if (from > 0) {
           list.append(...rows);
+          maybeRestoreScroll(from + BATCH >= found.total);
           continue;
         }
         list.replaceChildren(...rows);
         const scope = type === "all" ? "" : ` in ${pills.find((pill) => pill.dataset.searchType === type)?.textContent?.trim()}`;
-        if (found.total) setState("results", `${resultCount(found.total)} for “${query}”${scope}`);
-        else setState("zero", `No results for “${query}”${scope}`);
+        if (found.total) {
+          setState("results", `${resultCount(found.total)} for “${query}”${scope}`);
+          maybeRestoreScroll(from + BATCH >= found.total);
+        } else {
+          cancelRestore();
+          setState("zero", `No results for “${query}”${scope}`);
+        }
       }
     } catch {
       if (ticket === latest) setState("error", "Search could not load");
@@ -94,6 +128,8 @@ const initSearchPage = () => {
     next: { query?: string; type?: ArchiveFilter },
     method: "pushState" | "replaceState",
   ) => {
+    cancelRestore();
+    restoreSignals.abort();
     query = next.query ?? query;
     type = next.type ?? type;
     window.history[method]({ ...window.history.state }, "", searchHref(query, type));
@@ -137,6 +173,8 @@ const initSearchPage = () => {
     () => {
       window.clearTimeout(timer);
       latest += 1;
+      cancelRestore();
+      restoreSignals.abort();
     },
     { once: true },
   );
@@ -148,6 +186,11 @@ const initSearchPage = () => {
 
 /* Now, and after each router visit: init skips a page it already set up. */
 export const bindSearchPage = () => {
+  savedScrollY = readHistoryScrollY();
   initSearchPage();
+  /* Capture saved scrollY synchronously on swap, before scrollend can reset it. */
+  document.addEventListener("astro:after-swap", () => {
+    savedScrollY = document.querySelector("[data-search]") ? readHistoryScrollY() : 0;
+  });
   document.addEventListener("astro:page-load", initSearchPage);
 };
