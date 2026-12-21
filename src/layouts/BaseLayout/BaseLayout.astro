@@ -12,6 +12,7 @@ import { SITE_CONFIG, NAV_LINKS } from "../../config/site";
 import { ClientRouter } from "astro:transitions";
 import SocialIcon from "../../components/SocialIcon.astro";
 import UiIcon from "../../components/UiIcon.astro";
+import SearchShortcut from "../../components/search/SearchShortcut.astro";
 
 interface Props {
   title: string;
@@ -341,5 +342,6 @@ const imageUrl = new URL(image, Astro.site).toString();
         void loadPageviews();
       });
     </script>
+    <SearchShortcut />
   </body>
 </html>

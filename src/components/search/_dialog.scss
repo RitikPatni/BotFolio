@@ -1,0 +1,277 @@
+@use "./parts";
+@use "./kbd";
+
+/* Adopted by dialog.client.ts on first open, so no page ships it. It may open
+   on any route: it can't borrow classes from _blog.scss or _tags.scss. */
+.search-dialog {
+  position: fixed;
+  inset: 12dvh 0 auto;
+  z-index: var(--z-overlay); /* only while the exit plays outside the top layer */
+  inline-size: min(40rem, 100% - 2 * var(--gutter));
+  max-inline-size: none;
+  max-block-size: min(37.5rem, var(--search-viewport, 100dvh) - 12dvh - 2rem);
+  margin: 0 auto;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid color-mix(in srgb, var(--text) 45%, transparent);
+  border-radius: var(--radius-md);
+  background: var(--bg-soft);
+  color: var(--text);
+
+  &[open] {
+    display: flex;
+    flex-direction: column;
+  }
+
+  /* Never intercept a click while fading out. */
+  &:not([open]),
+  &:not([open])::backdrop {
+    pointer-events: none;
+  }
+
+  /* Dark --bg-deep at 60%, written out: custom properties may not reach ::backdrop. */
+  &::backdrop {
+    background: rgb(13 14 15 / 0.6);
+  }
+
+  .search-field {
+    flex: none;
+    margin: 0.75rem;
+    border-radius: var(--radius-sm);
+    background: var(--bg);
+  }
+
+  [hidden] {
+    display: none;
+  }
+
+  &__status {
+    margin: 0;
+    padding: 0.25rem 1rem 1rem;
+    color: var(--text-muted);
+    overflow-wrap: anywhere;
+
+    &.visually-hidden {
+      padding: 0;
+    }
+  }
+
+  &__list {
+    flex: 1 1 auto;
+    min-block-size: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+    scrollbar-color: var(--text-dim) transparent;
+    border-block: 1px solid var(--line);
+  }
+
+  &__foot {
+    flex: none;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    column-gap: 1.25rem;
+    padding: 0.25rem 1rem;
+    color: var(--text-muted);
+    font-size: 0.875rem;
+  }
+
+  &__hint {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    min-block-size: 2rem;
+    white-space: nowrap;
+  }
+
+  &__close {
+    min-block-size: 2.75rem;
+    min-inline-size: 2.75rem;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: inherit;
+    font-size: inherit;
+    cursor: pointer;
+    touch-action: manipulation;
+    transition: transform var(--dur-fast) var(--ease-out);
+    @include parts.press;
+  }
+
+  &__all {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    min-block-size: 2.75rem;
+    margin-inline-start: auto;
+    font-family: var(--font-meta);
+    font-style: italic;
+    font-size: 0.98rem;
+    font-variant-numeric: tabular-nums;
+    transition: none;
+
+    @media (hover: hover) and (pointer: fine) {
+      &:hover {
+        color: var(--accent-text);
+      }
+    }
+  }
+}
+
+.search-option {
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 0.15rem 1rem;
+  align-items: baseline;
+  padding: 0.65rem 1rem;
+  border-block-end: 1px solid var(--line);
+  transition: none; /* the site-wide 240ms on links would lag the arrow keys */
+
+  &:last-child {
+    border-block-end-color: transparent;
+  }
+
+  /* Selected: the active nav fill over the ledger row's accent rule. Opacity
+     only, and one-way: the new row is lit at once, the old one lets go. */
+  &::before {
+    content: "";
+    position: absolute;
+    inset: 0 0 -1px;
+    z-index: -1;
+    border-block-end: 1px solid var(--accent-start);
+    background: color-mix(in srgb, var(--text) 6%, transparent);
+    opacity: 0;
+    transition: opacity calc(var(--dur-fast) * 0.625) var(--ease-out);
+  }
+
+  &[aria-selected="true"]::before {
+    opacity: 1;
+    transition: none;
+  }
+
+  &[aria-selected="true"] &__title {
+    color: var(--accent-text);
+  }
+
+  @media (hover: hover) and (pointer: fine) {
+    &:hover &__title {
+      color: var(--accent-text);
+    }
+  }
+
+  &__title {
+    overflow: hidden;
+    font-size: 1rem;
+    line-height: 1.4;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+
+  &__meta {
+    font-family: var(--font-meta);
+    font-style: italic;
+    font-size: 0.94rem;
+    font-variant-numeric: tabular-nums;
+    color: var(--text-muted);
+    white-space: nowrap;
+  }
+
+  &__excerpt {
+    grid-column: 1 / -1;
+    overflow: hidden;
+    color: var(--text-muted);
+    font-size: 0.875rem;
+    line-height: 1.5;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+}
+
+@media (max-width: 40rem) {
+  .search-dialog {
+    inset-block-start: 1rem;
+    max-block-size: min(37.5rem, var(--search-viewport, 100dvh) - 2rem);
+
+    &__foot {
+      column-gap: 0.75rem;
+    }
+  }
+
+  .search-option {
+    grid-template-columns: minmax(0, 1fr);
+
+    &__meta {
+      grid-row: 2;
+    }
+
+    &__title,
+    &__excerpt {
+      display: -webkit-box;
+      white-space: normal;
+      -webkit-box-orient: vertical;
+      -webkit-line-clamp: 2;
+      line-clamp: 2;
+    }
+  }
+}
+
+/* Motion is opt-in: data-motion is set on the first opening of a visit only.
+   Without it, without support, or under reduced motion, both ways are instant.
+   Dialog and scrim move as one unit; leaving is a quarter faster. */
+@media (prefers-reduced-motion: no-preference) {
+  .search-dialog[data-motion][open],
+  .search-dialog[data-motion][open]::backdrop {
+    opacity: 1;
+    transition: opacity var(--dur-fast, 160ms) var(--ease-out, ease-out);
+  }
+
+  .search-dialog[data-motion][open] {
+    transform: scale(1);
+    transition-property: opacity, transform;
+  }
+
+  @starting-style {
+    .search-dialog[data-motion][open],
+    .search-dialog[data-motion][open]::backdrop {
+      opacity: 0;
+    }
+
+    .search-dialog[data-motion][open] {
+      transform: scale(0.96);
+    }
+  }
+
+  /* Leaving needs overlay to stay above the page; elsewhere it just closes. */
+  @supports (overlay: auto) {
+    .search-dialog[data-motion]:not([open]),
+    .search-dialog[data-motion]:not([open])::backdrop {
+      opacity: 0;
+      transition: opacity calc(var(--dur-fast, 160ms) * 0.75) var(--ease-out, ease-out);
+      transition-property: opacity, transform, display, overlay;
+      transition-behavior: allow-discrete;
+    }
+
+    .search-dialog[data-motion]:not([open]) {
+      transform: scale(0.96);
+    }
+  }
+}
+
+/* The site-wide reduced-motion rule stops at 0.01ms and skips ::backdrop. */
+@media (prefers-reduced-motion: reduce) {
+  .search-dialog,
+  .search-dialog::backdrop,
+  .search-dialog *,
+  .search-option::before {
+    transition: none;
+  }
+}
+
+@media print {
+  .search-dialog[open] {
+    display: none;
+  }
+}

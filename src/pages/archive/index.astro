@@ -1,9 +1,11 @@
 ---
 import BaseLayout from "../../layouts/BaseLayout/BaseLayout.astro";
 import BackLink from "../../components/BackLink.astro";
+import SearchLink from "../../components/search/SearchLink.astro";
 import { getCollection } from "astro:content";
 import {
   ARCHIVE_FILTERS,
+  ARCHIVE_FILTER_LABELS,
   buildArchive,
   countByFilter,
   entryCount,
@@ -25,12 +27,6 @@ const years = groupByYear(entries);
 const totals = countByFilter(entries);
 const lead = `${entryCount(entries.length)} from ${years.at(-1)?.year} to ${years[0]?.year}, newest first.`;
 
-const filterLabel: Record<ArchiveFilter, string> = {
-  all: "All",
-  blog: "Blog",
-  newsletter: "Newsletter",
-  library: "Library",
-};
 /* data-in lists the filters an element shows under; _archive.scss hides the
    rest by the data-filter on .archive. Counts are rendered once per filter. */
 const filtersIn = (counts: Record<ArchiveFilter, number>) =>
@@ -55,10 +51,13 @@ const filtersIn = (counts: Record<ArchiveFilter, number>) =>
           class:list={["blog-filter-pill", { "is-active": filter === "all" }]}
           aria-current={filter === "all" ? "page" : undefined}
         >
-          {filterLabel[filter]}
+          {ARCHIVE_FILTER_LABELS[filter]}
         </a>
       ))}
-      <BackLink class="blog-topics-link" href="/tags" label="Topics" direction="forward" />
+      <span class="blog-filters__links">
+        <BackLink class="blog-topics-link" href="/tags" label="Topics" direction="forward" />
+        <SearchLink />
+      </span>
     </div>
     <p class="visually-hidden" role="status" aria-live="polite" data-archive-status></p>
 

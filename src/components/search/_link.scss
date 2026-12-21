@@ -1,0 +1,14 @@
+@use "./kbd";
+
+/* Pointer devices with room only: a phone has no Cmd key. */
+.search-shortcut {
+  display: none;
+  gap: 0.25rem;
+  margin-inline-start: 0.25rem;
+
+  @media (hover: hover) and (pointer: fine) and (min-width: 48rem) {
+    &:not([hidden]) {
+      display: inline-flex;
+    }
+  }
+}

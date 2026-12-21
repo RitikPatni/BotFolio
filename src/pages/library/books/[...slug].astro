@@ -1,5 +1,6 @@
 ---
 import BaseLayout from "../../../layouts/BaseLayout/BaseLayout.astro";
+import SearchMeta from "../../../components/search/SearchMeta.astro";
 import { getCollection, render } from "astro:content";
 import { formatDisplayDate } from "../../../utils/date";
 import {
@@ -47,6 +48,7 @@ import "./_slug.scss";
   description={metaDescription}
   path="/library"
 >
+  <SearchMeta slot="head" collection="books" entry={item} />
   <div class="slug">
     <article class="slug__hero page-hero page-hero--media">
       <div class="slug__book-hero page-hero__inner">
@@ -68,8 +70,8 @@ import "./_slug.scss";
         <div class="slug__book-details">
           <p class="slug__meta page-hero__meta">{formatDisplayDate(item.data.date)}</p>
           <h1 class="slug__title page-hero__title">{item.data.title}</h1>
-          {description && <p class="slug__lead page-hero__lead">{description}</p>}
-          <ul class="slug__book-meta" aria-label="Book metadata">
+          {description && <p class="slug__lead page-hero__lead" data-pagefind-body>{description}</p>}
+          <ul class="slug__book-meta" aria-label="Book metadata" data-pagefind-body>
             {
               item.data.author ? (
                 <li>
@@ -121,7 +123,7 @@ import "./_slug.scss";
             }
             {
               item.data.openlibrary_url ? (
-                <li>
+                <li data-pagefind-ignore>
                   <strong>OpenLibrary:</strong>{" "}
                   <a
                     href={item.data.openlibrary_url}
@@ -187,7 +189,7 @@ import "./_slug.scss";
 
     {hasAdditionalContent ? (
       <article class="slug__card">
-        <div class="slug__content">
+        <div class="slug__content" data-pagefind-body>
           <Content />
         </div>
       </article>

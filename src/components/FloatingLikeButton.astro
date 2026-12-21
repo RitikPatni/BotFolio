@@ -10,7 +10,7 @@ const { slug, title } = Astro.props;
 
 {
   slug && (
-  <aside class="floating-like" data-floating-like data-like-slug={slug} hidden>
+  <aside class="floating-like" data-floating-like data-like-slug={slug} data-pagefind-ignore hidden>
       <button
         class="floating-like__button"
         data-like-button

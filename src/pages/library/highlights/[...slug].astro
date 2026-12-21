@@ -1,5 +1,6 @@
 ---
 import BaseLayout from "../../../layouts/BaseLayout/BaseLayout.astro";
+import SearchMeta from "../../../components/search/SearchMeta.astro";
 import { getCollection, render } from "astro:content";
 import { formatDisplayDate } from "../../../utils/date";
 import { findRelatedBook, getHighlightMeta } from "../../../utils/library";
@@ -29,12 +30,13 @@ import "./_slug.scss";
   description={item.data.description}
   path="/library"
 >
+  <SearchMeta slot="head" collection="highlights" entry={item} />
   <div class="slug">
     <article class="slug__hero page-hero page-hero--compact">
       <div class="page-hero__inner">
         <p class="slug__meta page-hero__meta">{formatDisplayDate(item.data.date)}</p>
         <h1 class="slug__title page-hero__title">{item.data.title}</h1>
-        <p class="slug__lead page-hero__lead">{item.data.description}</p>
+        <p class="slug__lead page-hero__lead" data-pagefind-body>{item.data.description}</p>
         {
           relatedBook ? (
             <p class="slug__related-linkline">
@@ -49,7 +51,7 @@ import "./_slug.scss";
     </article>
 
     <article class="slug__card">
-      <div class="slug__content">
+      <div class="slug__content" data-pagefind-body>
         <Content />
       </div>
     </article>

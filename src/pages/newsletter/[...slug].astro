@@ -1,5 +1,6 @@
 ---
 import BaseLayout from "../../layouts/BaseLayout/BaseLayout.astro";
+import SearchMeta from "../../components/search/SearchMeta.astro";
 import { getCollection, render } from "astro:content";
 import { readingTimeMinutes } from "../../utils/readingTime";
 import { formatDisplayDate } from "../../utils/date";
@@ -24,6 +25,7 @@ import "./_slug.scss";
   description={item.data.description}
   path="/newsletter"
 >
+  <SearchMeta slot="head" collection="newsletter" entry={item} />
   <div class="slug">
     <article class="slug__hero page-hero page-hero--compact">
       <div class="page-hero__inner">
@@ -31,12 +33,12 @@ import "./_slug.scss";
           {formatDisplayDate(item.data.date)}&emsp;{reading} min read
         </p>
         <h1 class="slug__title page-hero__title">{item.data.title}</h1>
-        <p class="slug__lead page-hero__lead">{excerpt(item.data.description)}</p>
+        <p class="slug__lead page-hero__lead" data-pagefind-body>{excerpt(item.data.description)}</p>
       </div>
     </article>
 
     <article class="slug__card">
-      <div class="slug__content">
+      <div class="slug__content" data-pagefind-body>
         <Content />
       </div>
     </article>
