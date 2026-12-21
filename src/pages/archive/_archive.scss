@@ -1,0 +1,125 @@
+/* /archive: one line per entry, grouped by year. Filters, year titles and dates
+   come from _blog.scss; list, counts and back link from _tags.scss. */
+.archive {
+  /* Back to a filtered view: the router restores the scroll position, then the
+     filter hides rows. Anchoring would move the page away from it. */
+  overflow-anchor: none;
+
+  .blog-filters {
+    padding-block-end: 1rem;
+  }
+
+  .blog-posts {
+    padding-block-start: 1rem;
+  }
+}
+
+/* One attribute on .archive filters the page: anything whose data-in lacks the
+   active filter goes. Without JS it stays "all". */
+@each $filter in all, blog, newsletter, library {
+  .archive[data-filter="#{$filter}"] [data-in]:not([data-in~="#{$filter}"]) {
+    display: none;
+  }
+}
+
+.archive-years {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: 1.5rem;
+  max-inline-size: 54rem;
+
+  a {
+    display: inline-flex;
+    align-items: baseline;
+    gap: 0.4rem;
+    min-inline-size: 2.75rem;
+    line-height: 2.75rem; /* 44px tap height; wrapped lines stack without overlap */
+    font-variant-numeric: tabular-nums;
+    color: var(--text-muted);
+    transition: color var(--dur-fast) var(--ease-soft);
+
+    @media (hover: hover) and (pointer: fine) {
+      &:hover {
+        color: var(--accent-text);
+      }
+    }
+  }
+}
+
+/* Gap, not .blog-year's sibling margin: a filtered-out year leaves no space. */
+.archive-list {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  row-gap: 3.5rem;
+}
+
+.archive-year.blog-year {
+  margin-block-start: 0;
+}
+
+.archive-year {
+  /* On top of the root scroll-padding, which already clears the header. */
+  scroll-margin-block-start: 1.5rem;
+
+  &__head {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    max-inline-size: 54rem;
+    margin-block-end: 0.75rem;
+
+    .blog-year__title {
+      margin: 0;
+    }
+  }
+}
+
+.archive-row {
+  display: grid;
+  grid-template-columns: 5.5rem minmax(0, 1fr) auto;
+  column-gap: 2rem;
+  align-items: baseline;
+  padding-block: 0.6rem;
+  border-bottom: 1px solid var(--line);
+  transition: border-color var(--dur-fast) var(--ease-soft);
+
+  .blog-card-date {
+    margin: 0;
+    white-space: nowrap;
+  }
+
+  .card-link__target {
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    color: var(--text);
+    transition: color var(--dur-fast) var(--ease-soft);
+  }
+
+  @media (max-width: 40rem) {
+    grid-template-columns: 3.25rem minmax(0, 1fr) auto;
+    column-gap: 0.75rem;
+
+    /* Two lines on phones; without line-clamp the one-line ellipsis stays. */
+    @supports (-webkit-line-clamp: 2) {
+      .card-link__target {
+        display: -webkit-box;
+        -webkit-box-orient: vertical;
+        -webkit-line-clamp: 2;
+        line-clamp: 2;
+        white-space: normal;
+      }
+    }
+  }
+
+  /* Pointer only: on touch, :hover sticks after the tap. */
+  @media (hover: hover) and (pointer: fine) {
+    &:hover {
+      border-bottom-color: var(--accent-start);
+    }
+
+    &:hover .card-link__target {
+      color: var(--accent-text);
+    }
+  }
+}

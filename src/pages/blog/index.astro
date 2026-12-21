@@ -97,7 +97,10 @@ import "./_blog.scss";
         {categoryLabel[cat]}
       </a>
     ))}
-    <BackLink class="blog-topics-link" href="/tags" label="Topics" direction="forward" />
+    <span class="blog-filters__links">
+      <BackLink class="blog-topics-link" href="/tags" label="Topics" direction="forward" />
+      <BackLink class="blog-topics-link" href="/archive" label="Archive" direction="forward" />
+    </span>
   </div>
   <p class="visually-hidden" role="status" aria-live="polite" data-blog-filter-status></p>
 
