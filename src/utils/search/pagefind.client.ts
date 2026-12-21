@@ -1,68 +1,123 @@
 import type { ArchiveFilter } from "../archive.ts";
 import {
+  collectRelevantHits,
   createRetryLoader,
-  DIALOG_LIMIT,
-  isContentMatch,
-  isRelevantHit,
   toSearchHit,
   type PagefindFragment,
-  type PagefindResultRef,
+  type SearchResultSource,
 } from "./search.ts";
 
-type PagefindResult = PagefindResultRef & {
-  data: () => Promise<PagefindFragment>;
-};
-
 type Pagefind = {
-  options: (options: { excerptLength: number }) => Promise<void>;
+  options: (options: { excerptLength: number; noWorker?: boolean }) => Promise<void>;
   init: () => Promise<void>;
+  destroy?: () => Promise<void>;
   search: (
     query: string,
     options: { filters?: { type: string } },
-  ) => Promise<{ results: PagefindResult[] }>;
+  ) => Promise<{ results: SearchResultSource[] }>;
 };
 
 /* Written by the pagefind CLI after astro build, so Vite must not resolve it.
    Under astro dev the file is missing and callers show their error state. */
 const BUNDLE = "/pagefind/pagefind.js";
+const PAGEFIND_ASSET = /(?:^|\/\/[^/]+)\/pagefind\//;
+
+let activeInstance: Pagefind | undefined;
+let fetchMonitored = false;
+const failedInstances = new WeakSet<Pagefind>();
+
+const isPagefindAsset = (input: RequestInfo | URL) => {
+  const raw = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+  return PAGEFIND_ASSET.test(raw);
+};
+
+/* Pagefind swallows index/filter chunk fetch errors internally and returns
+   empty results. Run without the worker and observe /pagefind/ fetches so
+   any failed asset puts the UI into its error state and retries cleanly. */
+const installFetchMonitor = () => {
+  if (fetchMonitored || typeof globalThis.fetch !== "function") return;
+  fetchMonitored = true;
+  const host = globalThis as { fetch: typeof fetch };
+  const originalFetch = host.fetch.bind(globalThis);
+  host.fetch = ((input: RequestInfo | URL, init?: RequestInit) => {
+    if (!isPagefindAsset(input)) return originalFetch(input, init);
+    const owner = activeInstance;
+    return originalFetch(input, init).then(
+      (response) => {
+        if (!response.ok && owner) failedInstances.add(owner);
+        return response;
+      },
+      (error: unknown) => {
+        if (owner) failedInstances.add(owner);
+        throw error;
+      },
+    );
+  }) as typeof fetch;
+};
 
 export const loadPagefind = createRetryLoader<Pagefind>(BUNDLE, async (specifier) => {
+  installFetchMonitor();
   const pagefind = (await import(/* @vite-ignore */ specifier)) as Pagefind;
-  await pagefind.options({ excerptLength: 28 });
-  await pagefind.init();
+  activeInstance = pagefind;
+  try {
+    await pagefind.options({ excerptLength: 28, noWorker: true });
+    await pagefind.init();
+  } catch (error) {
+    await pagefind.destroy?.().catch(() => {});
+    throw error;
+  }
   return pagefind;
 });
 
+const discardPagefind = (pagefind: Pagefind) => {
+  loadPagefind.invalidate(pagefind);
+  void pagefind.destroy?.().catch(() => {});
+};
+
 export const searchSite = async (query: string, type: ArchiveFilter) => {
   const pagefind = await loadPagefind();
-  const { results: raw } = await pagefind.search(query, type === "all" ? {} : { filters: { type } });
-  const content = raw.filter(isContentMatch);
-  if (!content.length) {
+  let matched: PagefindFragment[];
+  let tail: SearchResultSource[];
+  try {
+    const { results: raw } = await pagefind.search(query, type === "all" ? {} : { filters: { type } });
+    if (failedInstances.has(pagefind)) {
+      throw new Error("Pagefind asset load failed");
+    }
+    ({ matched, tail } = await collectRelevantHits(raw, query));
+    if (failedInstances.has(pagefind)) {
+      throw new Error("Pagefind fragment load failed");
+    }
+  } catch (error) {
+    discardPagefind(pagefind);
+    throw error;
+  }
+  const total = matched.length + tail.length;
+  if (!total) {
     return { total: 0, load: async () => [] };
   }
-  /* Probe the top hits to drop unknown-word prefix fallbacks without fetching
-     every fragment on broad queries; callers immediately need these rows too. */
-  const head = await Promise.all(content.slice(0, DIALOG_LIMIT).map((result) => result.data()));
-  const matchedHead = head.filter((fragment) => isRelevantHit(fragment, query));
-  if (!matchedHead.length) {
-    return { total: 0, load: async () => [] };
-  }
-  const tail = content.slice(DIALOG_LIMIT);
-  const total = matchedHead.length + tail.length;
   return {
     total,
     /* Each result is one small file: callers ask only for the rows they show. */
-    load: (from: number, to: number) => {
+    load: async (from: number, to: number) => {
       const end = Math.min(to, total);
       const tasks: Promise<PagefindFragment>[] = [];
       for (let i = from; i < end; i += 1) {
         tasks.push(
-          i < matchedHead.length
-            ? Promise.resolve(matchedHead[i])
-            : tail[i - matchedHead.length].data(),
+          i < matched.length
+            ? Promise.resolve(matched[i])
+            : tail[i - matched.length].data(),
         );
       }
-      return Promise.all(tasks.map(async (task) => toSearchHit(await task, query)));
+      try {
+        const fragments = await Promise.all(tasks);
+        if (failedInstances.has(pagefind)) {
+          throw new Error("Pagefind fragment load failed");
+        }
+        return fragments.map((fragment) => toSearchHit(fragment, query));
+      } catch (error) {
+        discardPagefind(pagefind);
+        throw error;
+      }
     },
   };
 };

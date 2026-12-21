@@ -4,6 +4,7 @@ import { formatDisplayDate } from "../date.ts";
 /* Pure search logic: no DOM, so scripts/search.test.mjs runs it under node. */
 export const MIN_QUERY_LENGTH = 2;
 export const DIALOG_LIMIT = 8;
+export const PROBE_LIMIT = 40;
 export const DEBOUNCE_MS = 150;
 
 export type Segment = { text: string; hit: boolean };
@@ -28,6 +29,10 @@ export type PagefindFragment = {
 export type PagefindResultRef = {
   words?: readonly number[];
   matchedMetaFields?: readonly string[];
+};
+
+export type SearchResultSource = PagefindResultRef & {
+  data: () => Promise<PagefindFragment>;
 };
 
 /* Pagefind 1.5+ searches automatic image and image_alt metadata; drop hits
@@ -109,10 +114,13 @@ export const moveSelection = (current: number, step: 1 | -1, count: number) => {
 };
 
 const HAS_ALNUM = /[\p{L}\p{N}]/u;
+const HAS_SYMBOL = /\p{S}/u;
 const VOWEL = /[aeiouy]/;
 const STEM_SUFFIXES: readonly [string, string][] = [
   ["ational", "ate"], ["tional", "tion"], ["ization", "ize"], ["ation", "ate"],
-  ["fulness", "ful"], ["ousness", "ous"], ["iveness", "ive"], ["biliti", "ble"],
+  ["fulness", ""], ["ousness", ""], ["iveness", ""], ["biliti", "ble"],
+  ["ingly", ""], ["edly", ""], ["ably", ""], ["ibly", ""],
+  ["alize", ""], ["ize", ""],
   ["ment", ""], ["ness", ""], ["able", ""], ["ible", ""],
   ["ally", ""], ["ily", "y"], ["ly", ""], ["ier", "y"], ["iest", "y"],
   ["er", ""], ["est", ""], ["al", ""], ["ful", ""], ["less", ""], ["ity", ""], ["ive", ""],
@@ -121,19 +129,50 @@ const STEM_SUFFIXES: readonly [string, string][] = [
 const normalizeText = (value: string) =>
   value.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
 
-const splitTerms = (value: string) =>
+const splitCamel = (value: string) =>
+  value
+    .replace(/(\p{Ll})(\p{Lu})/gu, "$1 $2")
+    .replace(/(\p{Lu})(\p{Lu}\p{Ll})/gu, "$1 $2");
+
+const splitAlphaNum = (value: string) =>
   normalizeText(value)
-    .split(/[\s\p{P}]+/u)
+    .split(/[\s\p{P}\p{S}]+/u)
     .filter((token) => HAS_ALNUM.test(token));
 
 const extractWords = (value: string) => {
-  const normalized = normalizeText(value);
-  const words = new Set(splitTerms(normalized));
-  for (const part of normalized.split(/[\r\n\s]+/)) {
-    const stripped = part.replace(/\p{P}+/gu, "");
-    if (HAS_ALNUM.test(stripped)) words.add(stripped);
+  const words = new Set<string>();
+  for (const raw of value.split(/[\r\n\s]+/)) {
+    if (!raw) continue;
+    const normalized = normalizeText(raw);
+    const symJoined = normalized.replace(/\p{P}+/gu, "");
+    if (HAS_ALNUM.test(symJoined)) words.add(symJoined);
+    const alnumJoined = normalized.replace(/[\p{P}\p{S}]+/gu, "");
+    if (HAS_ALNUM.test(alnumJoined)) words.add(alnumJoined);
+    for (const part of normalized.split(/[\s\p{P}\p{S}]+/u)) {
+      if (HAS_ALNUM.test(part)) words.add(part);
+    }
+    for (const part of splitAlphaNum(splitCamel(raw))) {
+      words.add(part);
+    }
   }
   return [...words];
+};
+
+const parseQueryTokens = (query: string) => {
+  const tokens: { joined: string; parts: string[] }[] = [];
+  for (const raw of query.split(/[\r\n\s]+/)) {
+    if (!raw) continue;
+    const normalized = normalizeText(raw);
+    const symJoined = normalized.replace(/\p{P}+/gu, "");
+    if (!HAS_ALNUM.test(symJoined)) continue;
+    if (HAS_SYMBOL.test(symJoined)) {
+      tokens.push({ joined: symJoined, parts: [symJoined] });
+    } else {
+      const parts = normalized.split(/[\s\p{P}\p{S}]+/u).filter((token) => HAS_ALNUM.test(token));
+      tokens.push({ joined: symJoined, parts: parts.length ? parts : [symJoined] });
+    }
+  }
+  return tokens;
 };
 
 const stemWord = (word: string) => {
@@ -141,7 +180,7 @@ const stemWord = (word: string) => {
   if (w.length <= 3) return w;
   if (w.endsWith("ies") && w.length > 4) w = `${w.slice(0, -3)}y`;
   else if (w.endsWith("sses")) w = w.slice(0, -2);
-  else if (w.endsWith("es") && w.length > 4 && /(?:ch|sh|x|z|s)es$/.test(w)) w = w.slice(0, -2);
+  else if (w.endsWith("es") && w.length > 4 && /(?:ch|sh|x|z)es$/.test(w)) w = w.slice(0, -2);
   else if (w.endsWith("s") && !w.endsWith("ss") && !w.endsWith("us") && !w.endsWith("is")) {
     w = w.slice(0, -1);
   }
@@ -151,7 +190,7 @@ const stemWord = (word: string) => {
     if (base.length < 2 || !VOWEL.test(base)) return;
     w = base;
     if (/(?:at|bl|iz)$/.test(w)) w += "e";
-    else if (/([^aeiouylsz])\1$/.test(w)) w = w.slice(0, -1);
+    else if (w.length > 3 && /([^aeiouylsz])\1$/.test(w)) w = w.slice(0, -1);
     else if (w.length <= 4 && /^[^aeiouy]*[aeiouy][^aeiouywx]$/.test(w)) w += "e";
   };
 
@@ -160,11 +199,15 @@ const stemWord = (word: string) => {
   else if (w.endsWith("ed")) stripInflection("ed");
 
   for (const [suffix, replacement] of STEM_SUFFIXES) {
+    if (suffix === "er" && w.endsWith("eer")) continue;
     const stemLen = w.length - suffix.length;
     if (w.endsWith(suffix) && stemLen >= 3 && VOWEL.test(w.slice(0, stemLen))) {
       w = `${w.slice(0, stemLen)}${replacement}`;
       break;
     }
+  }
+  if (w.endsWith("ion") && w.length >= 6 && /[st]ion$/.test(w) && VOWEL.test(w.slice(0, -3))) {
+    w = w.slice(0, -3);
   }
 
   if (w.endsWith("e") && w.length > 4) w = w.slice(0, -1);
@@ -184,8 +227,8 @@ const wordMatchesTerm = (word: string, term: string) => {
    Drop hits whose matched body and title words only match a shortened prefix,
    while keeping real stems (writing/write), typing prefixes, and title hits. */
 export const isRelevantHit = (fragment: PagefindFragment, query: string) => {
-  const terms = [...new Set(splitTerms(query))];
-  if (!terms.length) return true;
+  const tokens = parseQueryTokens(query);
+  if (!tokens.length) return true;
   const sources: string[] = [];
   if (fragment.meta.title) sources.push(fragment.meta.title);
   if (fragment.content && fragment.locations?.length) {
@@ -201,25 +244,90 @@ export const isRelevantHit = (fragment: PagefindFragment, query: string) => {
     }
   }
   const candidates = extractWords(sources.join(" "));
-  return terms.every((term) => candidates.some((word) => wordMatchesTerm(word, term)));
+  return tokens.every(
+    ({ joined, parts }) =>
+      candidates.some((word) => wordMatchesTerm(word, joined)) ||
+      (parts.length > 1 &&
+        parts.every((part) => candidates.some((word) => wordMatchesTerm(word, part)))),
+  );
+};
+
+/* Probe the top hits to drop unknown-word prefix fallbacks without fetching
+   every fragment on broad queries. When every top hit passes, keep the rest
+   lazy; when any fail, keep probing up to PROBE_LIMIT and count only relevant
+   hits among those checked so unchecked fallback rows never inflate counts. */
+export const collectRelevantHits = async (
+  results: readonly SearchResultSource[],
+  query: string,
+  batchSize = DIALOG_LIMIT,
+  probeLimit = PROBE_LIMIT,
+) => {
+  const content = results.filter(isContentMatch);
+  if (!content.length) {
+    return { matched: [] as PagefindFragment[], tail: [] as SearchResultSource[] };
+  }
+  const firstEnd = Math.min(content.length, batchSize);
+  const firstBatch = await Promise.all(content.slice(0, firstEnd).map((result) => result.data()));
+  const matched = firstBatch.filter((fragment) => isRelevantHit(fragment, query));
+  if (matched.length === firstBatch.length) {
+    return { matched, tail: content.slice(firstEnd) };
+  }
+  const limit = Math.min(content.length, probeLimit);
+  for (let start = firstEnd; start < limit; start += batchSize) {
+    const end = Math.min(start + batchSize, limit);
+    const batch = await Promise.all(content.slice(start, end).map((result) => result.data()));
+    for (const fragment of batch) {
+      if (isRelevantHit(fragment, query)) matched.push(fragment);
+    }
+  }
+  return { matched, tail: [] as SearchResultSource[] };
+};
+
+export type RetryLoader<T> = (() => Promise<T>) & {
+  invalidate: (failed?: T) => void;
 };
 
 /* Browsers cache rejected dynamic imports by specifier; retry with a new query
-   string so a transient network failure recovers without a full page reload. */
+   string so a transient network failure recovers without a full page reload.
+   Callers can also invalidate a cached instance after a post-load failure. */
 export const createRetryLoader = <T>(
   bundle: string,
   load: (specifier: string) => Promise<T>,
-) => {
+): RetryLoader<T> => {
   let pending: Promise<T> | undefined;
+  let current: T | undefined;
   let attempt = 0;
-  return () =>
-    (pending ??= load(attempt ? `${bundle}?retry=${attempt}` : bundle).catch(
-      (error: unknown) => {
-        attempt += 1;
-        pending = undefined;
-        throw error;
-      },
-    ));
+
+  const loader = (() => {
+    if (!pending) {
+      const promise = load(attempt ? `${bundle}?retry=${attempt}` : bundle).then(
+        (value) => {
+          if (pending === promise) current = value;
+          return value;
+        },
+        (error: unknown) => {
+          if (pending === promise) {
+            attempt += 1;
+            pending = undefined;
+            current = undefined;
+          }
+          throw error;
+        },
+      );
+      pending = promise;
+    }
+    return pending;
+  }) as RetryLoader<T>;
+
+  loader.invalidate = (failed?: T) => {
+    if (failed !== undefined && current !== failed) return;
+    if (pending === undefined && current === undefined) return;
+    attempt += 1;
+    pending = undefined;
+    current = undefined;
+  };
+
+  return loader;
 };
 
 /* Restore saved scrollY once enough rows are rendered (or on the final batch). */

@@ -41,13 +41,15 @@ const initSearchPage = () => {
   let restoreY = savedScrollY;
   savedScrollY = 0;
 
+  const restoreSignals = new AbortController();
   const cancelRestore = () => {
     restoreY = 0;
+    restoreSignals.abort();
   };
-  const restoreSignals = new AbortController();
   if (restoreY > 0) {
-    window.addEventListener("wheel", cancelRestore, { once: true, passive: true, signal: restoreSignals.signal });
-    window.addEventListener("touchstart", cancelRestore, { once: true, passive: true, signal: restoreSignals.signal });
+    for (const event of ["wheel", "touchstart", "keydown", "pointerdown"] as const) {
+      window.addEventListener(event, cancelRestore, { once: true, passive: true, signal: restoreSignals.signal });
+    }
   }
 
   const maybeRestoreScroll = (done: boolean) => {

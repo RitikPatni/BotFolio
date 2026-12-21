@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
-  createRetryLoader, excerptSegments, isContentMatch, isRelevantHit, isSearchable, moveSelection,
-  parseSearchParams, resultCount, scrollRestoreTarget, searchHref, titleSegments, toSearchHit,
+  collectRelevantHits, createRetryLoader, excerptSegments, isContentMatch, isRelevantHit,
+  isSearchable, moveSelection, parseSearchParams, PROBE_LIMIT, resultCount, scrollRestoreTarget,
+  searchHref, titleSegments, toSearchHit,
 } from "../src/utils/search/search.ts";
 import { isApplePlatform, isSearchShortcut } from "../src/utils/search/shortcut.ts";
 
@@ -130,6 +131,96 @@ test("unknown-word prefix fallbacks are dropped; stems, prefixes and title hits 
     isRelevantHit(frag("CSS read-only attribute", "<mark>:read-only</mark>", ":read-only", [0]), "css"),
     true,
   );
+  /* Symbols, camelCase, joined hyphen/dot/symbol terms, and stemmer fixes. */
+  assert.equal(
+    isRelevantHit(frag("Weekly Notes #13", "modern <mark>&lt;img&gt;</mark> element", "modern <img> element", [1]), "img"),
+    true,
+  );
+  assert.equal(
+    isRelevantHit(frag("Tweets from Lily", "asked for <mark>$100K,</mark>", "asked for $100K,", [2]), "100k"),
+    true,
+  );
+  assert.equal(
+    isRelevantHit(frag("2026 W42", "Edition <mark>№279</mark>", "Edition №279", [1]), "279"),
+    true,
+  );
+  assert.equal(
+    isRelevantHit(frag("Weekly Notes #4", "Lite <mark>YouTube</mark> Embed", "Lite YouTube Embed", [1]), "tube"),
+    true,
+  );
+  assert.equal(
+    isRelevantHit(frag("A Study in Scarlet", "Publisher: <mark>HarperCollins</mark>", "Publisher: HarperCollins", [1]), "collins"),
+    true,
+  );
+  assert.equal(
+    isRelevantHit(frag("Weekly Notes #14", "<mark>WorstWorkWednesday</mark>", "WorstWorkWednesday", [0]), "wednesday"),
+    true,
+  );
+  assert.equal(
+    isRelevantHit(frag("Reading List #30", "thank-you <mark>email</mark>", "thank-you email", [1]), "e-mail"),
+    true,
+  );
+  assert.equal(
+    isRelevantHit(frag("Node guide", "running <mark>Node.js</mark>", "running Node.js", [1]), "node.js"),
+    true,
+  );
+  assert.equal(
+    isRelevantHit(frag("DOM notes", "the DOM <mark>node</mark>", "the DOM node", [2]), "node.js"),
+    false,
+  );
+  assert.equal(
+    isRelevantHit(frag("C++ notes", "writing <mark>C++</mark>", "writing C++", [1]), "c++"),
+    true,
+  );
+  assert.equal(
+    isRelevantHit(frag("Types of USB C", "USB <mark>C</mark>", "USB C", [1]), "c++"),
+    false,
+  );
+  assert.equal(
+    isRelevantHit(frag("Case Book", "not the <mark>case</mark>", "not the case", [2]), "cases"),
+    true,
+  );
+  assert.equal(
+    isRelevantHit(frag("Base styles", "the <mark>base</mark> requirement", "the base requirement", [1]), "bases"),
+    true,
+  );
+  assert.equal(
+    isRelevantHit(frag("Templater", "<mark>Add</mark> the folder", "Add the folder", [0]), "added"),
+    true,
+  );
+  assert.equal(
+    isRelevantHit(frag("CSS tricks", "it is <mark>possible</mark>", "it is possible", [2]), "possibly"),
+    true,
+  );
+  assert.equal(
+    isRelevantHit(frag("Accessibility", "<mark>Use</mark> semantic elements", "Use semantic elements", [0]), "usefulness"),
+    true,
+  );
+  assert.equal(
+    isRelevantHit(frag("Office", "I <mark>finally</mark> got shelving", "I finally got shelving", [1]), "finalize"),
+    true,
+  );
+});
+
+test("relevance probing keeps checking past the top 8 and keeps counts honest", async () => {
+  const makeRef = (title, word) => ({
+    words: [0],
+    data: async () => ({
+      url: `/${title.toLowerCase().replace(/\s+/g, "-")}.html`,
+      excerpt: `<mark>${word}</mark>`,
+      meta: { title },
+      filters: { date: ["2024-01-01"], label: ["Post"], type: ["blog"] },
+      content: word,
+      locations: [0],
+    }),
+  });
+  const noisy = Array.from({ length: 12 }, (_, i) => makeRef(`Highlight ${i}`, "Highlights"));
+  const relevant = [makeRef("Reading List 30", "highly"), makeRef("Reading List 34", "highly")];
+  const trailingNoise = Array.from({ length: 50 }, (_, i) => makeRef(`Extra ${i}`, "Highlights"));
+  const found = await collectRelevantHits([...noisy, ...relevant, ...trailingNoise], "highly");
+  assert.equal(found.matched.length, 2);
+  assert.equal(found.tail.length, 0);
+  assert.ok(PROBE_LIMIT >= 40);
 });
 
 test("retry loader uses a new specifier after a failed import and caches success", async () => {
@@ -151,6 +242,27 @@ test("retry loader uses a new specifier after a failed import and caches success
   assert.equal(instance.ok, true);
   assert.equal(instance.specifier, "/pagefind/pagefind.js?retry=1");
   assert.equal(await load(), instance);
+  assert.deepEqual(seen, ["/pagefind/pagefind.js", "/pagefind/pagefind.js?retry=1"]);
+});
+
+test("retry loader discards a cached instance when post-load init or search fails", async () => {
+  const seen = [];
+  const load = createRetryLoader("/pagefind/pagefind.js", async (specifier) => {
+    seen.push(specifier);
+    return { specifier, broken: seen.length === 1 };
+  });
+  const first = await load();
+  assert.equal(first.specifier, "/pagefind/pagefind.js");
+  assert.equal(first.broken, true);
+  load.invalidate(first);
+  /* Duplicate invalidation of the same stale instance must not skip a retry number. */
+  load.invalidate(first);
+  const second = await load();
+  assert.equal(second.specifier, "/pagefind/pagefind.js?retry=1");
+  assert.equal(second.broken, false);
+  /* Stale invalidation must not discard the recovered instance. */
+  load.invalidate(first);
+  assert.equal(await load(), second);
   assert.deepEqual(seen, ["/pagefind/pagefind.js", "/pagefind/pagefind.js?retry=1"]);
 });
 
