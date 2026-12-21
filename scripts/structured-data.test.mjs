@@ -1,0 +1,104 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { SITE_CONFIG } from "../src/config/site.ts";
+import {
+  buildBlogPosting,
+  buildSiteGraph,
+  serializeJsonLd,
+} from "../src/utils/structuredData.ts";
+
+const SITE = "https://ritikpatni.me";
+const PERSON_ID = `${SITE}/#person`;
+const WEBSITE_ID = `${SITE}/#website`;
+
+const posting = (overrides = {}) =>
+  buildBlogPosting({
+    site: new URL(SITE),
+    path: "/blog/example",
+    image: "/og/blog/example.png?v=abcd1234",
+    title: "Example",
+    description: "Short description",
+    date: new Date("2021-06-03"),
+    tags: ["frontend"],
+    ...overrides,
+  });
+
+test("site graph has exactly the public Person and WebSite fields", () => {
+  assert.deepEqual(buildSiteGraph(new URL(SITE)), {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "Person",
+        "@id": PERSON_ID,
+        name: "Ritik Patni",
+        url: SITE,
+        jobTitle: "Senior Frontend Engineer",
+        sameAs: [
+          "https://github.com/RitikPatni",
+          "https://www.linkedin.com/in/ritikpatni/",
+          "https://www.instagram.com/ritikpatni_/",
+          "https://cssbattle.dev/player/yJin3lFzHMfkagr5R9DXYf336Jr1",
+          "https://www.goodreads.com/user/show/87703289-ritik-patni",
+        ],
+      },
+      {
+        "@type": "WebSite",
+        "@id": WEBSITE_ID,
+        url: SITE,
+        name: "Ritik Patni",
+        author: { "@id": PERSON_ID },
+        inLanguage: "en",
+      },
+    ],
+  });
+});
+
+test("no email or phone reaches the output, though the config holds a mailto link", () => {
+  assert.ok(SITE_CONFIG.socials.some(({ href }) => href.startsWith("mailto:")));
+  SITE_CONFIG.socials.push({ label: "Phone", href: "tel:+910000000000", icon: "x", iconSource: "iconsvg.xyz" });
+  try {
+    const json = serializeJsonLd([buildSiteGraph(SITE), posting()]);
+    assert.doesNotMatch(json, /mailto:|tel:|\+91|[\w.+-]+@[\w-]+\.\w/i);
+    assert.doesNotMatch(json, /"(email|telephone|address|contactPoint|birthDate)"/);
+  } finally {
+    SITE_CONFIG.socials.pop();
+  }
+});
+
+test("a post without updated uses its publish day for both dates", () => {
+  const data = posting();
+  assert.equal(data.datePublished, "2021-06-03");
+  assert.equal(data.dateModified, "2021-06-03");
+});
+
+test("a post with updated sets dateModified, as a UTC calendar day", () => {
+  const data = posting({ updated: new Date("2026-12-20T23:30:00-05:00") });
+  assert.equal(data.datePublished, "2021-06-03");
+  assert.equal(data.dateModified, "2026-12-21");
+});
+
+test("keywords follow the tags and are left out when there are none", () => {
+  assert.equal("keywords" in posting({ tags: [] }), false);
+  assert.deepEqual(posting({ tags: ["ai"] }).keywords, ["ai"]);
+  assert.deepEqual(posting({ tags: ["obsidian", "frontend"] }).keywords, ["obsidian", "frontend"]);
+});
+
+test("a post's urls are absolute and its author is the site's Person", () => {
+  const data = posting();
+  assert.equal(data.url, `${SITE}/blog/example`);
+  assert.equal(data["@id"], `${SITE}/blog/example#blogposting`);
+  assert.deepEqual(data.mainEntityOfPage, { "@type": "WebPage", "@id": data.url });
+  assert.equal(data.image, `${SITE}/og/blog/example.png?v=abcd1234`);
+  assert.deepEqual(data.author, { "@type": "Person", "@id": PERSON_ID, name: "Ritik Patni", url: SITE });
+});
+
+test("serialized text cannot leave the script and parses back unchanged", () => {
+  const data = posting({
+    title: "</script><script>alert(1)</script> <!-- Q&A \u2028 \u2029 \"quoted\" \\",
+    description: "a < b && b > c",
+  });
+  const json = serializeJsonLd(data);
+  assert.doesNotMatch(json, /[<>&\u2028\u2029]/);
+  assert.match(json, /\\u003c\/script\\u003e/);
+  assert.deepEqual(JSON.parse(json), data);
+});

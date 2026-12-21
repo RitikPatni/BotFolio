@@ -2,6 +2,7 @@
 import { Image as AstroImage } from "astro:assets";
 import BaseLayout from "../../layouts/BaseLayout/BaseLayout.astro";
 import ExposureLine from "../../components/ExposureLine.astro";
+import JsonLd from "../../components/JsonLd.astro";
 import { getCollection } from "astro:content";
 import { dateTimestamp, formatDisplayDate } from "../../utils/date";
 import { photographyGalleryData } from "../../data/photography";
@@ -13,6 +14,7 @@ import {
   toLightboxItem,
 } from "../../utils/photography/photographyLightbox.items";
 import { slugOf } from "../../utils/slug";
+import { buildSiteGraph } from "../../utils/structuredData";
 import "./_home.scss";
 
 const STRIP_FRAMES = 8;
@@ -101,6 +103,7 @@ const posts = (await getCollection("blog"))
   description="I build thoughtful web experiences and document nature up close."
   path="/"
 >
+  <JsonLd slot="head" data={buildSiteGraph(Astro.site!)} />
   <section class="index-hero" aria-labelledby="index-statement">
     <div class="index-hero__head">
       <h1 class="index-hero__statement" id="index-statement">

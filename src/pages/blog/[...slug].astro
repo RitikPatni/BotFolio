@@ -3,12 +3,14 @@ import crypto from "node:crypto";
 import BaseLayout from "../../layouts/BaseLayout/BaseLayout.astro";
 import FloatingLikeButton from "../../components/FloatingLikeButton.astro";
 import HeroMeta from "../../components/HeroMeta.astro";
+import JsonLd from "../../components/JsonLd.astro";
 import { getCollection, render } from "astro:content";
 import { readingTimeMinutes } from "../../utils/readingTime";
 import { isLaterUtcDay, isoDate } from "../../utils/date";
 import { excerpt, stripMarkdown } from "../../utils/excerpt";
 import { slugOf } from "../../utils/slug";
 import { documentUri } from "../../utils/standardSite.mjs";
+import { buildBlogPosting } from "../../utils/structuredData";
 import { getTagPages } from "../../utils/tagPages";
 
 export async function getStaticPaths() {
@@ -50,6 +52,16 @@ const standardSiteDocUri = documentUri(slugOf(post), post.data.date);
 const updated = post.data.updated;
 const updatedItems =
   updated && isLaterUtcDay(updated, post.data.date) ? [{ label: "Updated", date: updated }] : [];
+const blogPosting = buildBlogPosting({
+  site: Astro.site!,
+  path: `/blog/${slugOf(post)}`,
+  image: ogImage,
+  title: post.data.title,
+  description: post.data.description,
+  date: post.data.date,
+  updated,
+  tags: post.data.tags,
+});
 import "./_slug.scss";
 import "./_floating-like.scss";
 ---
@@ -68,6 +80,7 @@ import "./_floating-like.scss";
   />
   <meta slot="head" property="article:published_time" content={isoDate(post.data.date)} />
   {updated && <meta slot="head" property="article:modified_time" content={isoDate(updated)} />}
+  <JsonLd slot="head" data={blogPosting} />
   <section class="slug-hero page-hero page-hero--detail">
     <div class="slug-hero-content page-hero__inner">
       <HeroMeta
