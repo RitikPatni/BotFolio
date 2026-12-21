@@ -14,8 +14,13 @@ import {
   toLightboxItem,
 } from "../../utils/photography/photographyLightbox.items";
 import { slugOf } from "../../utils/slug";
+import { SITE_CONFIG } from "../../config/site";
 import { buildSiteGraph } from "../../utils/structuredData";
 import "./_home.scss";
+
+const contactEmail =
+  SITE_CONFIG.socials.find((social) => social.icon === "email")?.label ??
+  "hi@ritikpatni.me";
 
 const STRIP_FRAMES = 8;
 const STRIP_H = { desktop: 208, mobile: 176 }; // px; mirrors --strip-h in _home.scss
@@ -118,6 +123,7 @@ const posts = (await getCollection("blog"))
       <a href="/library">Library <span class="index-hero__count" data-count="books">{books.length} books</span></a>
       <a href="/resume">Resume <span class="index-hero__count" aria-hidden="true">→</span></a>
       <a href="/about">About <span class="index-hero__count" aria-hidden="true">→</span></a>
+      <Fragment set:html="<!--email_off-->" /><a href="/about#connect">Contact <span class="index-hero__count">{contactEmail}</span></a><Fragment set:html="<!--/email_off-->" />
     </nav>
 
     <section class="index-strip" aria-labelledby="index-strip-title" data-gallery-root>

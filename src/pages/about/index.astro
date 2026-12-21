@@ -6,6 +6,13 @@ import JsonLd from "../../components/JsonLd.astro";
 import SocialIcon from "../../components/SocialIcon.astro";
 import { buildSiteGraph } from "../../utils/structuredData";
 import "./_about.scss";
+
+const emailContact = SITE_CONFIG.socials.find(
+  (social) => social.icon === "email",
+);
+const externalProfiles = SITE_CONFIG.socials.filter(
+  (social) => social.icon !== "email",
+);
 ---
 
 <BaseLayout title="About" path="/about">
@@ -36,45 +43,197 @@ import "./_about.scss";
       <li><a class="about__link" href="/uses">Uses <span class="about__link-arrow" aria-hidden="true">→</span></a></li>
     </ul>
 
-    <section class="about__card about__card--offset" id="connect">
-      <h2 class="about__card-title">About + Contact</h2>
+    <section
+      class="about__card about__card--offset"
+      id="connect"
+      aria-labelledby="contact-heading"
+    >
+      <h2 class="about__card-title" id="contact-heading">Contact</h2>
       <p class="about__description">
-        For product conversations, visual projects, or general collaboration,
-        reach out through the channel that fits best.
+        For product work, visual projects, CSS craft, or a quick note.
       </p>
 
-      <ul
-        class="about__tags about__tags--spaced"
-        aria-label="Conversation topics"
-      >
-        <li class="about__tag">Product work</li>
-        <li class="about__tag">Visual work</li>
-        <li class="about__tag">CSS Craft</li>
-        <li class="about__tag">General</li>
-      </ul>
-
-      <div class="about__socials" aria-label="Social links">
-        {/* Cloudflare Email Obfuscation rewrites addresses to "[email protected]"
-            and only decodes them on a full page load, so they stay garbled after a
-            router navigation. email_off opts these links out. */}
-        <Fragment set:html="<!--email_off-->" />
+      <div class="about__contact-ledger">
         {
-          SITE_CONFIG.socials.map((social) => {
-            return (
-              <a
-                class="about__social-link"
-                href={social.href}
-              >
-                <span class="about__social-row">
-                  <SocialIcon name={social.icon} class="about__social-icon" />
-                  <span class="about__social-label">{social.label}</span>
-                </span>
-              </a>
-            );
-          })
+          emailContact && (
+            <>
+              {/* Cloudflare Email Obfuscation rewrites addresses to "[email protected]"
+                  and only decodes them on a full page load, so they stay garbled after a
+                  router navigation. email_off opts these links out. */}
+              <Fragment set:html="<!--email_off-->" />
+              <div class="about__email-row">
+                <a class="about__email-link" href={emailContact.href}>
+                  <SocialIcon
+                    name={emailContact.icon}
+                    class="about__email-icon"
+                  />
+                  <span class="about__email-address">{emailContact.label}</span>
+                </a>
+                <button
+                  class="about__email-copy"
+                  type="button"
+                  data-copy-email={emailContact.label}
+                  aria-label={`Copy email address ${emailContact.label}`}
+                  hidden
+                >
+                  <span class="about__email-copy-label" data-copy-label>
+                    Copy
+                  </span>
+                </button>
+              </div>
+              <Fragment set:html="<!--/email_off-->" />
+              <span
+                class="about__sr-only"
+                role="status"
+                aria-live="polite"
+                aria-atomic="true"
+                data-copy-status
+              />
+            </>
+          )
         }
-        <Fragment set:html="<!--/email_off-->" />
+
+        <ul class="about__profiles" aria-label="External profiles">
+          {
+            externalProfiles.map((profile) => (
+              <li class="about__profile-item">
+                <a
+                  class="about__profile-link"
+                  href={profile.href}
+                  rel="me noopener noreferrer"
+                >
+                  <SocialIcon
+                    name={profile.icon}
+                    class="about__profile-icon"
+                  />
+                  <span class="about__profile-label">{profile.label}</span>
+                  <svg
+                    class="about__profile-ext"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="1.75"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    aria-hidden="true"
+                    focusable="false"
+                  >
+                    <path d="M7 17L17 7" />
+                    <path d="M7 7h10v10" />
+                  </svg>
+                </a>
+              </li>
+            ))
+          }
+        </ul>
       </div>
     </section>
   </div>
 </BaseLayout>
+
+<script>
+  type ContactCopyWindow = Window & {
+    __rpContactCopyBound?: boolean;
+  };
+
+  const RESET_DELAY_MS = 2000;
+  const resetTimers = new WeakMap<HTMLButtonElement, number>();
+
+  const revealCopyButtons = () => {
+    document
+      .querySelectorAll<HTMLButtonElement>("[data-copy-email]")
+      .forEach((button) => {
+        button.hidden = false;
+      });
+  };
+
+  const announceCopyResult = (
+    button: HTMLButtonElement,
+    state: "copied" | "failed",
+    message: string,
+  ) => {
+    const existing = resetTimers.get(button);
+    if (existing !== undefined) {
+      window.clearTimeout(existing);
+    }
+
+    const label = button.querySelector<HTMLElement>("[data-copy-label]");
+    const status = button
+      .closest(".about__contact-ledger")
+      ?.querySelector<HTMLElement>("[data-copy-status]");
+
+    if (label) {
+      label.textContent = message;
+    }
+    button.dataset.copyState = state;
+
+    if (status) {
+      if (status.textContent === message) {
+        status.textContent = "";
+        window.requestAnimationFrame(() => {
+          if (status.isConnected) {
+            status.textContent = message;
+          }
+        });
+      } else {
+        status.textContent = message;
+      }
+    }
+
+    const timer = window.setTimeout(() => {
+      resetTimers.delete(button);
+      if (!button.isConnected) {
+        return;
+      }
+      if (label) {
+        label.textContent = "Copy";
+      }
+      delete button.dataset.copyState;
+      if (status?.isConnected) {
+        status.textContent = "";
+      }
+    }, RESET_DELAY_MS);
+
+    resetTimers.set(button, timer);
+  };
+
+  const bindContactCopy = () => {
+    revealCopyButtons();
+
+    const win = window as ContactCopyWindow;
+    if (win.__rpContactCopyBound) {
+      return;
+    }
+    win.__rpContactCopyBound = true;
+
+    document.addEventListener("astro:page-load", revealCopyButtons);
+
+    document.addEventListener("click", async (event) => {
+      const target = event.target;
+      const button =
+        target instanceof Element
+          ? target.closest<HTMLButtonElement>("[data-copy-email]")
+          : null;
+      if (!button) {
+        return;
+      }
+
+      const email = button.getAttribute("data-copy-email");
+      if (!email) {
+        return;
+      }
+
+      try {
+        if (!navigator.clipboard?.writeText) {
+          throw new Error("Clipboard API unavailable");
+        }
+        await navigator.clipboard.writeText(email);
+        announceCopyResult(button, "copied", "Copied");
+      } catch {
+        announceCopyResult(button, "failed", "Copy failed");
+      }
+    });
+  };
+
+  bindContactCopy();
+</script>
