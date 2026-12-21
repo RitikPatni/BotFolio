@@ -2,11 +2,14 @@
 import BaseLayout from "../../layouts/BaseLayout/BaseLayout.astro";
 import { ABOUT_HERO, ABOUT_BIO } from "../../data/about";
 import { SITE_CONFIG } from "../../config/site";
+import JsonLd from "../../components/JsonLd.astro";
 import SocialIcon from "../../components/SocialIcon.astro";
+import { buildSiteGraph } from "../../utils/structuredData";
 import "./_about.scss";
 ---
 
 <BaseLayout title="About" path="/about">
+  <JsonLd slot="head" data={buildSiteGraph(Astro.site!)} />
   <div class="about">
     <section class="about__hero page-hero page-hero--standard">
       <div class="page-hero__inner">

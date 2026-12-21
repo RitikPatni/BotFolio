@@ -23,6 +23,7 @@ export const NAV_LINKS: NavLink[] = [
 
 export const SITE_CONFIG = {
   personName: "Ritik Patni",
+  jobTitle: "Frontend developer",
   defaultDescription:
     "Ritik Patni - frontend developer and wildlife/macro photographer.",
   rssTitle: "Ritik Patni RSS Feed",
