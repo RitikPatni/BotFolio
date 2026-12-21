@@ -5,7 +5,7 @@ import FloatingLikeButton from "../../components/FloatingLikeButton.astro";
 import HeroMeta from "../../components/HeroMeta.astro";
 import { getCollection, render } from "astro:content";
 import { readingTimeMinutes } from "../../utils/readingTime";
-import { formatDisplayDate } from "../../utils/date";
+import { isLaterUtcDay, isoDate } from "../../utils/date";
 import { excerpt, stripMarkdown } from "../../utils/excerpt";
 import { slugOf } from "../../utils/slug";
 import { documentUri } from "../../utils/standardSite.mjs";
@@ -46,6 +46,10 @@ const ogVersion = crypto
 const ogImage = `/og/blog/${slugOf(post)}.png?v=${ogVersion}`;
 // Same key the publish script writes, so the page names its real record.
 const standardSiteDocUri = documentUri(slugOf(post), post.data.date);
+// Shown only on a later UTC day than publishing; a same-day fix is not news.
+const updated = post.data.updated;
+const updatedItems =
+  updated && isLaterUtcDay(updated, post.data.date) ? [{ label: "Updated", date: updated }] : [];
 import "./_slug.scss";
 import "./_floating-like.scss";
 ---
@@ -62,9 +66,19 @@ import "./_floating-like.scss";
     rel="site.standard.document"
     href={standardSiteDocUri}
   />
+  <meta slot="head" property="article:published_time" content={isoDate(post.data.date)} />
+  {updated && <meta slot="head" property="article:modified_time" content={isoDate(updated)} />}
   <section class="slug-hero page-hero page-hero--detail">
     <div class="slug-hero-content page-hero__inner">
-      <HeroMeta items={[formatDisplayDate(post.data.date), post.data.authors.join(" & "), `${reading} min read`]} topics={topics} />
+      <HeroMeta
+        items={[
+          { date: post.data.date },
+          ...updatedItems,
+          post.data.authors.join(" & "),
+          `${reading} min read`,
+        ]}
+        topics={topics}
+      />
       <h1 class="slug-hero-title page-hero__title">{post.data.title}</h1>
       {showLead && <p class="slug-hero-lead page-hero__lead">{excerpt(post.data.description)}</p>}
     </div>

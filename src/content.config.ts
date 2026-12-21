@@ -3,6 +3,7 @@ import { z } from "astro/zod";
 import { glob } from "astro/loaders";
 import { findResumeGuardViolations } from "./utils/resume-guard";
 import { BLOG_TAGS } from "./config/tags";
+import { updatedNotBeforeDate } from "./utils/date";
 
 const baseSchema = z.object({
   title: z.string(),
@@ -20,8 +21,11 @@ const highlightsSchema = baseSchema.extend({
 
 const blog = defineCollection({
   loader: glob({ pattern: "**/*.md", base: "./src/content/blog" }),
+  /* updated: set by hand when a post is genuinely revised, as "YYYY-MM-DD".
+     Compared by UTC calendar day, like every displayed date. */
   schema: baseSchema.extend({
     tags: z.array(z.enum(BLOG_TAGS)).min(1).max(2),
+    updated: z.coerce.date().optional(),
     source_url: z.string().default(""),
     source_type: z.string().default(""),
     source_title: z.string().default(""),
@@ -36,6 +40,9 @@ const blog = defineCollection({
     isbn10: z.string().default(""),
     publisher: z.string().default(""),
     openlibrary_url: z.string().default(""),
+  }).refine(updatedNotBeforeDate, {
+    message: "updated must be on or after date (UTC calendar day).",
+    path: ["updated"],
   }),
 });
 
