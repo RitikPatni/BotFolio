@@ -196,7 +196,9 @@ const stemWord = (word: string) => {
 
   if (w.endsWith("ing")) stripInflection("ing");
   else if (w.endsWith("ied") && w.length > 4) w = `${w.slice(0, -3)}y`;
-  else if (w.endsWith("ed") && !w.endsWith("eed")) stripInflection("ed");
+  else if (w.endsWith("eed")) {
+    if (!w.endsWith("ceed") && VOWEL.test(w.slice(0, -3))) w = w.slice(0, -1);
+  } else if (w.endsWith("ed")) stripInflection("ed");
 
   for (const [suffix, replacement] of STEM_SUFFIXES) {
     if (suffix === "er" && w.endsWith("eer")) continue;
@@ -252,6 +254,37 @@ export const isRelevantHit = (fragment: PagefindFragment, query: string) => {
   );
 };
 
+/* Pagefind reuses one cached fragment object per page and overwrites its
+   locations and excerpt on every data() call. Assign each search a generation
+   token so a superseded scan stops starting new batches, and a new search waits
+   for any in-flight batch to settle before calling data(). */
+let scanGeneration = 0;
+let activeBatch: Promise<void> = Promise.resolve();
+
+export const beginSearchScan = () => ++scanGeneration;
+export const isCurrentScan = (generation: number) => generation === scanGeneration;
+
+export const runScanBatch = async <T>(
+  generation: number,
+  run: () => Promise<T>,
+): Promise<T | null> => {
+  while (true) {
+    const pending = activeBatch;
+    await pending;
+    if (generation !== scanGeneration) return null;
+    if (activeBatch === pending) break;
+  }
+  const promise = run();
+  const settled = promise.then(
+    () => {},
+    () => {},
+  );
+  activeBatch = settled;
+  const result = await promise;
+  if (generation !== scanGeneration) return null;
+  return result;
+};
+
 /* Probe the top DIALOG_LIMIT hits to drop unknown-word prefix fallbacks
    without fetching extra fragments on clean queries, keeping the dialog to
    8 fetches. When every top hit passes, keep the rest lazy; when any fail,
@@ -262,20 +295,34 @@ export const collectRelevantHits = async (
   query: string,
   initialBatch = DIALOG_LIMIT,
   scanBatch = SCAN_BATCH,
+  generation = beginSearchScan(),
 ) => {
   const content = results.filter(isContentMatch);
-  if (!content.length) {
+  if (!content.length || !isCurrentScan(generation)) {
     return { matched: [] as PagefindFragment[], tail: [] as SearchResultSource[] };
   }
   const firstEnd = Math.min(content.length, initialBatch);
-  const firstBatch = await Promise.all(content.slice(0, firstEnd).map((result) => result.data()));
+  const firstBatch = await runScanBatch(generation, () =>
+    Promise.all(content.slice(0, firstEnd).map((result) => result.data())),
+  );
+  if (!firstBatch) {
+    return { matched: [] as PagefindFragment[], tail: [] as SearchResultSource[] };
+  }
   const matched = firstBatch.filter((fragment) => isRelevantHit(fragment, query));
   if (matched.length === firstBatch.length) {
     return { matched, tail: content.slice(firstEnd) };
   }
   for (let start = firstEnd; start < content.length; start += scanBatch) {
+    if (!isCurrentScan(generation)) {
+      return { matched: [] as PagefindFragment[], tail: [] as SearchResultSource[] };
+    }
     const end = Math.min(start + scanBatch, content.length);
-    const batch = await Promise.all(content.slice(start, end).map((result) => result.data()));
+    const batch = await runScanBatch(generation, () =>
+      Promise.all(content.slice(start, end).map((result) => result.data())),
+    );
+    if (!batch) {
+      return { matched: [] as PagefindFragment[], tail: [] as SearchResultSource[] };
+    }
     for (const fragment of batch) {
       if (isRelevantHit(fragment, query)) matched.push(fragment);
     }

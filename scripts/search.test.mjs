@@ -202,7 +202,7 @@ test("unknown-word prefix fallbacks are dropped; stems, prefixes and title hits 
   );
 });
 
-test("stemmer does not strip ed from words ending in eed", () => {
+test("stemmer handles -eed words: keeps need/feed/speed/seed/ceed and stems agreed to agree", () => {
   const frag = (title, word) => ({
     url: "/blog/sample.html",
     excerpt: `<mark>${word}</mark>`,
@@ -221,6 +221,127 @@ test("stemmer does not strip ed from words ending in eed", () => {
   assert.equal(isRelevantHit(frag("Notes", "fed"), "feed"), false);
   assert.equal(isRelevantHit(frag("Perf", "speed"), "speeded"), true);
   assert.equal(isRelevantHit(frag("Perf", "speeded"), "speed"), true);
+  assert.equal(isRelevantHit(frag("Garden", "seed"), "seeded"), true);
+  assert.equal(isRelevantHit(frag("Garden", "seeds"), "seed"), true);
+  assert.equal(isRelevantHit(frag("Notes", "agree"), "agreed"), true);
+  assert.equal(isRelevantHit(frag("Notes", "agreed"), "agree"), true);
+  assert.equal(isRelevantHit(frag("Notes", "agrees"), "agreed"), true);
+  assert.equal(isRelevantHit(frag("Notes", "guarantee"), "guaranteed"), true);
+  assert.equal(isRelevantHit(frag("Notes", "proceed"), "proceeded"), true);
+  assert.equal(isRelevantHit(frag("Notes", "proceeded"), "proceed"), true);
+  assert.equal(isRelevantHit(frag("Notes", "succeed"), "succeeded"), true);
+});
+
+test("overlapping scans sharing fragment objects wait for the in-flight batch and discard superseded results", async () => {
+  const sharedA = {
+    url: "/blog/layout-notes.html",
+    excerpt: "",
+    meta: { title: "Layout Notes" },
+    filters: { date: ["2024-01-01"], label: ["Post"], type: ["blog"] },
+    content: "its css guide",
+    locations: [],
+  };
+  const sharedB = {
+    url: "/blog/grid-notes.html",
+    excerpt: "",
+    meta: { title: "Grid Notes" },
+    filters: { date: ["2024-01-02"], label: ["Post"], type: ["blog"] },
+    content: "its css grid",
+    locations: [],
+  };
+  const makeStatic = (title, word) => ({
+    words: [0],
+    data: async () => ({
+      url: `/${title.toLowerCase().replace(/\s+/g, "-")}.html`,
+      excerpt: `<mark>${word}</mark>`,
+      meta: { title },
+      filters: { date: ["2024-01-01"], label: ["Post"], type: ["blog"] },
+      content: word,
+      locations: [0],
+    }),
+  });
+
+  let markBatch2Started;
+  const batch2Started = new Promise((resolve) => {
+    markBatch2Started = resolve;
+  });
+  let releaseBatch2;
+  const batch2Gate = new Promise((resolve) => {
+    releaseBatch2 = resolve;
+  });
+  let batch3Calls = 0;
+
+  const itsResults = [
+    makeStatic("Intro", "its"),
+    makeStatic("Noise", "sites"),
+    {
+      words: [0],
+      data: async () => {
+        markBatch2Started();
+        await batch2Gate;
+        sharedA.locations = [0];
+        sharedA.excerpt = "<mark>its</mark> css guide";
+        return sharedA;
+      },
+    },
+    {
+      words: [0],
+      data: async () => {
+        await batch2Gate;
+        sharedB.locations = [0];
+        sharedB.excerpt = "<mark>its</mark> css grid";
+        return sharedB;
+      },
+    },
+    {
+      words: [0],
+      data: async () => {
+        batch3Calls += 1;
+        return sharedA;
+      },
+    },
+  ];
+
+  let cssCalls = 0;
+  const cssResults = [
+    {
+      words: [1],
+      data: async () => {
+        cssCalls += 1;
+        sharedA.locations = [1];
+        sharedA.excerpt = "its <mark>css</mark> guide";
+        return sharedA;
+      },
+    },
+    {
+      words: [1],
+      data: async () => {
+        cssCalls += 1;
+        await new Promise((resolve) => setTimeout(resolve, 25));
+        sharedB.locations = [1];
+        sharedB.excerpt = "its <mark>css</mark> grid";
+        return sharedB;
+      },
+    },
+  ];
+
+  const firstPromise = collectRelevantHits(itsResults, "its", 2, 2);
+  await batch2Started;
+
+  const secondPromise = collectRelevantHits(cssResults, "css", 2, 2);
+  await new Promise((resolve) => setTimeout(resolve, 10));
+  const cssCallsBeforeSettle = cssCalls;
+
+  releaseBatch2();
+  const [first, second] = await Promise.all([firstPromise, secondPromise]);
+
+  assert.deepEqual(
+    second.matched.map((hit) => hit.meta.title),
+    ["Layout Notes", "Grid Notes"],
+  );
+  assert.equal(cssCallsBeforeSettle, 0);
+  assert.equal(batch3Calls, 0);
+  assert.deepEqual(first, { matched: [], tail: [] });
 });
 
 test("relevance probing scans past position 40 in larger batches while keeping clean queries to 8 fetches", async () => {

@@ -1,9 +1,15 @@
 import type { ArchiveFilter } from "../archive.ts";
 import {
+  beginSearchScan,
   collectRelevantHits,
   createRetryLoader,
+  DIALOG_LIMIT,
+  isCurrentScan,
+  runScanBatch,
+  SCAN_BATCH,
   toSearchHit,
   type PagefindFragment,
+  type SearchHit,
   type SearchResultSource,
 } from "./search.ts";
 
@@ -75,7 +81,11 @@ const discardPagefind = (pagefind: Pagefind) => {
 };
 
 export const searchSite = async (query: string, type: ArchiveFilter) => {
+  const generation = beginSearchScan();
   const pagefind = await loadPagefind();
+  if (!isCurrentScan(generation)) {
+    return { total: 0, load: async () => [] };
+  }
   let matched: PagefindFragment[];
   let tail: SearchResultSource[];
   try {
@@ -83,7 +93,10 @@ export const searchSite = async (query: string, type: ArchiveFilter) => {
     if (failedInstances.has(pagefind)) {
       throw new Error("Pagefind asset load failed");
     }
-    ({ matched, tail } = await collectRelevantHits(raw, query));
+    if (!isCurrentScan(generation)) {
+      return { total: 0, load: async () => [] };
+    }
+    ({ matched, tail } = await collectRelevantHits(raw, query, DIALOG_LIMIT, SCAN_BATCH, generation));
     if (failedInstances.has(pagefind)) {
       throw new Error("Pagefind fragment load failed");
     }
@@ -91,7 +104,11 @@ export const searchSite = async (query: string, type: ArchiveFilter) => {
     discardPagefind(pagefind);
     throw error;
   }
-  const total = matched.length + tail.length;
+  if (!isCurrentScan(generation)) {
+    return { total: 0, load: async () => [] };
+  }
+  const matchedHits = matched.map((fragment) => toSearchHit(fragment, query));
+  const total = matchedHits.length + tail.length;
   if (!total) {
     return { total: 0, load: async () => [] };
   }
@@ -99,25 +116,34 @@ export const searchSite = async (query: string, type: ArchiveFilter) => {
     total,
     /* Each result is one small file: callers ask only for the rows they show. */
     load: async (from: number, to: number) => {
+      if (!isCurrentScan(generation)) return [];
       const end = Math.min(to, total);
-      const tasks: Promise<PagefindFragment>[] = [];
-      for (let i = from; i < end; i += 1) {
-        tasks.push(
-          i < matched.length
-            ? Promise.resolve(matched[i])
-            : tail[i - matched.length].data(),
-        );
+      const hits: SearchHit[] = [];
+      const matchedEnd = Math.min(end, matchedHits.length);
+      for (let i = from; i < matchedEnd; i += 1) {
+        hits.push(matchedHits[i]);
       }
-      try {
-        const fragments = await Promise.all(tasks);
-        if (failedInstances.has(pagefind)) {
-          throw new Error("Pagefind fragment load failed");
+      const tailStart = Math.max(from, matchedHits.length);
+      if (tailStart < end) {
+        try {
+          const tailFragments = await runScanBatch(generation, () =>
+            Promise.all(
+              tail.slice(tailStart - matchedHits.length, end - matchedHits.length).map((ref) => ref.data()),
+            ),
+          );
+          if (failedInstances.has(pagefind)) {
+            throw new Error("Pagefind fragment load failed");
+          }
+          if (!tailFragments) return [];
+          for (const fragment of tailFragments) {
+            hits.push(toSearchHit(fragment, query));
+          }
+        } catch (error) {
+          discardPagefind(pagefind);
+          throw error;
         }
-        return fragments.map((fragment) => toSearchHit(fragment, query));
-      } catch (error) {
-        discardPagefind(pagefind);
-        throw error;
       }
+      return hits;
     },
   };
 };
