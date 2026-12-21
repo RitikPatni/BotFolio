@@ -32,7 +32,7 @@ test("site graph has exactly the public Person and WebSite fields", () => {
         "@id": PERSON_ID,
         name: "Ritik Patni",
         url: SITE,
-        jobTitle: "Frontend developer",
+        jobTitle: "Senior Frontend Engineer",
         sameAs: [
           "https://github.com/RitikPatni",
           "https://www.linkedin.com/in/ritikpatni/",
