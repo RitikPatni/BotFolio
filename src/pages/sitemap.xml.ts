@@ -22,6 +22,7 @@ export async function GET(context: APIContext) {
     "/newsletter",
     "/uses",
     "/now",
+    "/ai",
     "/library",
     "/resources",
     "/photography",

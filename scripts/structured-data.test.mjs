@@ -9,6 +9,7 @@ import {
   serializeJsonLd,
 } from "../src/utils/structuredData.ts";
 import { NOW_PAGE, formatNowUpdated } from "../src/data/now.ts";
+import { AI_PAGE, formatAiUpdated } from "../src/data/ai.ts";
 
 const SITE = "https://ritikpatni.me";
 const PERSON_ID = `${SITE}/#person`;
@@ -69,6 +70,13 @@ test("no email or phone reaches the output, though the config holds a mailto lin
         title: NOW_PAGE.title,
         description: NOW_PAGE.lead,
         dateModified: NOW_PAGE.updatedAt,
+      }),
+      buildWebPage({
+        site: SITE,
+        path: "/ai",
+        title: AI_PAGE.title,
+        description: AI_PAGE.lead,
+        dateModified: AI_PAGE.updatedAt,
       }),
     ]);
     assert.doesNotMatch(json, /mailto:|tel:|\+91|[\w.+-]+@[\w-]+\.\w/i);
@@ -173,4 +181,57 @@ test("/now keeps same-tab links free of noopener noreferrer and consumes shared 
   assert.match(tokensScss, /--font-devanagari:/);
   assert.doesNotMatch(nowScss, /--font-devanagari:/);
   assert.match(nowScss, /var\(--font-devanagari\)/);
+});
+
+test("buildWebPage produces a schema.org WebPage for /ai tied to the site and Person", () => {
+  const data = buildWebPage({
+    site: new URL(SITE),
+    path: "/ai",
+    title: AI_PAGE.title,
+    description: AI_PAGE.lead,
+    dateModified: AI_PAGE.updatedAt,
+  });
+  assert.deepEqual(data, {
+    "@context": "https://schema.org",
+    "@type": "WebPage",
+    "@id": `${SITE}/ai#webpage`,
+    url: `${SITE}/ai`,
+    name: "AI",
+    description: "How I use AI, and where I stop.",
+    isPartOf: { "@id": WEBSITE_ID },
+    about: { "@id": PERSON_ID },
+    author: {
+      "@type": "Person",
+      "@id": PERSON_ID,
+      name: "Ritik Patni",
+      url: SITE,
+    },
+    dateModified: "2026-12-22",
+    inLanguage: "en",
+  });
+});
+
+test("formatAiUpdated formats valid YYYY-MM and YYYY-MM-DD dates in UTC and rejects invalid values", () => {
+  assert.match(AI_PAGE.updatedAt, /^\d{4}-\d{2}-\d{2}$/);
+  assert.equal(formatAiUpdated(AI_PAGE.updatedAt), "Updated December 2026");
+  assert.equal(formatAiUpdated("2026-12"), "Updated December 2026");
+  assert.equal(formatAiUpdated("2027-01-15"), "Updated January 2027");
+  assert.throws(() => formatAiUpdated("2026-13"));
+  assert.throws(() => formatAiUpdated("2026-02-30"));
+  assert.throws(() => formatAiUpdated("December 2026"));
+});
+
+test("/ai stays wired across /about, sitemap, llms.txt, and CSS constraints", () => {
+  const aiAstro = readFileSync("src/pages/ai/index.astro", "utf8");
+  const aiScss = readFileSync("src/pages/ai/_ai.scss", "utf8");
+  const aboutAstro = readFileSync("src/pages/about/index.astro", "utf8");
+  const sitemapTs = readFileSync("src/pages/sitemap.xml.ts", "utf8");
+  const llmsTxt = readFileSync("public/llms.txt", "utf8");
+
+  assert.doesNotMatch(JSON.stringify(AI_PAGE), /\u2014/);
+  assert.match(aiAstro, /path="\/ai"/);
+  assert.match(aiScss, /max-inline-size:\s*52ch/);
+  assert.match(aboutAstro, /href="\/ai"/);
+  assert.match(sitemapTs, /"\/ai"/);
+  assert.match(llmsTxt, /https:\/\/ritikpatni\.me\/ai\b/);
 });
