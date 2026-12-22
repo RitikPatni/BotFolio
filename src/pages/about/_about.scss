@@ -71,10 +71,6 @@
       grid-template-columns: repeat(3, minmax(0, 1fr));
       justify-items: start;
       column-gap: 0.75rem;
-
-      > li {
-        justify-self: start;
-      }
     }
   }
 
