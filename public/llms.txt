@@ -7,8 +7,11 @@
 - Notes (blog posts and newsletter issues): https://ritikpatni.me/blog
 - Gallery (wildlife, bird and macro photography): https://ritikpatni.me/photography
 - Library (books and reading highlights): https://ritikpatni.me/library
+- Resume (work experience, projects and skills): https://ritikpatni.me/resume
 - Uses (tools and gear): https://ritikpatni.me/uses
 - Now (what I am focused on right now): https://ritikpatni.me/now
+- Archive (chronological index of all posts, newsletters, books and highlights): https://ritikpatni.me/archive
+- Search (full-text search across posts, newsletters, books and highlights): https://ritikpatni.me/search
 - About (background and contact links): https://ritikpatni.me/about
 
 ## Resources
