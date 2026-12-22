@@ -73,12 +73,14 @@
     align-items: baseline;
     gap: 0.6rem;
     min-block-size: 2.75rem;
+    min-inline-size: 2.75rem;
     padding-block: 0.5rem;
     border-bottom: 1px solid var(--line);
     font-family: var(--font-ui);
     font-size: 1rem;
     color: var(--text);
     text-decoration: none;
+    touch-action: manipulation;
     transition: border-color var(--dur-fast) var(--ease-soft), color var(--dur-fast) var(--ease-soft);
 
     /* Pointer only: on touch, :hover sticks after the tap. */
@@ -331,7 +333,8 @@
     }
   }
 
-  /* (0,3,0) so contact controls keep exact 2px outline and 2px offset over BaseLayout. */
+  /* (0,3,0) so interactive links and contact controls keep exact 2px outline and 2px offset over BaseLayout. */
+  .about__link:focus-visible,
   .about__email-link:focus-visible,
   .about__email-copy:focus-visible,
   .about__profile-link:focus-visible {
@@ -341,6 +344,10 @@
   }
 
   @media (prefers-reduced-motion: reduce) {
+    .about__link {
+      transition-duration: 0.01ms;
+    }
+
     .about__email-copy {
       transition: opacity var(--dur-fast) var(--ease-soft);
     }

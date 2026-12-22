@@ -1,0 +1,46 @@
+---
+import BaseLayout from "../../layouts/BaseLayout/BaseLayout.astro";
+import JsonLd from "../../components/JsonLd.astro";
+import { AI_PAGE, formatAiUpdated } from "../../data/ai";
+import { buildWebPage } from "../../utils/structuredData";
+import "./_ai.scss";
+
+const updatedLabel = formatAiUpdated(AI_PAGE.updatedAt);
+---
+
+<BaseLayout title={AI_PAGE.title} description={AI_PAGE.lead} path="/ai">
+  <JsonLd
+    slot="head"
+    data={buildWebPage({
+      site: Astro.site!,
+      path: "/ai",
+      title: AI_PAGE.title,
+      description: AI_PAGE.lead,
+      dateModified: AI_PAGE.updatedAt,
+    })}
+  />
+  <div class="ai">
+    <header class="ai__hero page-hero">
+      <div class="page-hero__inner">
+        <h1 class="ai__title page-hero__title">{AI_PAGE.title}</h1>
+        <p class="ai__lead">{AI_PAGE.lead}</p>
+        <p class="ai__meta">
+          <time datetime={AI_PAGE.updatedAt}>{updatedLabel}</time>
+        </p>
+      </div>
+    </header>
+
+    <div class="ai__sections">
+      {AI_PAGE.sections.map((section) => (
+        <section class="ai__section" aria-labelledby={section.id}>
+          <h2 class="ai__section-title" id={section.id}>{section.title}</h2>
+          <ul class="ai__list">
+            {section.items.map((item) => (
+              <li class="ai__item">{item}</li>
+            ))}
+          </ul>
+        </section>
+      ))}
+    </div>
+  </div>
+</BaseLayout>
