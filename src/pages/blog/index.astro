@@ -137,7 +137,7 @@ import "./_blog.scss";
   </section>
 </BaseLayout>
 
-<script is:inline>
+<script is:inline data-astro-rerun>
   (() => {
     const filters = [...document.querySelectorAll("[data-blog-filter]")];
     const cards = [...document.querySelectorAll("[data-blog-card-category]")];
@@ -191,15 +191,19 @@ import "./_blog.scss";
         const url = new URL(window.location.href);
         if (validCategory === "all") url.searchParams.delete("category");
         else url.searchParams.set("category", validCategory);
-        window.history.pushState({}, "", url);
+        window.history.pushState(window.history.state, "", url);
       }
     };
 
     filters.forEach((filter) => {
-      filter.addEventListener("click", (event) => {
-        event.preventDefault();
-        applyFilter(filter.dataset.blogFilter || "all", true);
-      });
+      filter.addEventListener(
+        "click",
+        (event) => {
+          event.preventDefault();
+          applyFilter(filter.dataset.blogFilter || "all", true);
+        },
+        { signal: lifecycle.signal },
+      );
     });
     window.addEventListener(
       "popstate",
