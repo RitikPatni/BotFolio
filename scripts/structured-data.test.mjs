@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import test from "node:test";
 import { SITE_CONFIG } from "../src/config/site.ts";
 import {
@@ -138,7 +139,7 @@ test("buildWebPage produces a schema.org WebPage tied to the site and Person", (
       name: "Ritik Patni",
       url: SITE,
     },
-    dateModified: "2026-12",
+    dateModified: "2026-12-22",
     inLanguage: "en",
   });
 });
@@ -154,9 +155,22 @@ test("buildWebPage omits dateModified when not provided", () => {
 });
 
 test("formatNowUpdated formats valid YYYY-MM and YYYY-MM-DD dates in UTC and rejects invalid values", () => {
+  assert.match(NOW_PAGE.updatedAt, /^\d{4}-\d{2}-\d{2}$/);
+  assert.equal(formatNowUpdated(NOW_PAGE.updatedAt), "Updated December 2026");
   assert.equal(formatNowUpdated("2026-12"), "Updated December 2026");
   assert.equal(formatNowUpdated("2027-01-15"), "Updated January 2027");
   assert.throws(() => formatNowUpdated("2026-13"));
   assert.throws(() => formatNowUpdated("2026-02-30"));
   assert.throws(() => formatNowUpdated("December 2026"));
+});
+
+test("/now keeps same-tab links free of noopener noreferrer and consumes shared --font-devanagari token", () => {
+  const nowAstro = readFileSync("src/pages/now/index.astro", "utf8");
+  const nowScss = readFileSync("src/pages/now/_now.scss", "utf8");
+  const tokensScss = readFileSync("src/styles/v2-tokens.scss", "utf8");
+
+  assert.doesNotMatch(nowAstro, /rel=["'][^"']*(?:noopener|noreferrer)/);
+  assert.match(tokensScss, /--font-devanagari:/);
+  assert.doesNotMatch(nowScss, /--font-devanagari:/);
+  assert.match(nowScss, /var\(--font-devanagari\)/);
 });

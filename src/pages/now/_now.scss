@@ -1,8 +1,6 @@
 @use "../../styles/hit-target" as *;
 
 .now {
-  --font-devanagari: "Noto Sans Devanagari", "Kohinoor Devanagari", "Nirmala UI", sans-serif;
-
   max-inline-size: var(--layout-max-width);
   margin-inline: auto;
 

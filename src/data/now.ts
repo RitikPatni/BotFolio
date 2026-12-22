@@ -71,7 +71,7 @@ export function formatNowUpdated(updatedAt: string): string {
 export const NOW_PAGE: NowPageData = {
   title: "Now",
   lead: "What I am focused on right now, from Hyderabad.",
-  updatedAt: "2026-12",
+  updatedAt: "2026-12-22",
   sections: [
     {
       id: "now-work",

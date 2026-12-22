@@ -56,11 +56,7 @@ const toSegments = (item: NowItem): readonly NowSegment[] =>
                     );
                   }
                   return (
-                    <a
-                      class="now__link"
-                      href={segment.href}
-                      rel="noopener noreferrer"
-                    >
+                    <a class="now__link" href={segment.href}>
                       {segment.text}
                     </a>
                   );
@@ -80,11 +76,7 @@ const toSegments = (item: NowItem): readonly NowSegment[] =>
           }
           if (segment.type === "link") {
             return (
-              <a
-                class="now__link"
-                href={segment.href}
-                rel="noopener noreferrer"
-              >
+              <a class="now__link" href={segment.href}>
                 {segment.text}
               </a>
             );
