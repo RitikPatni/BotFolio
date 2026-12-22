@@ -156,11 +156,13 @@ const bindMobileNav = () => {
   const header = document.querySelector<HTMLElement>(".base-layout__header");
   const toggle = header?.querySelector<HTMLButtonElement>("[data-nav-toggle]");
   const panel = header?.querySelector<HTMLElement>("[data-nav-panel]");
+  const scrim = document.querySelector<HTMLElement>("[data-nav-scrim]");
 
   if (!header || !toggle || !panel) {
     return;
   }
 
+  header.dataset.navBound = "true";
   const label = toggle.querySelector<HTMLElement>("[data-nav-toggle-label]");
   const controller = new AbortController();
   navController = controller;
@@ -212,6 +214,20 @@ const bindMobileNav = () => {
     { signal },
   );
 
+  scrim?.addEventListener(
+    "click",
+    (event) => {
+      if (!isOpen()) {
+        return;
+      }
+
+      event.preventDefault();
+      event.stopPropagation();
+      close(false);
+    },
+    { signal },
+  );
+
   document.addEventListener(
     "pointerdown",
     (event) => {
@@ -220,7 +236,11 @@ const bindMobileNav = () => {
       }
 
       const target = event.target;
-      if (target instanceof Node && !header.contains(target)) {
+      if (
+        target instanceof Node &&
+        !header.contains(target) &&
+        (!scrim || !scrim.contains(target))
+      ) {
         close(false);
       }
     },
@@ -280,6 +300,7 @@ const bindMobileNav = () => {
         null;
 
       if (currentHeader && currentToggle) {
+        delete currentHeader.dataset.navBound;
         setMobileNavOpen(currentHeader, currentToggle, currentLabel, false);
       }
 

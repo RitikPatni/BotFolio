@@ -471,6 +471,9 @@ html[data-theme-switching] *::after {
     inset-inline: 0;
     z-index: calc(var(--z-sticky) + 10);
     display: block;
+    max-block-size: calc(100dvb - var(--header-h, 61px));
+    overflow-y: auto;
+    overscroll-behavior: contain;
     padding: 0.5rem 0;
     background: var(--bg-soft);
     border-bottom: var(--border-light);
@@ -597,6 +600,7 @@ html[data-theme-switching] *::after {
   .base-layout__header[data-nav-open] ~ .base-layout__nav-scrim {
     opacity: 1;
     visibility: visible;
+    pointer-events: auto;
     transition:
       opacity var(--dur-fast) var(--ease-out),
       visibility 0s;
@@ -605,12 +609,15 @@ html[data-theme-switching] *::after {
   @media (prefers-reduced-motion: reduce) {
     .nav-menu-toggle,
     .nav-links,
+    .base-layout__header[data-nav-open] .nav-links,
     .nav-link,
-    .base-layout__nav-scrim {
+    .base-layout__nav-scrim,
+    .base-layout__header[data-nav-open] ~ .base-layout__nav-scrim {
       transition: none;
     }
 
-    .nav-links {
+    .nav-links,
+    .nav-menu-toggle:active {
       transform: none;
     }
   }
