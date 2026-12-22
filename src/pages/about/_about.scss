@@ -68,7 +68,7 @@
 
     @media (max-width: 40rem) {
       display: grid;
-      grid-template-columns: repeat(3, minmax(0, 1fr));
+      grid-template-columns: repeat(auto-fill, minmax(max(5.25rem, calc((100% - 1.5rem) / 3)), 1fr));
       justify-items: start;
       column-gap: 0.75rem;
     }

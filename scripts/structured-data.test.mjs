@@ -288,7 +288,7 @@ test("/colophon reuses formatNowUpdated and stays wired across /about, /ai, site
   assert.match(colophonScss, /max-inline-size:\s*52ch/);
   assert.match(colophonScss, /hit-target-44/);
   assert.match(aboutAstro, /href="\/colophon"/);
-  assert.match(aboutScss, /repeat\(3,\s*minmax\(0,\s*1fr\)\)/);
+  assert.match(aboutScss, /repeat\(auto-fill,\s*minmax\(max\(5\.25rem,\s*calc\(\(100% - 1\.5rem\) \/ 3\)\),\s*1fr\)\)/);
   assert.match(sitemapTs, /"\/colophon"/);
   assert.match(llmsTxt, /https:\/\/ritikpatni\.me\/colophon\b/);
   assert.ok(
