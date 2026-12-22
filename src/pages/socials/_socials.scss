@@ -1,0 +1,226 @@
+@use "../../styles/hit-target" as *;
+
+.socials {
+  max-inline-size: var(--layout-max-width);
+  margin-inline: auto;
+
+  /* (0,2,0) selectors beat field-notes.scss :root h1 / :root p / :root li (0,1,1)
+     through selector specificity alone. */
+  .socials__hero {
+    --page-hero-padding-block: clamp(3rem, 7vw, 5.25rem) clamp(2.5rem, 6vw, 4.5rem);
+  }
+
+  .socials__title {
+    margin: 0 0 1rem;
+    font-family: var(--font-display);
+    font-size: var(--fs-h1);
+    font-weight: 400;
+    letter-spacing: -0.02em;
+    line-height: 1.08;
+    color: var(--text);
+  }
+
+  .socials__lead {
+    max-inline-size: 40rem;
+    margin: 0;
+    color: var(--text-muted);
+    font-family: var(--font-body);
+    font-style: italic;
+    font-size: 1.125rem;
+    font-weight: 400;
+    line-height: 1.5;
+  }
+
+  .socials__ledger {
+    max-inline-size: 54rem;
+  }
+
+  .socials__list {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    border-top: 1px solid var(--line);
+  }
+
+  .socials__item {
+    border-bottom: 1px solid var(--line);
+    transition: border-color var(--dur-fast) var(--ease-soft);
+
+    @media (hover: hover) and (pointer: fine) {
+      &:has(.socials__row:hover) {
+        border-bottom-color: var(--accent-start);
+      }
+    }
+  }
+
+  .socials__row {
+    display: grid;
+    grid-template-columns: 11rem minmax(0, 1fr) auto;
+    column-gap: clamp(1.25rem, 3vw, 2.25rem);
+    align-items: center;
+    min-block-size: 3.75rem;
+    padding-block: 1.125rem;
+    padding-inline: 0;
+    color: var(--text);
+    text-decoration: none;
+    touch-action: manipulation;
+    transition:
+      color var(--dur-fast) var(--ease-soft),
+      border-color var(--dur-fast) var(--ease-soft);
+
+    @media (hover: hover) and (pointer: fine) {
+      &:hover {
+        .socials__label,
+        .socials__icon,
+        .socials__detail--email,
+        .socials__arrow {
+          color: var(--accent-text);
+        }
+      }
+    }
+  }
+
+  .socials__name {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.75rem;
+    min-inline-size: 0;
+  }
+
+  .socials__icon {
+    flex: none;
+    inline-size: 1.125rem;
+    block-size: 1.125rem;
+    stroke-width: 1.75;
+    color: var(--text-muted);
+    transition: color var(--dur-fast) var(--ease-soft);
+  }
+
+  .socials__label {
+    font-family: var(--font-display);
+    font-size: 1.0625rem;
+    font-weight: 500;
+    letter-spacing: -0.01em;
+    line-height: 1.3;
+    color: var(--text);
+    transition: color var(--dur-fast) var(--ease-soft);
+  }
+
+  .socials__detail {
+    min-inline-size: 0;
+    font-family: var(--font-body);
+    font-size: 1rem;
+    font-weight: 400;
+    line-height: 1.5;
+    color: var(--text-muted);
+    overflow-wrap: break-word;
+    transition: color var(--dur-fast) var(--ease-soft);
+  }
+
+  .socials__detail--email {
+    color: var(--text);
+    word-break: normal;
+  }
+
+  .socials__arrow {
+    flex: none;
+    inline-size: 0.9375rem;
+    block-size: 0.9375rem;
+    stroke-width: 1.75;
+    color: var(--text-muted);
+    transition: color var(--dur-fast) var(--ease-soft);
+  }
+
+  .socials__footer-note {
+    margin: 1.75rem 0 1.5rem;
+    max-inline-size: 52ch;
+    font-family: var(--font-meta);
+    font-style: italic;
+    font-size: 1rem;
+    line-height: 1.6;
+    color: var(--text-dim);
+  }
+
+  .socials__contact-link {
+    @include hit-target-44;
+
+    display: inline-block;
+    color: var(--accent-text);
+    text-decoration: underline;
+    text-decoration-thickness: 0.08em;
+    text-underline-offset: 0.2em;
+    text-decoration-skip-ink: auto;
+    text-decoration-color: color-mix(in srgb, var(--accent-text) 55%, transparent);
+    touch-action: manipulation;
+    transition:
+      color var(--dur-fast) var(--ease-soft),
+      text-decoration-color var(--dur-fast) var(--ease-soft);
+
+    @media (hover: hover) and (pointer: fine) {
+      &:hover {
+        text-decoration-color: var(--accent-text);
+      }
+    }
+  }
+
+  /* (0,3,0) so links keep exact 2px outline and 2px offset over BaseLayout. */
+  .socials__row:focus-visible,
+  .socials__contact-link:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+    border-radius: 2px;
+  }
+
+  @media (max-width: 40rem) {
+    .socials__hero {
+      --page-hero-padding-block: 2.5rem 2.25rem;
+    }
+
+    .socials__title {
+      margin-block-end: 0.875rem;
+    }
+
+    .socials__lead {
+      font-size: 1.0625rem;
+    }
+
+    .socials__row {
+      grid-template-columns: minmax(0, 1fr) auto;
+      grid-template-areas:
+        "label arrow"
+        "detail detail";
+      row-gap: 0.25rem;
+      column-gap: 0.75rem;
+      min-block-size: 4rem;
+      padding-block: 1rem;
+    }
+
+    .socials__name {
+      grid-area: label;
+    }
+
+    .socials__detail {
+      grid-area: detail;
+    }
+
+    .socials__arrow {
+      grid-area: arrow;
+    }
+
+    .socials__footer-note {
+      margin: 1.5rem 0 1rem;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .socials__item,
+    .socials__row,
+    .socials__icon,
+    .socials__label,
+    .socials__detail,
+    .socials__arrow,
+    .socials__contact-link {
+      transition-duration: 0.01ms;
+    }
+  }
+}

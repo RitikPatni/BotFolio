@@ -1,0 +1,85 @@
+---
+import BaseLayout from "../../layouts/BaseLayout/BaseLayout.astro";
+import JsonLd from "../../components/JsonLd.astro";
+import SocialIcon from "../../components/SocialIcon.astro";
+import { SOCIALS_PAGE, SOCIALS_ROWS } from "../../data/socials";
+import { buildWebPage } from "../../utils/structuredData";
+import "./_socials.scss";
+---
+
+<BaseLayout title={SOCIALS_PAGE.title} description={SOCIALS_PAGE.lead} path="/socials">
+  <JsonLd
+    slot="head"
+    data={buildWebPage({
+      site: Astro.site!,
+      path: "/socials",
+      title: SOCIALS_PAGE.title,
+      description: SOCIALS_PAGE.lead,
+    })}
+  />
+  <div class="socials">
+    <header class="socials__hero page-hero">
+      <div class="page-hero__inner">
+        <h1 class="socials__title page-hero__title">{SOCIALS_PAGE.title}</h1>
+        <p class="socials__lead">{SOCIALS_PAGE.lead}</p>
+      </div>
+    </header>
+
+    <section class="socials__ledger" aria-label="Social links">
+      <ul class="socials__list">
+        {SOCIALS_ROWS.map((row) => {
+          const emailParts = row.isEmail ? row.detail.split("@") : null;
+          const item = (
+            <li class="socials__item">
+              <a
+                class="socials__row"
+                href={row.href}
+                rel={row.isEmail ? undefined : "me noopener noreferrer"}
+              >
+                <span class="socials__name">
+                  <SocialIcon name={row.icon} class="socials__icon" />
+                  <span class="socials__label">{row.label}</span>
+                </span>
+                {emailParts && emailParts.length === 2 ? (
+                  <span class="socials__detail socials__detail--email">{emailParts[0]}@<wbr />{emailParts[1]}</span>
+                ) : (
+                  <span class="socials__detail">{row.detail}</span>
+                )}
+                <svg
+                  class="socials__arrow"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="1.75"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  aria-hidden="true"
+                  focusable="false"
+                >
+                  <path d="M7 17L17 7" />
+                  <path d="M7 7h10v10" />
+                </svg>
+              </a>
+            </li>
+          );
+
+          return row.isEmail ? (
+            <>
+              {/* Opt out of Cloudflare Email Obfuscation so SPA navigations keep the address intact. */}
+              <Fragment set:html="<!--email_off-->" />
+              {item}
+              <Fragment set:html="<!--/email_off-->" />
+            </>
+          ) : (
+            item
+          );
+        })}
+      </ul>
+
+      <p class="socials__footer-note">
+        {SOCIALS_PAGE.footerPrompt}{" "}
+        <a class="socials__contact-link" href={SOCIALS_PAGE.footerLink.href}>{SOCIALS_PAGE.footerLink.text}</a>.
+      </p>
+    </section>
+  </div>
+</BaseLayout>
