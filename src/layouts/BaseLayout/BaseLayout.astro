@@ -170,6 +170,85 @@ const imageUrl = new URL(image, Astro.site).toString();
           });
           window.__rpThemeSwapHookBound = true;
         }
+
+        if (!window.__rpNavFallbackBound) {
+          /* Inline disclosure fallback so mobile nav links stay reachable if
+             the module script fails to load or is blocked. Yields to
+             baseLayout.client.ts once header.dataset.navBound is set. */
+          const setFallbackOpen = (header, toggle, open) => {
+            header.toggleAttribute("data-nav-open", open);
+            if (toggle instanceof HTMLButtonElement) {
+              toggle.setAttribute("aria-expanded", String(open));
+              const label = toggle.querySelector("[data-nav-toggle-label]");
+              if (label) {
+                label.textContent = open ? "Close" : "Menu";
+              }
+            }
+          };
+
+          document.addEventListener("click", (event) => {
+            const target = event.target;
+            if (!(target instanceof Element)) {
+              return;
+            }
+
+            const toggle = target.closest("[data-nav-toggle]");
+            if (toggle instanceof HTMLButtonElement) {
+              const header = toggle.closest(".base-layout__header");
+              if (
+                !(header instanceof HTMLElement) ||
+                header.dataset.navBound === "true"
+              ) {
+                return;
+              }
+              setFallbackOpen(header, toggle, !header.hasAttribute("data-nav-open"));
+              return;
+            }
+
+            const scrim = target.closest("[data-nav-scrim]");
+            if (scrim instanceof HTMLElement) {
+              const header = document.querySelector(
+                ".base-layout__header[data-nav-open]",
+              );
+              if (
+                !(header instanceof HTMLElement) ||
+                header.dataset.navBound === "true"
+              ) {
+                return;
+              }
+              event.preventDefault();
+              event.stopPropagation();
+              setFallbackOpen(
+                header,
+                header.querySelector("[data-nav-toggle]"),
+                false,
+              );
+            }
+          });
+
+          document.addEventListener("keydown", (event) => {
+            if (event.key !== "Escape") {
+              return;
+            }
+            const header = document.querySelector(
+              ".base-layout__header[data-nav-open]",
+            );
+            if (
+              !(header instanceof HTMLElement) ||
+              header.dataset.navBound === "true"
+            ) {
+              return;
+            }
+            const toggle = header.querySelector("[data-nav-toggle]");
+            event.preventDefault();
+            setFallbackOpen(header, toggle, false);
+            if (toggle instanceof HTMLButtonElement) {
+              toggle.focus();
+            }
+          });
+
+          window.__rpNavFallbackBound = true;
+        }
       })();
     </script>
     <link
@@ -261,12 +340,72 @@ const imageUrl = new URL(image, Astro.site).toString();
             <strong>{SITE_CONFIG.personName}</strong>
           </a>
           <div class="base-layout__nav-wrap">
-            <nav class="nav-links" aria-label="Main navigation" data-nav-scroller>
-              {NAV_LINKS.map(item => (
-                <a href={item.href} class={isNavLinkActive(item.href) ? 'nav-link active' : 'nav-link'} aria-current={isNavLinkActive(item.href) ? 'page' : undefined}>{item.label}</a>
-              ))}
+            <button
+              class="nav-menu-toggle"
+              type="button"
+              aria-expanded="false"
+              aria-controls="mobile-nav-panel"
+              data-nav-toggle
+            >
+              <svg
+                class="nav-menu-toggle__icon nav-menu-toggle__icon--open"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+                stroke-linecap="round"
+                aria-hidden="true"
+                focusable="false"
+              >
+                <line x1="4" y1="8" x2="20" y2="8"></line>
+                <line x1="4" y1="16" x2="20" y2="16"></line>
+              </svg>
+              <svg
+                class="nav-menu-toggle__icon nav-menu-toggle__icon--close"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                aria-hidden="true"
+                focusable="false"
+              >
+                <line x1="18" y1="6" x2="6" y2="18"></line>
+                <line x1="6" y1="6" x2="18" y2="18"></line>
+              </svg>
+              <span data-nav-toggle-label>Menu</span>
+            </button>
+            <nav
+              class="nav-links"
+              id="mobile-nav-panel"
+              aria-label="Main navigation"
+              data-nav-panel
+            >
+              <ul class="nav-links__list">
+                {
+                  NAV_LINKS.map((item) => {
+                    const active = isNavLinkActive(item.href);
+                    return (
+                      <li class="nav-links__item">
+                        <a
+                          href={item.href}
+                          class={active ? "nav-link active" : "nav-link"}
+                          aria-current={active ? "page" : undefined}
+                        >
+                          <span>{item.label}</span>
+                          {active && (
+                            <span class="nav-link__current" aria-hidden="true">
+                              Current
+                            </span>
+                          )}
+                        </a>
+                      </li>
+                    );
+                  })
+                }
+              </ul>
             </nav>
-            <button class="nav-scroll-hint" type="button" data-nav-scroll-hint hidden aria-label="Show more navigation links">More <span aria-hidden="true">→</span></button>
           </div>
           <button
             class="base-layout__theme-toggle"
@@ -280,6 +419,7 @@ const imageUrl = new URL(image, Astro.site).toString();
           </button>
         </div>
       </header>
+      <div class="base-layout__nav-scrim" data-nav-scrim aria-hidden="true"></div>
 
       <main
         id="main-content"

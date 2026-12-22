@@ -301,7 +301,7 @@ Shared type sizes come from this ramp. The ramp tokens live in `v2-tokens.scss:4
 | Meta | 0.98rem base, no tracking, sentence case, `--text-dim` | 15.7px | Newsreader italic | metadata layer (`v2-typography.scss`) |
 | Count | 0.94rem, no tracking | 15px | Newsreader italic, tabular | ledger counts, section kickers |
 | Index | 0.96rem, no tracking, sentence case | 15.4px | Newsreader italic | the gallery section index (`_photography.scss`) |
-| Label / caption | **0.9rem** | 14.4px | Newsreader italic | strip label, "Open the gallery →", exposure captions, nav "More →" hint |
+| Label / caption | **0.9rem** | 14.4px | Newsreader italic | strip label, "Open the gallery →", exposure captions |
 
 ### Tracking
 
@@ -338,9 +338,9 @@ The built site breaks the rules above in these places. Each one is a bug to fix 
 
 - **There is one solid row: brand · nav · theme toggle** (`BaseLayout.astro:206-230`, `BaseLayout.scss:46-64`).
 - It is sticky at `top: 0` with a `--bg` ground and a 1px `--line` bottom hairline. There is no transparency, no backdrop blur, no overlay mode and no scroll-aware state.
-- It is 61px tall on every route, theme and width (`C25`). `--header-h` (fallback 61px, measured by ResizeObserver) feeds `scroll-padding-block-start` so anchor jumps clear the bar, and it feeds the home hero height (`BaseLayout.scss:1-10`).
-- Nav labels are Home, Journal, Notes, Gallery, Library, Uses, About, from one `NAV_LINKS` list (`src/config/site.ts:14-22`; `C27`). The active link gets `aria-current="page"`, `--text`, a 6% ink wash and a 2px `--accent-start` underline (`BaseLayout.scss:255-269`).
-- When the links outgrow the bar (below about 700px), they scroll sideways inside the nav slot with edge masks. An italic "More →" hint shows while links remain hidden and disappears at the end. The page itself never widens.
+- It is 61px tall on every route, theme and width when JS is enabled (`C25`); when JS is disabled at `<= 44rem`, the wrapped link row grows the header (97px at 704px, 145px at 390px and 320px). `--header-h` (fallback 61px, measured by ResizeObserver) feeds `scroll-padding-block-start` so anchor jumps clear the bar, and it feeds the home hero height (`BaseLayout.scss:1-10`).
+- Nav labels are Home, Journal, Notes, Gallery, Library, Resume, About, from one `NAV_LINKS` list (`src/config/site.ts:14-22`; `C27`). The active link gets `aria-current="page"`, `--text`, a 6% ink wash and a 2px `--accent-start` underline on desktop (`BaseLayout.scss:327-341`), or a 3px `--accent-start` left bar and italic "Current" label inside the mobile dropdown panel.
+- At `<= 44rem` (704px, safely above the ~647px 7-link overflow width), the bar shows the brand, a bordered Menu/Close toggle, and the theme toggle; the 7 links live in a full-width `--bg-soft` dropdown panel directly under the bar with a quiet `--bg-deep` scrim below it. When JS is disabled (`scripting: none`), the toggle is hidden and the links wrap to a second row so all routes stay reachable. The page itself never widens.
 - The theme toggle is a 2.25rem round button inside the bar (`BaseLayout.scss:91-109`). There is no floating toggle.
 - Theme flips are atomic: `html[data-theme-switching]` suspends all transitions for two frames (`BaseLayout.scss:198-205`), so text never shows on the wrong-polarity surface mid-flip.
 
@@ -387,7 +387,7 @@ Sources: `src/pages/photography/index.astro`, `_photography.scss:1-223` and the 
 
 ### Breakpoint
 
-There is one breakpoint, `48rem`. At or below it: the display statement switches to `--fs-display-sm`, nav links tighten, the strip height becomes 176px, the gallery row basis becomes 9rem, and section inline padding is zeroed.
+The main layout breakpoint is `48rem`. At or below it: the display statement switches to `--fs-display-sm`, nav links tighten, the strip height becomes 176px, the gallery row basis becomes 9rem, and section inline padding is zeroed. The header nav collapses to the Menu toggle and dropdown panel at `44rem` (704px), keeping a safety margin above the measured ~647px 7-link overflow threshold.
 
 ## Elevation and depth
 
@@ -433,6 +433,7 @@ Every link and button shows a 2px `--accent` outline with a `--size-1` offset on
 
 - The tokens are `--ease-out` `cubic-bezier(.22,1,.36,1)`, `--ease-soft` `cubic-bezier(.4,0,.2,1)`, `--dur-fast` 160ms, `--dur-base` 240ms and `--dur-slow` 360ms (`v2-transitions.scss:7-11`).
 - Under `prefers-reduced-motion: reduce`, every duration collapses to 0.01ms (`v2-transitions.scss:76-81`), and smooth scrolling is only enabled for `no-preference` (`global.scss:41-45`).
+- The mobile nav dropdown panel transitions `opacity`, `transform` (`translateY(-6px)` to `none`), and `visibility` over `--dur-fast` (160ms) `--ease-out` on open and a documented literal `120ms` `--ease-out` on close (asymmetric exit without adding a new duration token to `v2-transitions.scss`). Under `prefers-reduced-motion: reduce`, the mobile nav region disables transitions and translation (`transition: none; transform: none`).
 - Interaction motion is mostly colour, border and outline transitions. Cards never move on hover (`T01`). There are three page-level exceptions. `main` plays a one-off `content-rise` entrance on every page load: it fades in from 10px below over `--dur-slow` (`v2-transitions.scss:67-74`; `G18`). The theme toggle presses to `scale(0.92)` (`:62-64`). Lightbox tooltips lift 0.25rem on reveal (`_photography.scss:205-214`). Nothing autoplays, and reduced motion collapses all three (`G19`).
 - Inside the lightbox, the photo follows a drag and settles with a 220ms `--ease-out`-shaped transform (`_photography.lightbox.shell.scss:77-79`). The chrome fades over 240ms when the photo is tapped (`:313`), and the metadata sheet slides in over 240ms (`_photography.lightbox.metadata.scss:20-31`). Under reduced motion, all of these compute to a 0.01ms duration (`T07`).
 
