@@ -83,14 +83,18 @@
     }
   }
 
-  /* Nav slot: takes the remaining width and lets the links scroll inside it
-     (narrow screens) instead of widening the page. */
+  /* Nav slot: takes remaining width on desktop; static positioning lets the
+     mobile dropdown panel anchor to the sticky header across full width. */
   &__nav-wrap {
-    position: relative;
     flex: 1 1 auto;
     min-inline-size: 0;
     display: flex;
     justify-content: flex-end;
+  }
+
+  /* Quiet scrim over the page below the open mobile dropdown panel. */
+  &__nav-scrim {
+    display: none;
   }
 
   &__theme-toggle {
@@ -250,53 +254,48 @@ html[data-theme-switching] *::after {
   transition: none !important;
 }
 
-/* Nav. The links scroll sideways when they outgrow the bar (measured: below
-   ~647px with 7 links). baseLayout.client.ts flags [data-nav-scroller] with overflow /
-   scrolled / at-end state; the mask fades whichever edge hides links, and the
-   hint sits on the faded (transparent) right edge while links remain there. */
+/* Mobile Menu toggle: hidden above 44rem and when JS is disabled. */
+.nav-menu-toggle {
+  display: none;
+}
+
+.nav-menu-toggle__icon {
+  inline-size: 1rem;
+  block-size: 1rem;
+  flex: none;
+}
+
+.nav-menu-toggle[aria-expanded="false"] .nav-menu-toggle__icon--close,
+.nav-menu-toggle[aria-expanded="true"] .nav-menu-toggle__icon--open {
+  display: none;
+}
+
+/* Primary nav: inline single row above 44rem; collapses to the dropdown panel
+   below 44rem when JS is enabled, or wraps cleanly when JS is disabled. */
 .nav-links {
+  display: flex;
+  min-inline-size: 0;
+  /* 8px padding clears the shell's focus ring on every side; 44 + 16 fills the
+     60px header bar. */
+  padding: var(--size-2);
+}
+
+.nav-links__list {
   display: flex;
   flex-wrap: nowrap;
   gap: 0.125rem;
-  min-inline-size: 0;
-  /* overflow-x: auto clips at the padding box. 8px clears the shell's ring
-     (2px outline + 4px offset) on every side; 44 + 16 fills the 60px bar. */
-  padding: var(--size-2);
-  overflow-x: auto;
-  /* Tab scrolls a link clear of the left fade and of "More →". */
-  scroll-padding-inline: calc(1.5rem + var(--size-2)) calc(5.5rem + var(--size-2));
-  scrollbar-width: none;
-  -ms-overflow-style: none;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
 
-  &::-webkit-scrollbar {
-    display: none;
-  }
-
-  &[data-nav-overflowing="true"][data-nav-at-end="false"] {
-    padding-inline-end: 4.5rem;
-    mask-image: linear-gradient(to left, transparent 0, transparent 3.75rem, black 5.5rem);
-  }
-
-  &[data-nav-overflowing="true"][data-nav-scrolled="true"] {
-    mask-image: linear-gradient(to right, transparent 0, black 1.5rem);
-  }
-
-  &[data-nav-overflowing="true"][data-nav-scrolled="true"][data-nav-at-end="false"] {
-    mask-image: linear-gradient(to right, transparent 0, black 1.5rem, black calc(100% - 5.5rem), transparent calc(100% - 3.75rem));
-  }
-
-  /* Keyboard only: while a link shows its ring, drop the fade so no part of
-     it is faded out (WCAG 2.4.11). Mouse and tap focus keep the mask. Must
-     stay after the rules above: equal specificity, wins on order. */
-  &[data-nav-overflowing="true"]:has(.nav-link:focus-visible) {
-    mask-image: none;
-  }
+.nav-links__item {
+  display: flex;
+  flex: 0 0 auto;
 }
 
 /* Transparent block borders pad the tap box while background-clip keeps the
-   visible pill at its original size; min-block-size makes it a full 44px
-   (borders alone gave 43.09 desktop / 42.22 mobile). A pseudo-element can't
-   do this here: the scrolling nav clips anything outside the link. */
+   visible desktop pill compact; min-block-size guarantees a full 44px target. */
 .nav-link {
   position: relative;
   flex: 0 0 auto;
@@ -342,53 +341,7 @@ html[data-theme-switching] *::after {
   }
 }
 
-/* "More →" is a real button, not a pass-through label: it sits over the
-   masked right edge, captures the tap (so it can never land on the link
-   underneath) and scrolls the nav to its end. Once there, the client script
-   hides it and the revealed links are tappable directly. Absolutely
-   positioned and vertically centred, so its 44px tap box causes no shift. */
-.nav-scroll-hint:not([hidden]) {
-  position: absolute;
-  inset-block-start: 50%;
-  inset-inline-end: 0;
-  translate: 0 -50%;
-  display: flex;
-  align-items: center;
-  min-block-size: 2.75rem;
-  min-inline-size: 2.75rem;
-  margin: 0;
-  padding: 0 0.25rem 0 0.5rem;
-  border: 0;
-  border-radius: 6px;
-  background: transparent;
-  color: var(--text-muted);
-  font-family: var(--font-meta);
-  font-style: italic;
-  font-size: 0.9rem;
-  line-height: 1;
-  white-space: nowrap;
-  cursor: pointer;
-  -webkit-tap-highlight-color: transparent;
-  touch-action: manipulation;
-  transition: color var(--dur-fast) var(--ease-soft);
-
-  @media (hover: hover) and (pointer: fine) {
-    &:hover {
-      color: var(--text);
-    }
-  }
-
-  /* Overrides the shell's outset ring so it stays inside the header. */
-  &:focus-visible {
-    color: var(--text);
-    outline-offset: -2px;
-  }
-}
-
-/* Pairs with the :has() mask rule: while a nav link has keyboard focus the
-   hint would sit on top of it. The [hidden] state the script manages is
-   untouched; this only hides it visually. */
-.base-layout__nav-wrap:has(.nav-link:focus-visible) .nav-scroll-hint {
+.nav-link__current {
   display: none;
 }
 
@@ -406,6 +359,259 @@ html[data-theme-switching] *::after {
     &.active::after {
       left: 0.6rem;
       right: 0.6rem;
+    }
+  }
+}
+
+/* No-JS fallback at <= 44rem (or browsers without the `scripting` media
+   feature): hide the toggle and wrap the 7 links into a reachable second row. */
+@media (max-width: 44rem) {
+  .base-layout__bar {
+    flex-wrap: wrap;
+    padding-block: 0.375rem;
+  }
+
+  .base-layout__nav-wrap {
+    order: 3;
+    flex: 1 0 100%;
+    justify-content: flex-start;
+  }
+
+  .base-layout__theme-toggle {
+    margin-inline-start: auto;
+  }
+
+  .nav-links {
+    padding: 0;
+  }
+
+  .nav-links__list {
+    flex-wrap: wrap;
+    gap: 0.25rem;
+  }
+}
+
+/* Mobile header bar + dropdown panel at <= 44rem (704px, safety margin above
+   the ~647px 7-link overflow width) when JS is enabled. */
+@media (max-width: 44rem) and (scripting: enabled) {
+  .base-layout__bar {
+    flex-wrap: nowrap;
+    padding-block: 0;
+  }
+
+  .base-layout__nav-wrap {
+    order: 0;
+    flex: 1 1 auto;
+    justify-content: flex-end;
+  }
+
+  .base-layout__theme-toggle {
+    margin-inline-start: 0;
+  }
+
+  .nav-menu-toggle {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.375rem;
+    min-block-size: 2.75rem;
+    min-inline-size: 5.5rem;
+    padding: 0 0.75rem;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-md);
+    background: transparent;
+    color: var(--text);
+    font-size: 0.875rem;
+    font-weight: 500;
+    line-height: 1;
+    white-space: nowrap;
+    cursor: pointer;
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-tap-highlight-color: transparent;
+    touch-action: manipulation;
+    /* Documented 120ms literal for brisk press/chrome response (DESIGN.md). */
+    transition:
+      background-color 120ms var(--ease-out),
+      border-color 120ms var(--ease-out),
+      color 120ms var(--ease-out),
+      transform 120ms var(--ease-out);
+
+    &:active {
+      transform: scale(0.97);
+    }
+
+    &:focus-visible {
+      outline: var(--border-size-2) solid var(--accent);
+      outline-offset: 2px;
+    }
+
+    @media (hover: hover) and (pointer: fine) {
+      &:hover {
+        background: var(--bg-soft);
+        border-color: color-mix(in srgb, var(--text) 32%, transparent);
+      }
+    }
+
+    &[aria-expanded="true"] {
+      background: var(--bg-soft);
+      border-color: color-mix(in srgb, var(--text) 32%, transparent);
+
+      @media (hover: hover) and (pointer: fine) {
+        &:hover {
+          border-color: color-mix(in srgb, var(--text) 45%, transparent);
+        }
+      }
+    }
+  }
+
+  .nav-links {
+    position: absolute;
+    inset-block-start: calc(100% + 1px);
+    inset-inline: 0;
+    z-index: calc(var(--z-sticky) + 10);
+    display: block;
+    padding: 0.5rem 0;
+    background: var(--bg-soft);
+    border-bottom: var(--border-light);
+    opacity: 0;
+    transform: translateY(-6px);
+    visibility: hidden;
+    pointer-events: none;
+    /* Asymmetric exit: documented 120ms literal (DESIGN.md), visibility flips
+       after the fade/slide completes to remove closed links from tab order. */
+    transition:
+      opacity 120ms var(--ease-out),
+      transform 120ms var(--ease-out),
+      visibility 0s linear 120ms;
+  }
+
+  .base-layout__header[data-nav-open] .nav-links {
+    opacity: 1;
+    transform: none;
+    visibility: visible;
+    pointer-events: auto;
+    transition:
+      opacity var(--dur-fast) var(--ease-out),
+      transform var(--dur-fast) var(--ease-out),
+      visibility 0s;
+  }
+
+  .nav-links__list {
+    flex-direction: column;
+    flex-wrap: nowrap;
+    gap: 0;
+  }
+
+  .nav-links__item {
+    display: block;
+    padding-inline: max(0.5rem, calc(var(--gutter) - 0.5rem));
+  }
+
+  .nav-links__item + .nav-links__item::before {
+    content: "";
+    display: block;
+    block-size: 1px;
+    margin-inline: 0.5rem;
+    margin-block: 4px;
+    background: var(--line);
+  }
+
+  .nav-link {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    inline-size: 100%;
+    min-block-size: 2.875rem;
+    padding: 0 0.5rem;
+    border: 0;
+    border-radius: var(--radius-md);
+    font-size: 1rem;
+    font-weight: 400;
+    line-height: 1.3;
+    color: var(--text-muted);
+    transition:
+      color 120ms var(--ease-out),
+      background-color 120ms var(--ease-out);
+
+    &:focus-visible {
+      color: var(--text);
+      outline: var(--border-size-2) solid var(--accent);
+      outline-offset: 2px;
+    }
+
+    &.active {
+      color: var(--text);
+      font-weight: 500;
+      background: color-mix(in srgb, var(--text) 6%, transparent);
+
+      &::before {
+        content: "";
+        position: absolute;
+        inset-inline-start: 0;
+        inset-block-start: 50%;
+        translate: 0 -50%;
+        inline-size: 3px;
+        block-size: 1.125rem;
+        border-radius: 2px;
+        background: var(--accent-start);
+      }
+
+      &::after {
+        content: none;
+      }
+    }
+  }
+
+  .nav-link__current {
+    display: inline;
+    font-family: var(--font-meta);
+    font-style: italic;
+    font-size: 0.875rem;
+    font-weight: 400;
+    color: var(--accent-text);
+    white-space: nowrap;
+  }
+
+  .base-layout__nav-scrim {
+    display: block;
+    position: fixed;
+    inset-block-start: var(--header-h);
+    inset-inline: 0;
+    inset-block-end: 0;
+    z-index: calc(var(--z-sticky) - 10);
+    background: color-mix(in srgb, var(--bg-deep) 55%, transparent);
+    opacity: 0;
+    visibility: hidden;
+    pointer-events: none;
+    transition:
+      opacity 120ms var(--ease-out),
+      visibility 0s linear 120ms;
+  }
+
+  :root[data-theme="dark"] .base-layout__nav-scrim {
+    background: color-mix(in srgb, var(--bg-deep) 72%, transparent);
+  }
+
+  .base-layout__header[data-nav-open] ~ .base-layout__nav-scrim {
+    opacity: 1;
+    visibility: visible;
+    transition:
+      opacity var(--dur-fast) var(--ease-out),
+      visibility 0s;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .nav-menu-toggle,
+    .nav-links,
+    .nav-link,
+    .base-layout__nav-scrim {
+      transition: none;
+    }
+
+    .nav-links {
+      transform: none;
     }
   }
 }
