@@ -11,6 +11,7 @@
 - Uses (tools and gear): https://ritikpatni.me/uses
 - Now (what I am focused on right now): https://ritikpatni.me/now
 - AI (how I use AI, and where I stop): https://ritikpatni.me/ai
+- Colophon (how this site is made): https://ritikpatni.me/colophon
 - Archive (chronological index of all posts, newsletters, books and highlights): https://ritikpatni.me/archive
 - Search (full-text search across posts, newsletters, books and highlights): https://ritikpatni.me/search
 - About (background and contact links): https://ritikpatni.me/about

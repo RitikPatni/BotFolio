@@ -56,7 +56,7 @@
     line-height: 1.6;
   }
 
-  /* Resume / Uses doors above #connect: the Home ledger's link style. */
+  /* Resume / Uses / Now / AI / Colophon doors above #connect: the Home ledger's link style. */
   &__links {
     display: flex;
     flex-wrap: wrap;
@@ -65,6 +65,13 @@
     margin: 0;
     padding: 0;
     list-style: none;
+
+    @media (max-width: 40rem) {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(max(5.25rem, calc((100% - 1.5rem) / 3)), 1fr));
+      justify-items: start;
+      column-gap: 0.75rem;
+    }
   }
 
   &__link {
@@ -78,6 +85,7 @@
     border-bottom: 1px solid var(--line);
     font-family: var(--font-ui);
     font-size: 1rem;
+    white-space: nowrap;
     color: var(--text);
     text-decoration: none;
     touch-action: manipulation;
