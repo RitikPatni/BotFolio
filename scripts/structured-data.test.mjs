@@ -10,6 +10,7 @@ import {
 } from "../src/utils/structuredData.ts";
 import { NOW_PAGE, formatNowUpdated } from "../src/data/now.ts";
 import { AI_PAGE, formatAiUpdated } from "../src/data/ai.ts";
+import { COLOPHON_PAGE } from "../src/data/colophon.ts";
 
 const SITE = "https://ritikpatni.me";
 const PERSON_ID = `${SITE}/#person`;
@@ -77,6 +78,13 @@ test("no email or phone reaches the output, though the config holds a mailto lin
         title: AI_PAGE.title,
         description: AI_PAGE.lead,
         dateModified: AI_PAGE.updatedAt,
+      }),
+      buildWebPage({
+        site: SITE,
+        path: "/colophon",
+        title: COLOPHON_PAGE.title,
+        description: COLOPHON_PAGE.lead,
+        dateModified: COLOPHON_PAGE.updatedAt,
       }),
     ]);
     assert.doesNotMatch(json, /mailto:|tel:|\+91|[\w.+-]+@[\w-]+\.\w/i);
@@ -234,4 +242,59 @@ test("/ai stays wired across /about, sitemap, llms.txt, and CSS constraints", ()
   assert.match(aboutAstro, /href="\/ai"/);
   assert.match(sitemapTs, /"\/ai"/);
   assert.match(llmsTxt, /https:\/\/ritikpatni\.me\/ai\b/);
+});
+
+test("buildWebPage produces a schema.org WebPage for /colophon tied to the site and Person", () => {
+  const data = buildWebPage({
+    site: new URL(SITE),
+    path: "/colophon",
+    title: COLOPHON_PAGE.title,
+    description: COLOPHON_PAGE.lead,
+    dateModified: COLOPHON_PAGE.updatedAt,
+  });
+  assert.deepEqual(data, {
+    "@context": "https://schema.org",
+    "@type": "WebPage",
+    "@id": `${SITE}/colophon#webpage`,
+    url: `${SITE}/colophon`,
+    name: "Colophon",
+    description: "How this site is made.",
+    isPartOf: { "@id": WEBSITE_ID },
+    about: { "@id": PERSON_ID },
+    author: {
+      "@type": "Person",
+      "@id": PERSON_ID,
+      name: "Ritik Patni",
+      url: SITE,
+    },
+    dateModified: "2026-12-22",
+    inLanguage: "en",
+  });
+});
+
+test("/colophon reuses formatNowUpdated and stays wired across /about, /ai, sitemap, llms.txt, and CSS constraints", () => {
+  const colophonAstro = readFileSync("src/pages/colophon/index.astro", "utf8");
+  const colophonScss = readFileSync("src/pages/colophon/_colophon.scss", "utf8");
+  const aboutAstro = readFileSync("src/pages/about/index.astro", "utf8");
+  const aboutScss = readFileSync("src/pages/about/_about.scss", "utf8");
+  const sitemapTs = readFileSync("src/pages/sitemap.xml.ts", "utf8");
+  const llmsTxt = readFileSync("public/llms.txt", "utf8");
+
+  assert.match(COLOPHON_PAGE.updatedAt, /^\d{4}-\d{2}-\d{2}$/);
+  assert.equal(formatNowUpdated(COLOPHON_PAGE.updatedAt), "Updated December 2026");
+  assert.doesNotMatch(JSON.stringify(COLOPHON_PAGE), /\u2014/);
+  assert.match(colophonAstro, /formatNowUpdated/);
+  assert.match(colophonAstro, /path="\/colophon"/);
+  assert.match(colophonScss, /max-inline-size:\s*52ch/);
+  assert.match(colophonScss, /hit-target-44/);
+  assert.match(aboutAstro, /href="\/colophon"/);
+  assert.match(aboutScss, /repeat\(3,\s*minmax\(0,\s*1fr\)\)/);
+  assert.match(sitemapTs, /"\/colophon"/);
+  assert.match(llmsTxt, /https:\/\/ritikpatni\.me\/colophon\b/);
+  assert.ok(
+    COLOPHON_PAGE.sections
+      .flatMap((section) => section.items)
+      .flatMap((item) => (typeof item === "string" ? [] : item))
+      .some((segment) => typeof segment !== "string" && segment.type === "link" && segment.href === "/ai" && segment.text === "How I use it"),
+  );
 });

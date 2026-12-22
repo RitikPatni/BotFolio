@@ -1,0 +1,62 @@
+---
+import BaseLayout from "../../layouts/BaseLayout/BaseLayout.astro";
+import JsonLd from "../../components/JsonLd.astro";
+import {
+  COLOPHON_PAGE,
+  type ColophonItem,
+  type ColophonSegment,
+} from "../../data/colophon";
+import { formatNowUpdated } from "../../data/now";
+import { buildWebPage } from "../../utils/structuredData";
+import "./_colophon.scss";
+
+const updatedLabel = formatNowUpdated(COLOPHON_PAGE.updatedAt);
+
+const toSegments = (item: ColophonItem): readonly ColophonSegment[] =>
+  typeof item === "string" ? [item] : item;
+---
+
+<BaseLayout title={COLOPHON_PAGE.title} description={COLOPHON_PAGE.lead} path="/colophon">
+  <JsonLd
+    slot="head"
+    data={buildWebPage({
+      site: Astro.site!,
+      path: "/colophon",
+      title: COLOPHON_PAGE.title,
+      description: COLOPHON_PAGE.lead,
+      dateModified: COLOPHON_PAGE.updatedAt,
+    })}
+  />
+  <div class="colophon">
+    <header class="colophon__hero page-hero">
+      <div class="page-hero__inner">
+        <h1 class="colophon__title page-hero__title">{COLOPHON_PAGE.title}</h1>
+        <p class="colophon__lead">{COLOPHON_PAGE.lead}</p>
+        <p class="colophon__meta">
+          <time datetime={COLOPHON_PAGE.updatedAt}>{updatedLabel}</time>
+        </p>
+      </div>
+    </header>
+
+    <div class="colophon__sections">
+      {COLOPHON_PAGE.sections.map((section) => (
+        <section class="colophon__section" aria-labelledby={section.id}>
+          <h2 class="colophon__section-title" id={section.id}>{section.title}</h2>
+          <ul class="colophon__list">
+            {section.items.map((item) => (
+              <li class="colophon__item">
+                {toSegments(item).map((segment) =>
+                  typeof segment === "string" ? (
+                    segment
+                  ) : (
+                    <a class="colophon__link" href={segment.href}>{segment.text}</a>
+                  ),
+                )}
+              </li>
+            ))}
+          </ul>
+        </section>
+      ))}
+    </div>
+  </div>
+</BaseLayout>
