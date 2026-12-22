@@ -11,6 +11,7 @@ import {
 import { NOW_PAGE, formatNowUpdated } from "../src/data/now.ts";
 import { AI_PAGE, formatAiUpdated } from "../src/data/ai.ts";
 import { COLOPHON_PAGE } from "../src/data/colophon.ts";
+import { SOCIALS_PAGE, SOCIALS_ROWS, buildSocialsRows } from "../src/data/socials.ts";
 
 const SITE = "https://ritikpatni.me";
 const PERSON_ID = `${SITE}/#person`;
@@ -85,6 +86,12 @@ test("no email or phone reaches the output, though the config holds a mailto lin
         title: COLOPHON_PAGE.title,
         description: COLOPHON_PAGE.lead,
         dateModified: COLOPHON_PAGE.updatedAt,
+      }),
+      buildWebPage({
+        site: SITE,
+        path: "/socials",
+        title: SOCIALS_PAGE.title,
+        description: SOCIALS_PAGE.lead,
       }),
     ]);
     assert.doesNotMatch(json, /mailto:|tel:|\+91|[\w.+-]+@[\w-]+\.\w/i);
@@ -288,7 +295,7 @@ test("/colophon reuses formatNowUpdated and stays wired across /about, /ai, site
   assert.match(colophonScss, /max-inline-size:\s*52ch/);
   assert.match(colophonScss, /hit-target-44/);
   assert.match(aboutAstro, /href="\/colophon"/);
-  assert.match(aboutScss, /repeat\(auto-fill,\s*minmax\(max\(5\.25rem,\s*calc\(\(100% - 1\.5rem\) \/ 3\)\),\s*1fr\)\)/);
+  assert.match(aboutScss, /repeat\(auto-fill,\s*minmax\(max\(6\.1rem,\s*calc\(\(100% - 1\.5rem\) \/ 3\)\),\s*1fr\)\)/);
   assert.match(sitemapTs, /"\/colophon"/);
   assert.match(llmsTxt, /https:\/\/ritikpatni\.me\/colophon\b/);
   assert.ok(
@@ -297,4 +304,70 @@ test("/colophon reuses formatNowUpdated and stays wired across /about, /ai, site
       .flatMap((item) => (typeof item === "string" ? [] : item))
       .some((segment) => typeof segment !== "string" && segment.type === "link" && segment.href === "/ai" && segment.text === "How I use it"),
   );
+});
+
+test("buildWebPage produces a schema.org WebPage for /socials without dateModified", () => {
+  const data = buildWebPage({
+    site: new URL(SITE),
+    path: "/socials",
+    title: SOCIALS_PAGE.title,
+    description: SOCIALS_PAGE.lead,
+  });
+  assert.deepEqual(data, {
+    "@context": "https://schema.org",
+    "@type": "WebPage",
+    "@id": `${SITE}/socials#webpage`,
+    url: `${SITE}/socials`,
+    name: "Socials",
+    description: "Where else to find me.",
+    isPartOf: { "@id": WEBSITE_ID },
+    about: { "@id": PERSON_ID },
+    author: {
+      "@type": "Person",
+      "@id": PERSON_ID,
+      name: "Ritik Patni",
+      url: SITE,
+    },
+    inLanguage: "en",
+  });
+  assert.equal("dateModified" in data, false);
+});
+
+test("/socials derives rows from SITE_CONFIG.socials and stays wired across /about, sitemap, llms.txt, and CSS constraints", () => {
+  const socialsData = readFileSync("src/data/socials.ts", "utf8");
+  const socialsAstro = readFileSync("src/pages/socials/index.astro", "utf8");
+  const socialsScss = readFileSync("src/pages/socials/_socials.scss", "utf8");
+  const aboutAstro = readFileSync("src/pages/about/index.astro", "utf8");
+  const aboutScss = readFileSync("src/pages/about/_about.scss", "utf8");
+  const sitemapTs = readFileSync("src/pages/sitemap.xml.ts", "utf8");
+  const llmsTxt = readFileSync("public/llms.txt", "utf8");
+
+  assert.equal(SOCIALS_ROWS.length, SITE_CONFIG.socials.length);
+  assert.deepEqual(
+    SOCIALS_ROWS.map(({ href, icon }) => ({ href, icon })),
+    SITE_CONFIG.socials.map(({ href, icon }) => ({ href, icon })),
+  );
+  assert.equal(SOCIALS_ROWS[0].label, "Email");
+  assert.equal(SOCIALS_ROWS[0].detail, SITE_CONFIG.socials[0].label);
+  assert.equal(SOCIALS_ROWS[0].isEmail, true);
+  assert.doesNotMatch(JSON.stringify({ SOCIALS_PAGE, SOCIALS_ROWS }), /\u2014|readwise/i);
+  assert.doesNotMatch(socialsData, /https?:\/\/|mailto:/);
+  assert.throws(() =>
+    buildSocialsRows([
+      { label: "Unknown", href: "https://example.com", icon: "unknown", iconSource: "iconsvg.xyz" },
+    ]),
+  );
+
+  assert.match(socialsAstro, /path="\/socials"/);
+  assert.match(socialsAstro, /<!--email_off-->/);
+  assert.match(socialsAstro, /<!--\/email_off-->/);
+  assert.match(socialsScss, /inline-size:\s*min\(0\.9375rem,\s*18px\)/);
+  assert.match(socialsScss, /hit-target-44/);
+  assert.match(socialsScss, /outline:\s*2px solid var\(--accent\)/);
+  assert.match(socialsScss, /outline-offset:\s*2px/);
+  assert.match(aboutAstro, /href="\/socials"/);
+  assert.match(aboutScss, /@media \(max-width:\s*22\.5rem\)/);
+  assert.match(aboutScss, /@container \(min-inline-size:\s*17\.25em\)/);
+  assert.match(sitemapTs, /"\/socials"/);
+  assert.match(llmsTxt, /https:\/\/ritikpatni\.me\/socials\b/);
 });
