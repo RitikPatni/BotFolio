@@ -37,6 +37,39 @@ export const buildSiteGraph = (site: URL | string) => ({
   "@graph": [buildPerson(site), buildWebSite(site)],
 });
 
+export type WebPageInput = {
+  site: URL | string;
+  /** Root-relative, as passed to BaseLayout, so url matches the canonical link. */
+  path: string;
+  title: string;
+  description: string;
+  /** ISO 8601 date or year-month (e.g. "2026-12" or "2026-12-22"). */
+  dateModified?: string;
+};
+
+/* Standalone editorial pages such as /now. */
+export const buildWebPage = (page: WebPageInput) => {
+  const url = new URL(page.path, page.site).toString();
+  return {
+    "@context": CONTEXT,
+    "@type": "WebPage",
+    "@id": `${url}#webpage`,
+    url,
+    name: page.title,
+    description: page.description,
+    isPartOf: { "@id": websiteId(page.site) },
+    about: { "@id": personId(page.site) },
+    author: {
+      "@type": "Person",
+      "@id": personId(page.site),
+      name: SITE_CONFIG.personName,
+      url: origin(page.site),
+    },
+    ...(page.dateModified && { dateModified: page.dateModified }),
+    inLanguage: "en",
+  };
+};
+
 export type BlogPostingInput = {
   site: URL | string;
   /** Root-relative, as passed to BaseLayout, so url matches the canonical link. */

@@ -1,11 +1,14 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import test from "node:test";
 import { SITE_CONFIG } from "../src/config/site.ts";
 import {
   buildBlogPosting,
   buildSiteGraph,
+  buildWebPage,
   serializeJsonLd,
 } from "../src/utils/structuredData.ts";
+import { NOW_PAGE, formatNowUpdated } from "../src/data/now.ts";
 
 const SITE = "https://ritikpatni.me";
 const PERSON_ID = `${SITE}/#person`;
@@ -57,7 +60,17 @@ test("no email or phone reaches the output, though the config holds a mailto lin
   assert.ok(SITE_CONFIG.socials.some(({ href }) => href.startsWith("mailto:")));
   SITE_CONFIG.socials.push({ label: "Phone", href: "tel:+910000000000", icon: "x", iconSource: "iconsvg.xyz" });
   try {
-    const json = serializeJsonLd([buildSiteGraph(SITE), posting()]);
+    const json = serializeJsonLd([
+      buildSiteGraph(SITE),
+      posting(),
+      buildWebPage({
+        site: SITE,
+        path: "/now",
+        title: NOW_PAGE.title,
+        description: NOW_PAGE.lead,
+        dateModified: NOW_PAGE.updatedAt,
+      }),
+    ]);
     assert.doesNotMatch(json, /mailto:|tel:|\+91|[\w.+-]+@[\w-]+\.\w/i);
     assert.doesNotMatch(json, /"(email|telephone|address|contactPoint|birthDate)"/);
   } finally {
@@ -101,4 +114,63 @@ test("serialized text cannot leave the script and parses back unchanged", () => 
   assert.doesNotMatch(json, /[<>&\u2028\u2029]/);
   assert.match(json, /\\u003c\/script\\u003e/);
   assert.deepEqual(JSON.parse(json), data);
+});
+
+test("buildWebPage produces a schema.org WebPage tied to the site and Person", () => {
+  const data = buildWebPage({
+    site: new URL(SITE),
+    path: "/now",
+    title: NOW_PAGE.title,
+    description: NOW_PAGE.lead,
+    dateModified: NOW_PAGE.updatedAt,
+  });
+  assert.deepEqual(data, {
+    "@context": "https://schema.org",
+    "@type": "WebPage",
+    "@id": `${SITE}/now#webpage`,
+    url: `${SITE}/now`,
+    name: "Now",
+    description: "What I am focused on right now, from Hyderabad.",
+    isPartOf: { "@id": WEBSITE_ID },
+    about: { "@id": PERSON_ID },
+    author: {
+      "@type": "Person",
+      "@id": PERSON_ID,
+      name: "Ritik Patni",
+      url: SITE,
+    },
+    dateModified: "2026-12-22",
+    inLanguage: "en",
+  });
+});
+
+test("buildWebPage omits dateModified when not provided", () => {
+  const data = buildWebPage({
+    site: SITE,
+    path: "/now",
+    title: "Now",
+    description: "Short description",
+  });
+  assert.equal("dateModified" in data, false);
+});
+
+test("formatNowUpdated formats valid YYYY-MM and YYYY-MM-DD dates in UTC and rejects invalid values", () => {
+  assert.match(NOW_PAGE.updatedAt, /^\d{4}-\d{2}-\d{2}$/);
+  assert.equal(formatNowUpdated(NOW_PAGE.updatedAt), "Updated December 2026");
+  assert.equal(formatNowUpdated("2026-12"), "Updated December 2026");
+  assert.equal(formatNowUpdated("2027-01-15"), "Updated January 2027");
+  assert.throws(() => formatNowUpdated("2026-13"));
+  assert.throws(() => formatNowUpdated("2026-02-30"));
+  assert.throws(() => formatNowUpdated("December 2026"));
+});
+
+test("/now keeps same-tab links free of noopener noreferrer and consumes shared --font-devanagari token", () => {
+  const nowAstro = readFileSync("src/pages/now/index.astro", "utf8");
+  const nowScss = readFileSync("src/pages/now/_now.scss", "utf8");
+  const tokensScss = readFileSync("src/styles/v2-tokens.scss", "utf8");
+
+  assert.doesNotMatch(nowAstro, /rel=["'][^"']*(?:noopener|noreferrer)/);
+  assert.match(tokensScss, /--font-devanagari:/);
+  assert.doesNotMatch(nowScss, /--font-devanagari:/);
+  assert.match(nowScss, /var\(--font-devanagari\)/);
 });

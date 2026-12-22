@@ -1,0 +1,89 @@
+---
+import BaseLayout from "../../layouts/BaseLayout/BaseLayout.astro";
+import JsonLd from "../../components/JsonLd.astro";
+import { NOW_PAGE, formatNowUpdated, type NowItem, type NowSegment } from "../../data/now";
+import { buildWebPage } from "../../utils/structuredData";
+import "./_now.scss";
+
+const updatedLabel = formatNowUpdated(NOW_PAGE.updatedAt);
+
+const toSegments = (item: NowItem): readonly NowSegment[] =>
+  typeof item === "string" ? [item] : item;
+---
+
+<BaseLayout title={NOW_PAGE.title} description={NOW_PAGE.lead} path="/now">
+  <JsonLd
+    slot="head"
+    data={buildWebPage({
+      site: Astro.site!,
+      path: "/now",
+      title: NOW_PAGE.title,
+      description: NOW_PAGE.lead,
+      dateModified: NOW_PAGE.updatedAt,
+    })}
+  />
+  <div class="now">
+    <header class="now__hero page-hero">
+      <div class="page-hero__inner">
+        <h1 class="now__title page-hero__title">{NOW_PAGE.title}</h1>
+        <p class="now__lead">{NOW_PAGE.lead}</p>
+        <p class="now__meta">
+          <time datetime={NOW_PAGE.updatedAt}>{updatedLabel}</time>
+        </p>
+      </div>
+    </header>
+
+    <div class="now__sections">
+      {NOW_PAGE.sections.map((section) => (
+        <section class="now__section" aria-labelledby={section.id}>
+          <h2 class="now__section-title" id={section.id}>{section.title}</h2>
+          <ul class="now__list">
+            {section.items.map((item) => (
+              <li class="now__item">
+                {toSegments(item).map((segment) => {
+                  if (typeof segment === "string") {
+                    return segment;
+                  }
+                  if (segment.type === "cite") {
+                    const citeClass =
+                      segment.script === "devanagari"
+                        ? "now__book-devanagari"
+                        : "now__book-latin";
+                    return (
+                      <cite class={citeClass} lang={segment.lang}>
+                        {segment.text}
+                      </cite>
+                    );
+                  }
+                  return (
+                    <a class="now__link" href={segment.href}>
+                      {segment.text}
+                    </a>
+                  );
+                })}
+              </li>
+            ))}
+          </ul>
+        </section>
+      ))}
+    </div>
+
+    <aside class="now__footnote-wrap" aria-label="About this page">
+      <p class="now__footnote">
+        {NOW_PAGE.footnote.map((segment) => {
+          if (typeof segment === "string") {
+            return segment;
+          }
+          if (segment.type === "link") {
+            return (
+              <a class="now__link" href={segment.href}>
+                {segment.text}
+              </a>
+            );
+          }
+          return <cite lang={segment.lang}>{segment.text}</cite>;
+        })}
+      </p>
+    </aside>
+  </div>
+</BaseLayout>
