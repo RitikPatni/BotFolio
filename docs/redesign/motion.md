@@ -2,7 +2,7 @@
 
 **Scope:** Motion specification for every transition and interaction in section 6 of the approved redesign spec (26 Dec 2026).
 **Direction:** Direction B (approved 24 Dec 2026): page content glides softly while the header and footer stay anchored.
-**Stack constraints:** Keep Astro `ClientRouter` (existing scripts depend on it). No animation library, with one approved gallery-only exception: PhotoSwipe v5 (`photoswipe`, approved by owner on 27 Dec 2026 12:37 IST), loaded only on `/photography`. Animate `transform` and `opacity` only for movement and visibility.
+**Stack constraints:** Keep Astro `ClientRouter` (existing scripts depend on it). A library is welcome where it makes things better or more maintainable; the gallery viewer uses PhotoSwipe v5 (`photoswipe`, picked by owner on 27 Dec 2026 12:37 IST), loaded only on `/photography`. Animate `transform` and `opacity` only for movement and visibility.
 
 **Skills applied:** `emil-animations`, `css-animations`, `animation-performance`, `animation-accessibility`.
 
@@ -92,8 +92,8 @@ Status labels follow the approved spec: **approved** and **shipped, keep** value
 - **Keyboard behaviour:** Instant open on `Ctrl+K` / `Cmd+K` with immediate focus in the search input; instant ArrowUp/ArrowDown selection; instant `Escape` close restoring focus to the triggering element.
 - **Unsupported browser fallback:** If `<dialog>.showModal()` or the dialog module fails to load, fall back to full navigation to `/search` (already wired in `SearchShortcut.astro`).
 
-### 6. Gallery tile to lightbox (PhotoSwipe v5, owner-approved gallery exception)
-- **Spec status:** **Approved gallery-only exception** to the "no animation library" rule (owner, 27 Dec 2026 12:37 IST): PhotoSwipe v5 (`photoswipe`) drives the `/photography` lightbox and is loaded only on `/photography`.
+### 6. Gallery tile to lightbox (PhotoSwipe v5)
+- **Spec status:** **Approved** (owner picked PhotoSwipe v5 on 27 Dec 2026 12:37 IST): a library is welcome where it makes things better or more maintainable; PhotoSwipe v5 (`photoswipe`) drives the `/photography` lightbox and is loaded only on `/photography`.
 - **Trigger:** Pointer tap or click on a photo tile on `/photography` opening the native `<dialog>` lightbox.
 - **Duration:**
   - Open: `280ms` zoom from the tapped thumbnail's bounding box to the lightbox image's resting box, paired with a `280ms` backdrop opacity fade (`0 -> 1`).
@@ -139,7 +139,7 @@ Before merging slices that use the two **proposed** rows, ship a private preview
 
 | Row | Proposed settings to demo | What to check on phone |
 | --- | --- | --- |
-| **Gallery tile to lightbox** (Slice 5, PhotoSwipe v5 gallery exception) | `280ms` zoom + backdrop fade (`cubic-bezier(0.32, 0.72, 0, 1)`); `200ms` reverse zoom when source tile is on-screen; `200ms` opacity fade-out when source tile is off-screen; `0ms` instant close when zoomed/panned, on keyboard/`Escape`, or under reduced motion | Zoom feels crisp and natural at 60/120Hz; no dropped frames or flash on high-res photos; rapid open/close or swipe interrupts cleanly; closing after swiping to an off-screen photo fades cleanly without jumping |
+| **Gallery tile to lightbox** (Slice 5, PhotoSwipe v5) | `280ms` zoom + backdrop fade (`cubic-bezier(0.32, 0.72, 0, 1)`); `200ms` reverse zoom when source tile is on-screen; `200ms` opacity fade-out when source tile is off-screen; `0ms` instant close when zoomed/panned, on keyboard/`Escape`, or under reduced motion | Zoom feels crisp and natural at 60/120Hz; no dropped frames or flash on high-res photos; rapid open/close or swipe interrupts cleanly; closing after swiping to an off-screen photo fades cleanly without jumping |
 | **Hover and press** (Slice 1+) | `120ms` `scale(0.97)` on `:active` for buttons/pills/toggles (`cubic-bezier(0.22, 1, 0.36, 1)`); `150ms` hover (`ease`) gated to `(hover: hover) and (pointer: fine)` | Tapping links, cards, and gallery tiles leaves zero sticky hover states on iOS Safari; button press feels subtle and physical without bouncing; inline text links stay calm |
 
 ## Verification gate for moving slices
