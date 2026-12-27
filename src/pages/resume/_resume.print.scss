@@ -38,7 +38,8 @@
     .base-layout__footer,
     .base-layout__skip-link,
     .resume__eyebrow,
-    .resume__action {
+    .resume__action,
+    .email-copy {
       display: none;
     }
 
@@ -85,7 +86,8 @@
     }
 
     & &__id,
-    & &__contact {
+    & &__contact,
+    & &__contact-email {
       display: contents;
       border-top: none;
       padding-block-start: 0;

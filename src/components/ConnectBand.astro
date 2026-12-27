@@ -1,5 +1,6 @@
 ---
 import { SITE_CONFIG } from "../config/site";
+import EmailCopyButton from "./EmailCopyButton.astro";
 import "./ConnectBand.scss";
 
 interface Props {
@@ -55,39 +56,9 @@ const emailDomain = atIndex >= 0 ? emailAddress.slice(atIndex + 1) : "";
           <a class="connect-band__email" href={emailHref}>
             {emailLocal}{emailDomain && <wbr />}{emailDomain}
           </a>
-          <button
-            class="connect-band__copy"
-            type="button"
-            data-copy-email={emailAddress}
-            aria-label={`Copy email address ${emailAddress}`}
-            hidden
-          >
-            <svg
-              class="connect-band__copy-check"
-              width="15"
-              height="15"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="2.2"
-              stroke-linecap="round"
-              stroke-linejoin="round"
-              aria-hidden="true"
-              focusable="false"
-            >
-              <path d="M20 6 9 17l-5-5" />
-            </svg>
-            <span data-copy-label>Copy</span>
-          </button>
+          <EmailCopyButton email={emailAddress} />
         </div>
         <Fragment set:html="<!--/email_off-->" />
-        <span
-          class="visually-hidden"
-          role="status"
-          aria-live="polite"
-          aria-atomic="true"
-          data-copy-status
-        />
 
         <div class="connect-band__rule connect-band__rule--mobile" aria-hidden="true">
           <span class="connect-band__rule-line"></span>
@@ -161,110 +132,3 @@ const emailDomain = atIndex >= 0 ? emailAddress.slice(atIndex + 1) : "";
     </div>
   </div>
 </section>
-
-{/* Reveal Copy button synchronously before first paint so JS visitors see zero CLS
-    while no-JS visitors never get an inert button. */}
-<script is:inline data-astro-rerun>
-  (() => {
-    document
-      .querySelectorAll("[data-copy-email]")
-      .forEach((button) => {
-        button.hidden = false;
-      });
-  })();
-</script>
-
-<script>
-  type ContactCopyWindow = Window & {
-    __rpContactCopyBound?: boolean;
-  };
-
-  const RESET_DELAY_MS = 2000;
-  const resetTimers = new WeakMap<HTMLButtonElement, number>();
-
-  const announceCopyResult = (
-    button: HTMLButtonElement,
-    state: "copied" | "failed",
-    message: string,
-  ) => {
-    const existing = resetTimers.get(button);
-    if (existing !== undefined) {
-      window.clearTimeout(existing);
-    }
-
-    const label = button.querySelector<HTMLElement>("[data-copy-label]");
-    const status = button
-      .closest(".connect-band__lead-col")
-      ?.querySelector<HTMLElement>("[data-copy-status]");
-
-    if (label) {
-      label.textContent = message;
-    }
-    button.dataset.copyState = state;
-
-    if (status) {
-      if (status.textContent === message) {
-        status.textContent = "";
-        window.requestAnimationFrame(() => {
-          if (status.isConnected) {
-            status.textContent = message;
-          }
-        });
-      } else {
-        status.textContent = message;
-      }
-    }
-
-    const timer = window.setTimeout(() => {
-      resetTimers.delete(button);
-      if (!button.isConnected) {
-        return;
-      }
-      if (label) {
-        label.textContent = "Copy";
-      }
-      delete button.dataset.copyState;
-      if (status?.isConnected) {
-        status.textContent = "";
-      }
-    }, RESET_DELAY_MS);
-
-    resetTimers.set(button, timer);
-  };
-
-  const bindContactCopy = () => {
-    const win = window as ContactCopyWindow;
-    if (win.__rpContactCopyBound) {
-      return;
-    }
-    win.__rpContactCopyBound = true;
-
-    document.addEventListener("click", async (event) => {
-      const target = event.target;
-      const button =
-        target instanceof Element
-          ? target.closest<HTMLButtonElement>("[data-copy-email]")
-          : null;
-      if (!button) {
-        return;
-      }
-
-      const email = button.getAttribute("data-copy-email");
-      if (!email) {
-        return;
-      }
-
-      try {
-        if (!navigator.clipboard?.writeText) {
-          throw new Error("Clipboard API unavailable");
-        }
-        await navigator.clipboard.writeText(email);
-        announceCopyResult(button, "copied", "Copied");
-      } catch {
-        announceCopyResult(button, "failed", "Copy failed");
-      }
-    });
-  };
-
-  bindContactCopy();
-</script>

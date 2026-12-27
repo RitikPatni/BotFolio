@@ -24,6 +24,7 @@ import { formatDisplayDate, isoDate } from "../../utils/date";
 import { ClientRouter } from "astro:transitions";
 import UiIcon from "../../components/UiIcon.astro";
 import SearchShortcut from "../../components/search/SearchShortcut.astro";
+import EmailCopyButton from "../../components/EmailCopyButton.astro";
 
 interface Props {
   title: string;
@@ -541,12 +542,15 @@ const copyrightYear = siteUpdatedDate.getUTCFullYear();
                     </h2>
                     {/* Cloudflare Email Obfuscation breaks addresses on ClientRouter swaps. */}
                     <Fragment set:html="<!--email_off-->" />
-                    <a
-                      class="band-contact__email"
-                      href={emailSocial?.href ?? "mailto:hi@ritikpatni.me"}
-                    >
-                      {footerEmailLocal}{footerEmailDomain && <wbr />}{footerEmailDomain}
-                    </a>
+                    <div class="band-contact__email-row">
+                      <a
+                        class="band-contact__email"
+                        href={emailSocial?.href ?? "mailto:hi@ritikpatni.me"}
+                      >
+                        {footerEmailLocal}{footerEmailDomain && <wbr />}{footerEmailDomain}
+                      </a>
+                      <EmailCopyButton email={footerEmail} />
+                    </div>
                     <Fragment set:html="<!--/email_off-->" />
                     <svg
                       class="band-contact__rule band-contact__rule--mobile"

@@ -2,6 +2,7 @@
 import BaseLayout from "../../layouts/BaseLayout/BaseLayout.astro";
 import JsonLd from "../../components/JsonLd.astro";
 import SocialIcon from "../../components/SocialIcon.astro";
+import EmailCopyButton from "../../components/EmailCopyButton.astro";
 import { SOCIALS_PAGE, SOCIALS_ROWS } from "../../data/socials";
 import { buildWebPage } from "../../utils/structuredData";
 import "../../styles/_small-pages.scss";
@@ -34,9 +35,17 @@ import "../../styles/_small-pages.scss";
           {SOCIALS_ROWS.map((row) => {
             const emailParts = row.isEmail ? row.detail.split("@") : null;
             const item = (
-              <li class="sp-link-li">
+              <li
+                class:list={[
+                  "sp-link-li",
+                  row.isEmail && "sp-link-li--with-action",
+                ]}
+              >
                 <a
-                  class="sp-link-row"
+                  class:list={[
+                    "sp-link-row",
+                    row.isEmail && "sp-link-row--with-action",
+                  ]}
                   href={row.href}
                   rel={row.isInternal ? undefined : "me noopener noreferrer"}
                 >
@@ -77,6 +86,11 @@ import "../../styles/_small-pages.scss";
                     )}
                   </svg>
                 </a>
+                {row.isEmail && (
+                  <div class="sp-link-copy">
+                    <EmailCopyButton email={row.detail} surface="page" />
+                  </div>
+                )}
               </li>
             );
 

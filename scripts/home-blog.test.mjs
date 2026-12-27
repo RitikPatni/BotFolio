@@ -121,6 +121,18 @@ test("Home page has approved headline, vulture artwork, featured essay, clean da
   assert.ok(!/2026\s*·\s*Week/i.test(mainText), "Home weekly titles must not use '2026 · Week'");
   assert.match(mainText, /\bWeek 51, 2026\b/, "Home must render weekly titles as 'Week NN, YYYY'");
 
+  // Home hero must not render the full-width horizontal guide line at y=718 above the next section's border
+  const guidesSvg =
+    mainHtml.match(/<svg\b[^>]*class=["'][^"']*\bhome-hero__guides\b[^"']*["'][^>]*>[\s\S]*?<\/svg>/i)?.[0] ?? "";
+  assert.ok(guidesSvg, "Expected home hero guides SVG");
+  assert.doesNotMatch(
+    guidesSvg,
+    /<line\b[^>]*\by1=["']718["'][^>]*\by2=["']718["'][^>]*>/i,
+    "Home hero guides SVG must not include horizontal guide line at y=718",
+  );
+  assert.match(mainHtml, /class=["'][^"']*\bhome-band--gallery\b[^"']*["']/i, "Home must keep gallery section border");
+  assert.match(mainHtml, /class=["'][^"']*\bhome-node\b[^"']*["']/i, "Home must keep section border center dot");
+
   const times = [...mainHtml.matchAll(/<time\b[^>]*>([\s\S]*?)<\/time>/gi)].map((m) =>
     stripTags(m[1]),
   );
