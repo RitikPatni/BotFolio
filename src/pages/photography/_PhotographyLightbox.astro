@@ -9,12 +9,6 @@ import "./_photography.lightbox.scss";
   aria-labelledby="galleryDialogTitle"
 >
   <div
-    class="photography__lightbox-backdrop"
-    data-gallery-backdrop
-    aria-hidden="true"
-  ></div>
-
-  <div
     class="photography__lightbox-shell"
     data-gallery-shell
     data-metadata-visible="false"
@@ -125,26 +119,6 @@ import "./_photography.lightbox.scss";
       ></div>
 
       <div class="photography__lightbox-frame" data-gallery-frame>
-        <div class="photography__lightbox-stage" data-gallery-stage>
-          <img
-            class="photography__lightbox-placeholder"
-            data-gallery-placeholder
-            alt=""
-            aria-hidden="true"
-            decoding="async"
-            draggable="false"
-            hidden
-          />
-          <!-- impeccable-disable broken-image -- lightbox photo: src is set at runtime by the gallery script -->
-          <img
-            class="photography__lightbox-image"
-            data-gallery-image
-            alt=""
-            decoding="async"
-            draggable="false"
-          />
-        </div>
-
         <p class="photography__lightbox-loading" data-gallery-loading hidden>
           Loading image...
         </p>

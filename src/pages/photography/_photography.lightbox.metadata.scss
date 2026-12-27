@@ -18,6 +18,7 @@
   color: var(--lb-ink);
   border-inline-start: 1px solid var(--lb-rule-strong);
   overflow-y: auto;
+  pointer-events: auto;
   z-index: 28;
 
   &[hidden] {

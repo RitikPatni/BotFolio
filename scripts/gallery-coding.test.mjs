@@ -326,13 +326,8 @@ test("Gallery and lightbox press transforms are gated behind prefers-reduced-mot
   );
   assert.match(
     allCss,
-    /\.photography__lightbox-stage\{[^}]*grid-template:minmax\(0,1fr\)\/minmax\(0,1fr\)[^}]*container-type:size/,
-    "Lightbox stage must constrain image box with minmax(0,1fr) grid-template and size container",
-  );
-  assert.match(
-    allCss,
-    /\.photography__lightbox-image,\.photography__lightbox-placeholder\{[^}]*inline-size:min\(var\(--lb-image-width,100cqi\),\s*100cqi,\s*(?:calc\()?100cqb\s*\*\s*var\(--lb-image-ratio,1\.5\)/,
-    "Lightbox image and placeholder must share explicit fitted size from --lb-image-width and --lb-image-ratio",
+    /\.photography__lightbox\s+\.pswp\{[^}]*--pswp-bg:var\(--lb-bg\)/,
+    "PhotoSwipe root inside lightbox must inherit dark lightbox background token",
   );
   assert.match(
     allCss,
@@ -374,19 +369,24 @@ test("Gallery and lightbox press transforms are gated behind prefers-reduced-mot
     /\.photography__lightbox\s+:where\(a,button,\[tabindex\]\):focus-visible/,
     "Lightbox must draw a focus ring on focusable scrollable caption regions",
   );
-  assert.match(
-    allCss,
-    /\.photography__lightbox-placeholder\.is-instant\{[^}]*transition:none/,
-    "Lightbox placeholder must disable transition during instant keyboard swaps",
-  );
 });
 
-test("gallery client clears failed request timers, preserves instant keyboard swaps, and wires swipe-down dismiss", async () => {
-  const [pageClient, renderClient, lightboxClient] = await Promise.all([
+test("gallery client clears failed request timers, wires PhotoSwipe with real dimensions, and isolates PhotoSwipe bundle to /photography", async () => {
+  const [pageClient, lightboxClient, manifestRaw, homeHtml, blogHtml] = await Promise.all([
     readFile(join(rootDir, "src/utils/photography/photographyPage.client.ts"), "utf8"),
-    readFile(join(rootDir, "src/utils/photography/photographyLightbox.render.ts"), "utf8"),
     readFile(join(rootDir, "src/utils/photography/photographyLightbox.client.ts"), "utf8"),
+    readFile(join(distDir, "photography", "manifest.json"), "utf8"),
+    readFile(join(distDir, "index.html"), "utf8"),
+    readFile(join(distDir, "blog.html"), "utf8"),
   ]);
+
+  const manifest = JSON.parse(manifestRaw);
+  for (const item of manifest) {
+    assert.ok(
+      Number.isInteger(item.width) && item.width > 0 && Number.isInteger(item.height) && item.height > 0,
+      `manifest item ${item.slug} must provide positive integer build dimensions for PhotoSwipe`,
+    );
+  }
 
   assert.match(
     pageClient,
@@ -398,20 +398,25 @@ test("gallery client clears failed request timers, preserves instant keyboard sw
     /removeAttribute\(["']aria-busy["']\)/,
     "Failed gallery load must clear aria-busy from the clicked trigger",
   );
-  assert.doesNotMatch(
-    renderClient,
-    /imageElement\.classList\.remove\(\s*["']is-swapping["']\s*,\s*["']is-instant["']\s*\)/,
-    "swapIn must not remove is-swapping and is-instant in the same frame (causes 150ms fade on keyboard step)",
-  );
   assert.match(
-    renderClient,
-    /placeholderElement\.classList\.toggle\(\s*["']is-instant["']/,
-    "renderImage must toggle is-instant on placeholderElement too so keyboard steps emit 0 fades",
+    lightboxClient,
+    /from\s+["']photoswipe["']/,
+    "Lightbox client must use PhotoSwipe as its gesture engine",
   );
   assert.match(
     lightboxClient,
-    /pointercancel/,
-    "Lightbox must snap back on pointercancel during swipe-down dismiss",
+    /closeOnVerticalDrag:\s*true/,
+    "PhotoSwipe must enable vertical swipe-down dismiss",
+  );
+  assert.match(
+    lightboxClient,
+    /pinchToClose:\s*true/,
+    "PhotoSwipe must enable pinch-to-close",
+  );
+  assert.match(
+    lightboxClient,
+    /showHideAnimationType:\s*shouldInstant\s*\?\s*["']none["']\s*:\s*["']zoom["']/,
+    "PhotoSwipe must disable open/close zoom under reduced motion and keyboard activation",
   );
   assert.match(
     lightboxClient,
@@ -422,5 +427,15 @@ test("gallery client clears failed request timers, preserves instant keyboard sw
     lightboxClient,
     /event\.target\s*===\s*captionElement/,
     "Focusing a hidden overflowing caption must restore lightbox chrome visibility",
+  );
+  assert.doesNotMatch(
+    homeHtml,
+    /photoswipe/i,
+    "Home page HTML must not load PhotoSwipe assets",
+  );
+  assert.doesNotMatch(
+    blogHtml,
+    /photoswipe/i,
+    "Blog page HTML must not load PhotoSwipe assets",
   );
 });

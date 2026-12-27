@@ -29,12 +29,9 @@ export type GalleryDialogImage = {
 export type GalleryElements = {
   dialog: HTMLDialogElement;
   lightboxShell: HTMLElement;
-  backdropElement: HTMLElement;
   topbarElement: HTMLElement;
   captionElement: HTMLElement;
   triggers: HTMLElement[];
-  imageElement: HTMLImageElement;
-  placeholderElement: HTMLImageElement;
   counterElement: HTMLElement;
   hashElement: HTMLElement;
   titleElement: HTMLElement;
@@ -63,12 +60,9 @@ export type GalleryElements = {
 export function resolveElements(root: HTMLElement): GalleryElements | null {
   const dialog = root.querySelector("[data-gallery-dialog]");
   const lightboxShell = root.querySelector("[data-gallery-shell]");
-  const backdropElement = root.querySelector("[data-gallery-backdrop]");
   const topbarElement = root.querySelector("[data-gallery-topbar]");
   const captionElement = root.querySelector("[data-gallery-caption]");
   const triggers = Array.from(root.querySelectorAll<HTMLElement>("[data-gallery-trigger]"));
-  const imageElement = root.querySelector("[data-gallery-image]");
-  const placeholderElement = root.querySelector("[data-gallery-placeholder]");
   const counterElement = root.querySelector("[data-gallery-counter]");
   const hashElement = root.querySelector("[data-gallery-hash]");
   const titleElement = root.querySelector("[data-gallery-title]");
@@ -96,11 +90,8 @@ export function resolveElements(root: HTMLElement): GalleryElements | null {
   if (
     !(dialog instanceof HTMLDialogElement) ||
     !(lightboxShell instanceof HTMLElement) ||
-    !(backdropElement instanceof HTMLElement) ||
     !(topbarElement instanceof HTMLElement) ||
     !(captionElement instanceof HTMLElement) ||
-    !(imageElement instanceof HTMLImageElement) ||
-    !(placeholderElement instanceof HTMLImageElement) ||
     !(counterElement instanceof HTMLElement) ||
     !(hashElement instanceof HTMLElement) ||
     !(titleElement instanceof HTMLElement) ||
@@ -131,12 +122,9 @@ export function resolveElements(root: HTMLElement): GalleryElements | null {
   return {
     dialog,
     lightboxShell,
-    backdropElement,
     topbarElement,
     captionElement,
     triggers,
-    imageElement,
-    placeholderElement,
     counterElement,
     hashElement,
     titleElement,

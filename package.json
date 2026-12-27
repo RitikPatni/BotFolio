@@ -50,6 +50,7 @@
     "@shikijs/themes": "^4.6.0",
     "astro": "^7.4.11",
     "open-props": "^1.7.23",
+    "photoswipe": "^5.4.4",
     "sass": "^1.108.2"
   },
   "devDependencies": {
