@@ -1,5 +1,6 @@
 import { bindPostTitleGlide } from "./postTitleGlide.client";
 import { bindBookCoverGlide } from "./bookCoverGlide.client";
+import { acquireScrollLock, releaseScrollLock } from "./scrollLock.client";
 
 const storageKey = "rp-theme";
 
@@ -207,15 +208,62 @@ const bindMotionModality = () => {
    (160ms open, 120ms close) on pointer tap; instant (0ms) on keyboard or
    reduced motion. Single AbortController prevents duplicate listeners. */
 const MOBILE_NAV_QUERY = "(max-width: 44rem)";
+const MOBILE_NAV_LOCK_ID = "mobile-nav";
+const MOBILE_NAV_CLOSE_EVENT = "rp:close-mobile-nav";
 let navController: AbortController | null = null;
 let navSwapHookBound = false;
+
+const getFocusableIn = (container: HTMLElement): HTMLElement[] => {
+  const selector = [
+    "a[href]:not([hidden])",
+    "button:not([disabled]):not([hidden])",
+    "input:not([disabled]):not([hidden])",
+    "[tabindex]:not([tabindex='-1']):not([hidden])",
+  ].join(",");
+
+  return Array.from(container.querySelectorAll<HTMLElement>(selector)).filter(
+    (el) => {
+      if (el.closest("[hidden], [inert]")) return false;
+      const style = window.getComputedStyle(el);
+      return style.display !== "none" && style.visibility !== "hidden";
+    },
+  );
+};
+
+const setNavBackgroundInert = (
+  header: HTMLElement,
+  scrim: HTMLElement | null,
+  inert: boolean,
+) => {
+  const shell = header.closest<HTMLElement>("[data-page-shell]");
+  if (!shell) return;
+  for (const child of Array.from(shell.children)) {
+    if (
+      child === header ||
+      child === scrim ||
+      child.tagName === "DIALOG"
+    ) {
+      continue;
+    }
+    const el = child as HTMLElement;
+    if (inert) {
+      el.setAttribute("inert", "");
+      el.dataset.navInert = "true";
+    } else if (el.dataset.navInert === "true") {
+      el.removeAttribute("inert");
+      delete el.dataset.navInert;
+    }
+  }
+};
 
 const setMobileNavOpen = (
   header: HTMLElement,
   toggle: HTMLButtonElement,
   label: HTMLElement | null,
+  scrim: HTMLElement | null,
   open: boolean,
   instant = false,
+  restoreScroll = true,
 ) => {
   if (instant) {
     header.setAttribute("data-nav-instant", "");
@@ -225,8 +273,12 @@ const setMobileNavOpen = (
 
   if (open) {
     header.setAttribute("data-nav-open", "");
+    setNavBackgroundInert(header, scrim, true);
+    acquireScrollLock(MOBILE_NAV_LOCK_ID, { root: header });
   } else {
     header.removeAttribute("data-nav-open");
+    setNavBackgroundInert(header, scrim, false);
+    releaseScrollLock(MOBILE_NAV_LOCK_ID, { restoreScroll });
   }
 
   toggle.setAttribute("aria-expanded", String(open));
@@ -257,26 +309,31 @@ const bindMobileNav = () => {
 
   const isOpen = () => header.hasAttribute("data-nav-open");
 
-  const close = (restoreFocus = false, instant = false) => {
+  const close = (
+    restoreFocus = false,
+    instant = false,
+    restoreScroll = true,
+  ) => {
     if (!isOpen()) {
       return;
     }
 
-    setMobileNavOpen(header, toggle, label, false, instant);
+    setMobileNavOpen(header, toggle, label, scrim, false, instant, restoreScroll);
 
     if (restoreFocus) {
-      toggle.focus();
+      toggle.focus({ preventScroll: true });
     }
   };
 
-  setMobileNavOpen(header, toggle, label, isOpen(), true);
+  setMobileNavOpen(header, toggle, label, scrim, isOpen(), true, false);
 
   toggle.addEventListener(
     "click",
     (event) => {
       const keyboardTriggered =
         event.detail === 0 || lastInputModality === "keyboard";
-      setMobileNavOpen(header, toggle, label, !isOpen(), keyboardTriggered);
+      const nextOpen = !isOpen();
+      setMobileNavOpen(header, toggle, label, scrim, nextOpen, keyboardTriggered);
     },
     { signal },
   );
@@ -286,7 +343,7 @@ const bindMobileNav = () => {
     (event) => {
       const target = event.target;
       if (target instanceof Element && target.closest("a")) {
-        close(false, lastInputModality === "keyboard");
+        close(false, lastInputModality === "keyboard", false);
       }
     },
     { signal },
@@ -295,9 +352,33 @@ const bindMobileNav = () => {
   document.addEventListener(
     "keydown",
     (event) => {
-      if (event.key === "Escape" && isOpen()) {
+      if (!isOpen()) {
+        return;
+      }
+
+      if (event.key === "Escape") {
         event.preventDefault();
         close(true, true);
+        return;
+      }
+
+      if (event.key === "Tab") {
+        const focusable = getFocusableIn(header);
+        if (focusable.length === 0) return;
+        const first = focusable[0];
+        const last = focusable[focusable.length - 1];
+        const active = document.activeElement as HTMLElement | null;
+        const inFocusable = active !== null && focusable.includes(active);
+
+        if (event.shiftKey) {
+          if (!inFocusable || active === first) {
+            event.preventDefault();
+            last.focus({ preventScroll: true });
+          }
+        } else if (!inFocusable || active === last) {
+          event.preventDefault();
+          first.focus({ preventScroll: true });
+        }
       }
     },
     { signal },
@@ -312,7 +393,7 @@ const bindMobileNav = () => {
 
       event.preventDefault();
       event.stopPropagation();
-      close(false, false);
+      close(true, false);
     },
     { signal },
   );
@@ -336,17 +417,10 @@ const bindMobileNav = () => {
     { signal },
   );
 
-  header.addEventListener(
-    "focusout",
-    (event) => {
-      if (!isOpen()) {
-        return;
-      }
-
-      const next = event.relatedTarget;
-      if (next instanceof Node && !header.contains(next)) {
-        close(false, lastInputModality === "keyboard");
-      }
+  document.addEventListener(
+    MOBILE_NAV_CLOSE_EVENT,
+    () => {
+      close(false, true, false);
     },
     { signal },
   );
@@ -367,10 +441,20 @@ const bindMobileNav = () => {
   );
 
   window.addEventListener(
+    "popstate",
+    () => {
+      if (isOpen()) {
+        close(false, true, false);
+      }
+    },
+    { signal },
+  );
+
+  window.addEventListener(
     "pageshow",
     (event) => {
       if (event.persisted) {
-        close(false, true);
+        close(false, true, false);
       }
     },
     { signal },
@@ -387,10 +471,21 @@ const bindMobileNav = () => {
       const currentLabel =
         currentToggle?.querySelector<HTMLElement>("[data-nav-toggle-label]") ??
         null;
+      const currentScrim = document.querySelector<HTMLElement>("[data-nav-scrim]");
 
       if (currentHeader && currentToggle) {
         delete currentHeader.dataset.navBound;
-        setMobileNavOpen(currentHeader, currentToggle, currentLabel, false, true);
+        setMobileNavOpen(
+          currentHeader,
+          currentToggle,
+          currentLabel,
+          currentScrim,
+          false,
+          true,
+          false,
+        );
+      } else {
+        releaseScrollLock(MOBILE_NAV_LOCK_ID, { restoreScroll: false });
       }
 
       navController?.abort();

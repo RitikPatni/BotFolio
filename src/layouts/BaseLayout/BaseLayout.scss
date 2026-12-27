@@ -499,6 +499,7 @@ html[data-theme-switching] *::after {
     max-inline-size: 100%;
     overflow-y: auto;
     overscroll-behavior: contain;
+    touch-action: pan-y;
     padding: 8px var(--gutter) 18px;
     background: var(--color-surface);
     border-bottom: 1px solid var(--color-border-strong);
@@ -633,6 +634,8 @@ html[data-theme-switching] *::after {
     inset-block-end: 0;
     z-index: calc(var(--z-sticky) - 10);
     background: var(--color-scrim);
+    touch-action: none;
+    overscroll-behavior: none;
     opacity: 0;
     visibility: hidden;
     pointer-events: none;
