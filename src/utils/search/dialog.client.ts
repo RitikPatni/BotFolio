@@ -315,8 +315,14 @@ const createDialog = () => {
     document.dispatchEvent(new CustomEvent(MOBILE_NAV_CLOSE_EVENT));
     dialog.showModal();
     input.select();
-    /* Warm the index while the visitor types. */
-    loadPagefind().catch(() => {});
+    const query = cleanQuery(input.value);
+    if (isSearchable(query) && query !== shownQuery) {
+      show([], "");
+      void run();
+    } else {
+      /* Warm the index while the visitor types. */
+      loadPagefind().catch(() => {});
+    }
   };
 };
 

@@ -128,9 +128,11 @@ async function waitForSearching(page) {
 async function getStatusState(page) {
   return page.evaluate(() => {
     const dialog = document.querySelector(".search-dialog[open]") ?? document.querySelector(".search-dialog");
+    const input = dialog?.querySelector(".search-field__input");
     const field = dialog?.querySelector(".search-field");
     const status = dialog?.querySelector(".search-dialog__status");
     const list = dialog?.querySelector(".search-dialog__list");
+    const all = dialog?.querySelector(".search-dialog__all");
     const foot = dialog?.querySelector(".search-dialog__foot");
     const rect = (el) => {
       if (!el) return null;
@@ -140,11 +142,15 @@ async function getStatusState(page) {
     return {
       dialogOpen: Boolean(dialog?.hasAttribute("open")),
       dialogOverflowX: dialog ? dialog.scrollWidth > dialog.clientWidth + 0.5 : false,
+      inputValue: input?.value ?? "",
       text: status?.textContent ?? "",
       visuallyHidden: Boolean(status?.classList.contains("visually-hidden")),
       role: status?.getAttribute("role") ?? null,
       listHidden: Boolean(list?.hidden),
       optionCount: list ? list.querySelectorAll(".search-option").length : 0,
+      optionHrefs: list ? [...list.querySelectorAll(".search-option")].map((el) => el.getAttribute("href")) : [],
+      allHidden: Boolean(all?.hidden),
+      allHref: all?.getAttribute("href") ?? "",
       dialogRect: rect(dialog),
       fieldRect: rect(field),
       statusRect: rect(status),
@@ -353,7 +359,7 @@ test("B7: Search dialog delayed Searching… indicator E2E in Chromium", async (
       releaseGates();
       await page.waitForTimeout(150);
 
-      // 3d. Dialog close (Escape) clears Searching…; reopening does not show it; stale response does not re-show it
+      // 3d. Dialog close (Escape) clears Searching…; reopening does not show stale Searching… and loads retained query
       await page.fill(".search-dialog[open] .search-field__input", "writing");
       await waitForSearching(page);
       await page.keyboard.press("Escape");
@@ -366,8 +372,21 @@ test("B7: Search dialog delayed Searching… indicator E2E in Chromium", async (
 
       await openSearchDialog(page);
       const afterReopen = await getStatusState(page);
-      assert.equal(afterReopen.text, "", "Reopening dialog must not display stale Searching…");
+      assert.notEqual(afterReopen.text, "Searching\u2026", "Reopening dialog must not display stale Searching…");
       assert.equal(afterReopen.visuallyHidden, true);
+      releaseGates();
+      await page.waitForFunction(
+        () => {
+          const dialog = document.querySelector(".search-dialog[open]");
+          const all = dialog?.querySelector(".search-dialog__all");
+          const options = dialog?.querySelectorAll(".search-dialog__list:not([hidden]) .search-option");
+          return Boolean(
+            options && options.length > 0 && all && !all.hidden && all.getAttribute("href") === "/search?q=writing",
+          );
+        },
+        undefined,
+        { timeout: 5000 },
+      );
 
       // 3e. Real Astro navigation via form submit while Searching… is shown lands cleanly on /search
       await page.fill(".search-dialog[open] .search-field__input", "design");
@@ -428,6 +447,115 @@ test("B7: Search dialog delayed Searching… indicator E2E in Chromium", async (
       assert.equal(st.visuallyHidden, false);
       assert.equal(st.dialogOverflowX, false, "320px 200% text: dialog must not overflow horizontally");
       for (const fn of gates) fn();
+    } finally {
+      await ctx.close();
+    }
+  });
+
+  await t.test("5. Closing mid-search and reopening clears old results and loads results for the retained query (without and with earlier results)", async () => {
+    const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+    const page = await ctx.newPage();
+    try {
+      let gates = [];
+      let shouldGate = true;
+      await page.route("**/pagefind/**", async (route) => {
+        const url = route.request().url();
+        if (shouldGate && (url.includes("/pagefind/fragment/") || url.includes("/pagefind/index/"))) {
+          await new Promise((resolve) => gates.push(resolve));
+        }
+        await route.continue();
+      });
+      const releaseGates = () => {
+        const copy = gates;
+        gates = [];
+        for (const fn of copy) fn();
+      };
+      const waitForQueryResults = (expectedHref) =>
+        page.waitForFunction(
+          (href) => {
+            const dialog = document.querySelector(".search-dialog[open]");
+            const all = dialog?.querySelector(".search-dialog__all");
+            const options = dialog?.querySelectorAll(".search-dialog__list:not([hidden]) .search-option");
+            return Boolean(options && options.length > 0 && all && !all.hidden && all.getAttribute("href") === href);
+          },
+          expectedHref,
+          { timeout: 5000 },
+        );
+
+      await page.goto(`${baseUrl}/`, { waitUntil: "networkidle" });
+
+      // 5a. Without earlier results: close mid-search, reopen -> results for retained query load
+      await openSearchDialog(page);
+      await page.fill(".search-dialog[open] .search-field__input", "writing");
+      await waitForSearching(page);
+      await page.keyboard.press("Escape");
+      await page.waitForFunction(() => !document.querySelector(".search-dialog")?.hasAttribute("open"));
+      shouldGate = false;
+      releaseGates();
+      await page.waitForTimeout(150);
+
+      await openSearchDialog(page);
+      await waitForQueryResults("/search?q=writing");
+      const reopenedNoPrior = await getStatusState(page);
+      assert.equal(reopenedNoPrior.inputValue, "writing");
+      assert.equal(reopenedNoPrior.listHidden, false);
+      assert.ok(reopenedNoPrior.optionCount > 0, "Reopened dialog without earlier results must load retained query");
+      assert.equal(reopenedNoPrior.allHidden, false);
+      assert.equal(reopenedNoPrior.allHref, "/search?q=writing");
+
+      // 5b. With earlier results: close mid-search (after Searching…), reopen -> old results replaced with retained query results
+      await page.fill(".search-dialog[open] .search-field__input", "css");
+      await waitForQueryResults("/search?q=css");
+      const priorCss = await getStatusState(page);
+      assert.ok(priorCss.optionCount > 0);
+
+      shouldGate = true;
+      await page.fill(".search-dialog[open] .search-field__input", "photography");
+      await waitForSearching(page);
+      await page.keyboard.press("Escape");
+      await page.waitForFunction(() => !document.querySelector(".search-dialog")?.hasAttribute("open"));
+      shouldGate = false;
+      releaseGates();
+      await page.waitForTimeout(150);
+
+      await openSearchDialog(page);
+      await waitForQueryResults("/search?q=photography");
+      const reopenedWithPrior = await getStatusState(page);
+      assert.equal(reopenedWithPrior.inputValue, "photography");
+      assert.equal(reopenedWithPrior.listHidden, false);
+      assert.ok(reopenedWithPrior.optionCount > 0, "Reopened dialog with earlier results must load retained query");
+      assert.equal(reopenedWithPrior.allHidden, false);
+      assert.equal(reopenedWithPrior.allHref, "/search?q=photography");
+      assert.notDeepEqual(
+        reopenedWithPrior.optionHrefs,
+        priorCss.optionHrefs,
+        "Reopened dialog must not keep old query results",
+      );
+
+      // 5c. With earlier results: close during debounce (before fetch), reopen -> old results cleared immediately before new results load
+      await page.fill(".search-dialog[open] .search-field__input", "css");
+      await waitForQueryResults("/search?q=css");
+
+      shouldGate = true;
+      await page.fill(".search-dialog[open] .search-field__input", "books");
+      await page.keyboard.press("Escape");
+      await page.waitForFunction(() => !document.querySelector(".search-dialog")?.hasAttribute("open"));
+
+      await openSearchDialog(page);
+      const clearedOnReopen = await getStatusState(page);
+      assert.equal(clearedOnReopen.inputValue, "books");
+      assert.equal(clearedOnReopen.optionCount, 0, "Old results for previous query must be cleared immediately on reopen");
+      assert.equal(clearedOnReopen.listHidden, true, "Result list must be hidden immediately on reopen");
+      assert.equal(clearedOnReopen.allHidden, true, "Footer 'See all' link for old query must be hidden on reopen");
+
+      await waitForSearching(page);
+      shouldGate = false;
+      releaseGates();
+      await waitForQueryResults("/search?q=books");
+      const afterBooks = await getStatusState(page);
+      assert.equal(afterBooks.inputValue, "books");
+      assert.ok(afterBooks.optionCount > 0);
+      assert.equal(afterBooks.allHref, "/search?q=books");
     } finally {
       await ctx.close();
     }
