@@ -779,6 +779,16 @@ export function initPhotographyLightbox(
       const img = prefetched.img;
       syncAdoptedImageSizes(prefetched, content.displayedImageWidth);
 
+      img.onload = () => {
+        if (content.element !== img) return;
+        content.onLoaded();
+      };
+      img.onerror = () => {
+        if (content.element !== img) return;
+        galleryPrefetcher.clear(content.data.src);
+        content.onError();
+      };
+
       if (img.complete) {
         if (img.naturalWidth > 0) {
           content.onLoaded();
@@ -790,13 +800,6 @@ export function initPhotographyLightbox(
       }
 
       content.state = "loading";
-      img.onload = () => {
-        content.onLoaded();
-      };
-      img.onerror = () => {
-        galleryPrefetcher.clear(content.data.src);
-        content.onError();
-      };
     });
 
     /* Under reduced motion, skip horizontal slide springs and snap settle

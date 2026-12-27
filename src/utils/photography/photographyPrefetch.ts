@@ -108,11 +108,11 @@ function abortImageElement(img: HTMLImageElement): void {
   img.onload = null;
   img.onerror = null;
   if (typeof img.removeAttribute === "function") {
-    img.removeAttribute("srcset");
     img.removeAttribute("src");
+    img.removeAttribute("srcset");
   } else {
-    img.srcset = "";
     img.src = "";
+    img.srcset = "";
   }
 }
 
@@ -348,8 +348,8 @@ export function bindGalleryPointerPrefetch(
     "pointerdown",
     (rawEvent) => {
       const event = rawEvent as PointerLikeEvent;
+      cancelPendingTouch();
       if (event.isPrimary === false) {
-        cancelPendingTouch();
         return;
       }
       if (isSaveData()) return;
@@ -359,8 +359,6 @@ export function bindGalleryPointerPrefetch(
 
       const descriptor = readDescriptor(trigger);
       if (!descriptor) return;
-
-      clearWatch();
 
       const pointerType = event.pointerType ?? "mouse";
       if (pointerType === "mouse") {
@@ -467,7 +465,9 @@ export function bindGalleryPointerPrefetch(
           clearWatch();
           return;
         }
-        startedRecord = prefetcher.prefetch(descriptor);
+        const before = prefetcher.get(descriptor.src);
+        const record = prefetcher.prefetch(descriptor);
+        startedRecord = record !== before ? record : null;
         onWarmViewer?.();
       }, touchDelayMs);
     },
