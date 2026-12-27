@@ -498,6 +498,16 @@ test("gallery client clears failed request timers, wires PhotoSwipe with real di
     /buildRetryImageSource\(/,
     "M3: Lightbox retry must build cache-busted responsive retry sources via buildRetryImageSource",
   );
+  assert.match(
+    lightboxClient,
+    /if\s*\(\s*isMetadataVisible\(\)\s*\)\s*\{\s*setMetadataVisibility\(false\);\s*metadataToggle\.focus\(\{\s*preventScroll:\s*true\s*\}\);/,
+    "L4: Escape/cancel must close open metadata panel first and return focus to metadataToggle",
+  );
+  assert.match(
+    lightboxClient,
+    /if\s*\(\s*event\.key\s*===\s*["']Escape["']\s*\)[\s\S]*?event\.preventDefault\(\);[\s\S]*?handleDismissRequest\(\);/,
+    "L4: Escape keydown must call preventDefault() so Chrome CloseWatcher cannot force-close on repeated Escape",
+  );
 
   const motionDoc = await readFile(join(rootDir, "docs/redesign/motion.md"), "utf8");
   assert.match(
