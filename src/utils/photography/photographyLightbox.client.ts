@@ -1083,11 +1083,11 @@ export function initPhotographyLightbox(
 
   let suppressCancelFromEscape = false;
 
-  /* Dismiss order for Escape / native dialog cancel:
+  /* Escape dismiss order (L4):
      1. Details panel open -> close ONLY the panel and return focus to toggle.
      2. Zoomed -> reset zoom to 1x (0ms).
      3. Otherwise -> close the viewer immediately (0ms). */
-  const handleDismissRequest = () => {
+  const handleEscapeDismiss = () => {
     if (isMetadataVisible()) {
       setMetadataVisibility(false);
       metadataToggle.focus({ preventScroll: true });
@@ -1100,12 +1100,19 @@ export function initPhotographyLightbox(
     closeInstant();
   };
 
+  /* Native <dialog> cancel (e.g. Android system Back): zoomed resets to 1x
+     first (0ms); otherwise closes immediately (0ms), with no panel step.
+     A cancel that follows a handled Escape keydown stays suppressed. */
   dialog.addEventListener(
     "cancel",
     (event) => {
       event.preventDefault();
       if (suppressCancelFromEscape) return;
-      handleDismissRequest();
+      if (isZoomed()) {
+        resetZoom({ instant: true });
+        return;
+      }
+      closeInstant();
     },
     { signal },
   );
@@ -1307,7 +1314,7 @@ export function initPhotographyLightbox(
         if (event.isTrusted) {
           suppressCancelFromEscape = true;
         }
-        handleDismissRequest();
+        handleEscapeDismiss();
         return;
       }
 

@@ -500,13 +500,27 @@ test("gallery client clears failed request timers, wires PhotoSwipe with real di
   );
   assert.match(
     lightboxClient,
-    /if\s*\(\s*isMetadataVisible\(\)\s*\)\s*\{\s*setMetadataVisibility\(false\);\s*metadataToggle\.focus\(\{\s*preventScroll:\s*true\s*\}\);/,
-    "L4: Escape/cancel must close open metadata panel first and return focus to metadataToggle",
+    /const\s+handleEscapeDismiss\s*=\s*\(\)\s*=>\s*\{\s*if\s*\(\s*isMetadataVisible\(\)\s*\)\s*\{\s*setMetadataVisibility\(false\);\s*metadataToggle\.focus\(\{\s*preventScroll:\s*true\s*\}\);/,
+    "L4: Escape must close open metadata panel first and return focus to metadataToggle",
   );
   assert.match(
     lightboxClient,
-    /if\s*\(\s*event\.key\s*===\s*["']Escape["']\s*\)[\s\S]*?event\.preventDefault\(\);[\s\S]*?handleDismissRequest\(\);/,
-    "L4: Escape keydown must call preventDefault() so Chrome CloseWatcher cannot force-close on repeated Escape",
+    /if\s*\(\s*event\.key\s*===\s*["']Escape["']\s*\)[\s\S]*?event\.preventDefault\(\);[\s\S]*?suppressCancelFromEscape\s*=\s*true;[\s\S]*?handleEscapeDismiss\(\);/,
+    "L4: Escape keydown must call preventDefault(), suppress follow-up cancel, and invoke handleEscapeDismiss()",
+  );
+  const cancelListenerMatch = lightboxClient.match(
+    /dialog\.addEventListener\(\s*["']cancel["']\s*,([\s\S]*?)\{\s*signal\s*\}\s*,?\s*\);/,
+  );
+  assert.ok(cancelListenerMatch, "Lightbox must register a native dialog cancel listener");
+  assert.match(
+    cancelListenerMatch[1],
+    /event\.preventDefault\(\);[\s\S]*?if\s*\(\s*suppressCancelFromEscape\s*\)\s*return;[\s\S]*?if\s*\(\s*isZoomed\(\)\s*\)\s*\{\s*resetZoom\(\{\s*instant:\s*true\s*\}\);\s*return;\s*\}[\s\S]*?closeInstant\(\);/,
+    "Native dialog cancel must suppress follow-up cancel from Escape and otherwise use pre-L4 zoom-then-close",
+  );
+  assert.doesNotMatch(
+    cancelListenerMatch[1],
+    /isMetadataVisible|setMetadataVisibility|handleEscapeDismiss/,
+    "Native dialog cancel must not add a metadata panel dismiss step",
   );
 
   const motionDoc = await readFile(join(rootDir, "docs/redesign/motion.md"), "utf8");

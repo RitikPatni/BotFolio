@@ -409,33 +409,70 @@ test("Photo viewer L4: Escape closes details panel first, second Escape closes v
         assert.equal(st.metadataVisibleClass, false, `Repeat cycle #${cycle}: Escape must close panel`);
         assert.equal(st.activeMatchesMetadataToggle, true, `Repeat cycle #${cycle}: focus must return to toggle`);
       }
-      // Holding Escape down (key repeat) must close panel without also closing the viewer
+      // Holding Escape down (key repeat) and a follow-up native cancel before keyup
+      // must keep the cancel suppressed and leave the viewer open with panel closed.
       await page.click("[data-gallery-metadata-toggle]");
       await page.waitForSelector("[data-gallery-metadata].is-visible");
       await page.keyboard.down("Escape");
       await page.keyboard.down("Escape");
+      const followUpCancelPrevented = await page.evaluate(() => {
+        const ev = new Event("cancel", { cancelable: true });
+        document.querySelector("[data-gallery-dialog]")?.dispatchEvent(ev);
+        return ev.defaultPrevented;
+      });
       await page.keyboard.up("Escape");
       await page.waitForTimeout(120);
       const afterHold = await getViewerState(page);
-      assert.equal(afterHold.dialogOpen, true, "Held Escape key repeat must keep viewer open");
+      assert.equal(followUpCancelPrevented, true, "Follow-up cancel after handled Escape must be defaultPrevented");
+      assert.equal(afterHold.dialogOpen, true, "Held Escape + follow-up cancel must keep viewer open");
       assert.equal(afterHold.metadataVisibleClass, false, "Held Escape must close details panel");
       assert.equal(afterHold.activeMatchesMetadataToggle, true, "Held Escape must return focus to toggle");
 
-      // Native dialog cancel event (e.g. hardware Back / CloseWatcher without keydown) also closes panel first
+      // Native dialog cancel event (e.g. Android system Back, without preceding Escape keydown)
+      // must behave as before this branch: old zoom-then-close with NO details-panel step.
+      // Case A: zoomed + details panel open -> cancel #1 resets zoom only (keeps panel open), cancel #2 closes viewer.
+      await page.click("[data-gallery-zoom-in]");
+      await page.waitForSelector('[data-gallery-zoom-out][aria-disabled="false"]');
       await page.click("[data-gallery-metadata-toggle]");
       await page.waitForSelector("[data-gallery-metadata].is-visible");
       await page.evaluate(() => {
         document.querySelector("[data-gallery-dialog]")?.dispatchEvent(new Event("cancel", { cancelable: true }));
       });
-      await page.waitForTimeout(120);
-      const afterCancel = await getViewerState(page);
-      assert.equal(afterCancel.dialogOpen, true, "Native cancel event with panel open must keep viewer open");
-      assert.equal(afterCancel.metadataVisibleClass, false, "Native cancel event with panel open must close panel");
-      assert.equal(afterCancel.activeMatchesMetadataToggle, true, "Native cancel event must focus metadata toggle");
+      await page.waitForTimeout(150);
+      const afterZoomedCancel1 = await getViewerState(page);
+      assert.equal(afterZoomedCancel1.dialogOpen, true, "Native cancel while zoomed must keep viewer open");
+      assert.equal(afterZoomedCancel1.zoomOutDisabled, "true", "Native cancel while zoomed must reset zoom to 1x");
+      assert.equal(
+        afterZoomedCancel1.metadataVisibleClass,
+        true,
+        "Native cancel while zoomed must NOT close details panel (no panel step)",
+      );
 
-      await page.keyboard.press("Escape");
+      await page.evaluate(() => {
+        document.querySelector("[data-gallery-dialog]")?.dispatchEvent(new Event("cancel", { cancelable: true }));
+      });
       await page.waitForTimeout(200);
-      assert.equal((await getViewerState(page)).dialogOpen, false, "Final Escape must close viewer");
+      const afterZoomedCancel2 = await getViewerState(page);
+      assert.equal(afterZoomedCancel2.dialogOpen, false, "Second native cancel at 1x with panel open must close viewer");
+      await assertUnlockedAndCanScroll(page, "after zoomed native cancel sequence");
+
+      // Case B: at 1x + details panel open -> single native cancel closes viewer immediately (no panel step).
+      await scrollToY(page, 500);
+      await openVisibleTile(page);
+      await page.click("[data-gallery-metadata-toggle]");
+      await page.waitForSelector("[data-gallery-metadata].is-visible");
+      await page.evaluate(() => {
+        document.querySelector("[data-gallery-dialog]")?.dispatchEvent(new Event("cancel", { cancelable: true }));
+      });
+      await page.waitForTimeout(200);
+      const afterUnzoomedCancel = await getViewerState(page);
+      assert.equal(
+        afterUnzoomedCancel.dialogOpen,
+        false,
+        "Native cancel at 1x with details panel open must close viewer immediately (no panel step)",
+      );
+      assert.equal(afterUnzoomedCancel.scrollY, 500, "Native cancel must preserve scrollY=500");
+      await assertUnlockedAndCanScroll(page, "after unzoomed native cancel with panel open");
     } finally {
       await ctx.close();
     }
