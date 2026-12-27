@@ -139,6 +139,8 @@ const blogPosting = buildBlogPosting({
         })();
       </script>
 
+      <FloatingLikeButton slug={postSlug} title={post.data.title} />
+
       <nav class="post-end" aria-label="Back to notes">
         <a class="all-notes-link" href="/blog">
           <span aria-hidden="true">&larr;</span> All notes
@@ -159,8 +161,6 @@ const blogPosting = buildBlogPosting({
         <img src="" alt="" data-diagram-lightbox-img />
       </div>
     </dialog>
-
-    <FloatingLikeButton slug={postSlug} title={post.data.title} />
   </div>
 </BaseLayout>
 

@@ -226,3 +226,28 @@
     block-size: 3.25rem;
   }
 }
+
+/* Phones (<= 44rem, matching site phone breakpoint in v2-tokens.scss & _slug.scss):
+   keep the like button in normal flow at the end of the post body so it never covers text. */
+@media (max-width: 44rem) {
+  .floating-like {
+    position: relative;
+    z-index: auto;
+    inset-inline-end: auto;
+    inset-block-end: auto;
+    margin-block-start: var(--size-5);
+  }
+
+  .floating-like__status--error {
+    max-inline-size: min(var(--size-14), 100%);
+    max-block-size: var(
+      --like-error-max-block,
+      calc(100dvh - 100% - var(--floating-like-block-end) - var(--size-2) - var(--size-3))
+    );
+  }
+
+  .floating-like__status--error.floating-like__status--below {
+    inset-block-end: auto;
+    inset-block-start: calc(100% + min(var(--size-2), 2.5vw));
+  }
+}

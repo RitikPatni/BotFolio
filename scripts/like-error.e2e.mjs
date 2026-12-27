@@ -121,6 +121,13 @@ async function openPostAndRevealLikeButton(page, baseUrl, { status = 500, body =
     const dock = document.querySelector("[data-floating-like]");
     return Boolean(dock && !dock.hidden);
   });
+  await page.evaluate(() => {
+    const dock = document.querySelector("[data-floating-like]");
+    const button = document.querySelector("[data-like-button]");
+    if (dock && button && getComputedStyle(dock).position !== "fixed") {
+      button.scrollIntoView({ behavior: "instant", block: "center" });
+    }
+  });
 }
 
 async function assertMessageLayoutAndButtonStability(page, viewport, label, { minFontPx }) {
