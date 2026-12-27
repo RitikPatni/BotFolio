@@ -42,10 +42,14 @@
     pointer-events: none;
   }
 
-  :where(a, button):focus-visible {
+  :where(a, button, [tabindex]):focus-visible {
     outline: 2px solid var(--lb-ink);
     outline-offset: 2px;
     border-radius: var(--radius-xs);
+  }
+
+  .photography__lightbox-caption:focus-visible {
+    outline-offset: -2px;
   }
 }
 
@@ -548,7 +552,7 @@
 
   .photography__lightbox-caption {
     gap: 4px 12px;
-    max-block-size: min(26dvh, 120px);
+    max-block-size: 26dvh;
     padding: 6px 10px calc(6px + env(safe-area-inset-bottom, 0px));
     overflow-y: auto;
     overscroll-behavior: contain;

@@ -183,7 +183,29 @@ test("BaseLayout head links approved icons, manifest, theme-color, and route OG 
     if (htmlRel === "blog.html") {
       assert.equal(ogUrl.search, "?v=4", "blog.html must bust live /og/notes.png?v=3 cache with ?v=4");
     }
+    if (htmlRel === "resume.html") {
+      assert.equal(ogUrl.search, "?v=4", "resume.html must bust live /og/resume.png cache with ?v=4");
+    }
   }
+
+  const [baseLayoutSrc, resumeOgSrc, bookOgSrc] = await Promise.all([
+    readFile(join(rootDir, "src/layouts/BaseLayout/BaseLayout.astro"), "utf8"),
+    readFile(join(rootDir, "src/pages/og/resume.png.ts"), "utf8"),
+    readFile(join(rootDir, "src/pages/og/library/[slug].png.ts"), "utf8"),
+  ]);
+  assert.ok(
+    !baseLayoutSrc.includes('"/og/notes.png?v=3"'),
+    "BaseLayout.astro must not rewrite /og/notes.png?v=3; pass ?v=4 from blog/index.astro",
+  );
+  assert.ok(
+    !resumeOgSrc.includes("the URL has no version"),
+    "src/pages/og/resume.png.ts comment must reflect ?v=4 versioning",
+  );
+  assert.match(
+    bookOgSrc,
+    /barExtra|devaBarOffset|lastTitleIsDeva/,
+    "Library book OG cards must offset the accent bar 16-20px lower under Devanagari titles",
+  );
 });
 
 test("every referenced icon and every OG route returns a valid 1200x630 PNG", async () => {

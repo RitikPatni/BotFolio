@@ -48,6 +48,12 @@ const {
 } = Astro.props;
 
 const emailSocial = SITE_CONFIG.socials.find((s) => s.icon === "email");
+const footerEmail = emailSocial?.label ?? "hi@ritikpatni.me";
+const footerEmailAt = footerEmail.indexOf("@");
+const footerEmailLocal =
+  footerEmailAt >= 0 ? footerEmail.slice(0, footerEmailAt + 1) : footerEmail;
+const footerEmailDomain =
+  footerEmailAt >= 0 ? footerEmail.slice(footerEmailAt + 1) : "";
 const footerProfiles = SITE_CONFIG.socials.filter((s) => s.icon !== "email");
 const normalizedPath = path.replace(/\/$/, "") || "/";
 const defaultImageForPath = (routePath: string): string => {
@@ -64,10 +70,7 @@ const defaultImageForPath = (routePath: string): string => {
   }
   return "/og/default.png?v=4";
 };
-const resolvedImage = explicitImage ?? defaultImageForPath(normalizedPath);
-/* Bust live /og/notes.png?v=3 link-preview caches without changing blog index scope. */
-const image =
-  resolvedImage === "/og/notes.png?v=3" ? "/og/notes.png?v=4" : resolvedImage;
+const image = explicitImage ?? defaultImageForPath(normalizedPath);
 const isNavLinkActive = (href: string) =>
   href === "/"
     ? normalizedPath === "/"
@@ -542,7 +545,7 @@ const copyrightYear = siteUpdatedDate.getUTCFullYear();
                       class="band-contact__email"
                       href={emailSocial?.href ?? "mailto:hi@ritikpatni.me"}
                     >
-                      {emailSocial?.label ?? "hi@ritikpatni.me"}
+                      {footerEmailLocal}{footerEmailDomain && <wbr />}{footerEmailDomain}
                     </a>
                     <Fragment set:html="<!--/email_off-->" />
                     <svg

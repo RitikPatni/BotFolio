@@ -235,7 +235,19 @@ test("/resume CSS gates press transform, defines italic serif fallback, and isol
   );
   assert.match(
     allCss,
+    /\.resume__inline-link--project\{[^}]*display:inline(?:;|})/,
+    "Project link must use display:inline so the trailing colon stays attached when wrapped",
+  );
+  assert.match(
+    allCss,
     /@media print\{[^}]*:root\[data-theme\]:has\(\.resume\)[^}]*--color-paper:#fff(?:fff)?/,
     "Print CSS must reset --color-paper to white even when printing from dark theme",
+  );
+
+  const designMd = await readFile(join(rootDir, "DESIGN.md"), "utf8");
+  assert.doesNotMatch(
+    designMd,
+    /Resume \(`\/resume`\)[^\n]*58ch/,
+    "DESIGN.md Resume section must not document stale 58ch / pre-redesign rules",
   );
 });

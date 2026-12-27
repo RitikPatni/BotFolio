@@ -165,10 +165,15 @@ function initGalleryPage(): (() => void) | undefined {
         })
         .catch(() => {
           bootPromise = null;
+          if (pendingOpen?.trigger) {
+            pendingOpen.trigger.removeAttribute("aria-busy");
+          }
+          pendingOpen = null;
           const status = root.querySelector<HTMLElement>(
             "[data-gallery-open-status]",
           );
           if (status) {
+            delete status.dataset.galleryRequest;
             status.hidden = false;
             status.textContent = "Could not open gallery. Try again.";
           }

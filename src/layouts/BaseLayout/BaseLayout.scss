@@ -761,7 +761,7 @@ html[data-theme-switching] *::after {
     text-underline-offset: 0.2em;
     text-decoration-skip-ink: auto;
     text-decoration-color: var(--color-paper-muted);
-    overflow-wrap: anywhere;
+    overflow-wrap: break-word;
     transition:
       color var(--dur-hover) var(--ease-hover),
       text-decoration-color var(--dur-hover) var(--ease-hover);

@@ -369,4 +369,43 @@ test("Gallery and lightbox press transforms are gated behind prefers-reduced-mot
     /\.photography__metadata-head\s+\.photography__metadata-title\{[^}]*font-family:var\(--font-mono\)/,
     "Metadata heading must outrank :root h3 with IBM Plex Mono",
   );
+  assert.match(
+    allCss,
+    /\.photography__lightbox\s+:where\(a,button,\[tabindex\]\):focus-visible/,
+    "Lightbox must draw a focus ring on focusable scrollable caption regions",
+  );
+});
+
+test("gallery client clears failed request timers, preserves instant keyboard swaps, and wires swipe-down dismiss", async () => {
+  const [pageClient, renderClient, lightboxClient] = await Promise.all([
+    readFile(join(rootDir, "src/utils/photography/photographyPage.client.ts"), "utf8"),
+    readFile(join(rootDir, "src/utils/photography/photographyLightbox.render.ts"), "utf8"),
+    readFile(join(rootDir, "src/utils/photography/photographyLightbox.client.ts"), "utf8"),
+  ]);
+
+  assert.match(
+    pageClient,
+    /delete\s+status\.dataset\.galleryRequest/,
+    "Failed gallery load must clear dataset.galleryRequest so BaseLayout timers do not overwrite the error",
+  );
+  assert.match(
+    pageClient,
+    /removeAttribute\(["']aria-busy["']\)/,
+    "Failed gallery load must clear aria-busy from the clicked trigger",
+  );
+  assert.doesNotMatch(
+    renderClient,
+    /imageElement\.classList\.remove\(\s*["']is-swapping["']\s*,\s*["']is-instant["']\s*\)/,
+    "swapIn must not remove is-swapping and is-instant in the same frame (causes 150ms fade on keyboard step)",
+  );
+  assert.match(
+    lightboxClient,
+    /pointercancel/,
+    "Lightbox must snap back on pointercancel during swipe-down dismiss",
+  );
+  assert.match(
+    lightboxClient,
+    /captionElement\.scrollHeight\s*>\s*captionElement\.clientHeight/,
+    "Lightbox must toggle tabindex on overflowing captions so keyboard users can scroll them",
+  );
 });

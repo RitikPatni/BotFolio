@@ -3,6 +3,7 @@ import { existsSync } from "node:fs";
 import { readdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import test from "node:test";
+import { buildNowReadingItem } from "../src/data/now.ts";
 
 const rootDir = process.cwd();
 const distDir = join(rootDir, "dist");
@@ -98,14 +99,76 @@ test("/now renders approved copy, shared date format, current Readwise book, and
     await readFile(join(rootDir, "src/data/library.json"), "utf8"),
   );
   const currentBook = librarySnapshot.currentBook;
-  assert.ok(currentBook, "Expected currentBook in library snapshot");
+  const displayedBook = currentBook ?? librarySnapshot.books?.[0] ?? null;
+  assert.ok(displayedBook, "Expected currentBook or finished book in library snapshot");
   assert.ok(
-    mainText.includes(currentBook.title),
-    `/now reading section must reflect current Readwise book: ${currentBook.title}`,
+    mainText.includes(displayedBook.title),
+    `/now reading section must reflect current or recent book: ${displayedBook.title}`,
   );
-  assert.match(mainHtml, /<cite\b[^>]*class=["'][^"']*\bsp-cite-deva\b[^"']*["'][^>]*lang=["']hi["']/i);
+  if (/[\u0900-\u097F]/.test(displayedBook.title)) {
+    assert.match(mainHtml, /<cite\b[^>]*class=["'][^"']*\bsp-cite-deva\b[^"']*["'][^>]*lang=["']hi["']/i);
+  } else {
+    assert.match(mainHtml, /<cite\b[^>]*class=["'][^"']*\bsp-cite-latin\b[^"']*["']/i);
+  }
   assert.match(mainHtml, /href=["']https:\/\/nownownow\.com\/about["']/i);
   assert.doesNotMatch(mainHtml, /rel=["'][^"']*(?:noopener|noreferrer)/i);
+});
+
+test("buildNowReadingItem handles null currentBook with recent-book fallback and Latin-script titles", () => {
+  const recentFinished = {
+    slug: "the-white-tiger",
+    title: "The White Tiger",
+    author: "Aravind Adiga",
+    finishedAt: "2026-10-12T10:00:00.000Z",
+    finishedDateIso: "2026-10-12",
+    rating: 4,
+    pages: 320,
+    format: "paperback",
+    language: "english",
+    cover: null,
+    thumb: null,
+  };
+
+  const whenNull = buildNowReadingItem(null, recentFinished);
+  assert.ok(Array.isArray(whenNull), "null currentBook with recent finished book must return segments");
+  assert.equal(whenNull[0], "Recently finished ", "null currentBook must say 'Recently finished ', never 'Currently reading '");
+  assert.deepEqual(whenNull[1], {
+    type: "cite",
+    text: "The White Tiger",
+    script: "latin",
+  });
+  assert.ok(
+    !whenNull.some((s) => typeof s === "object" && s.script === "devanagari"),
+    "Latin-script title must not use devanagari script",
+  );
+
+  assert.equal(
+    buildNowReadingItem(null, null),
+    null,
+    "null currentBook with no recent finished book must return null",
+  );
+
+  const latinCurrent = {
+    slug: "project-hail-mary",
+    title: "Project Hail Mary",
+    author: "Andy Weir",
+    startedAt: null,
+    startedDateIso: null,
+    progress: 50,
+    pages: 496,
+    format: "kindle",
+    language: "english",
+    cover: null,
+  };
+  const whenLatin = buildNowReadingItem(latinCurrent, recentFinished);
+  assert.ok(Array.isArray(whenLatin));
+  assert.equal(whenLatin[0], "Currently reading ");
+  assert.deepEqual(whenLatin[1], {
+    type: "cite",
+    text: "Project Hail Mary",
+    script: "latin",
+  });
+  assert.equal(whenLatin[2], " by Andy Weir.");
 });
 
 test("/ai renders approved sections, shared date format, and compact footer", async () => {
@@ -252,6 +315,16 @@ test("shared date helper is consolidated in src/utils/date.ts and motion/theme r
   assert.match(allCss, /sp-drawing-img--dark/);
   assert.match(allCss, /sp-drawing-img--light/);
   assert.match(allCss, /prefers-color-scheme\s*:\s*dark[\s\S]*sp-drawing-img--dark/);
+
+  // Cleanup #12: 404 bottom padding at desktop/tablet, stale selectors/alias/mixin removed
+  assert.match(
+    allCss,
+    /\.sp-section--not-found:last-child\{[^}]*padding-block-end:2rem/,
+    "404 section must keep 2rem bottom padding above footer on desktop/tablet",
+  );
+  assert.doesNotMatch(allCss, /\.uses-card\b|\.uses-item\b/, "Unused .uses-card/.uses-item selectors must be removed");
+  assert.doesNotMatch(allCss, /--font-devanagari\s*:/, "Orphaned --font-devanagari alias must be removed");
+  assert.ok(!existsSync(join(rootDir, "src/styles/_hit-target.scss")), "Orphaned _hit-target.scss mixin must be deleted");
 
   // Legacy per-page stylesheets replaced by shared _small-pages.scss are removed
   for (const legacy of [

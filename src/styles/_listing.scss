@@ -177,6 +177,7 @@
   }
 
   .listing-kbd {
+    display: none;
     font-family: var(--font-mono);
     font-style: normal;
     font-size: 0.875rem;
@@ -185,6 +186,14 @@
     border: 1px solid var(--color-accent-strong);
     border-radius: var(--radius-xs);
     padding: 0.0625rem 0.375rem;
+  }
+
+  @media (hover: hover) and (pointer: fine) and (scripting: enabled) {
+    @container (min-width: 59.5em) {
+      .listing-kbd {
+        display: inline-block;
+      }
+    }
   }
 
   /* Year / topic jump chips */
@@ -592,10 +601,6 @@
       padding-block-end: 1.25rem;
     }
 
-    .listing-kbd {
-      display: none;
-    }
-
     .listing-chip-nav {
       padding-block-end: 1.5rem;
     }
@@ -690,6 +695,12 @@
 }
 
 /* Pointer-only press feedback (keyboard activation stays instant at 0ms) */
+:root[data-input-modality="keyboard"] {
+  .listing-page .listing-filter-pill {
+    transition: none;
+  }
+}
+
 :root:not([data-input-modality="keyboard"]) {
   .listing-page .listing-filter-pill:active,
   .listing-page .listing-chip:active,
