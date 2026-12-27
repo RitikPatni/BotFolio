@@ -25,13 +25,10 @@
   }
 }
 
-/* Disable field-notes.scss stretched ::after on archive links (the <a> itself
-   is the full-row grid container). */
 .listing-page.archive .archive-row > .card-link__target::after {
   content: none;
 }
 
-/* Restore visible keyboard focus ring (beats field-notes.scss). */
 .base-layout .listing-page.archive .archive-row > .card-link__target:focus-visible {
   outline: 2px solid var(--color-focus);
   outline-offset: 2px;
