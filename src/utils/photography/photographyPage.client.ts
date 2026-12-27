@@ -1,5 +1,10 @@
 import type { GalleryDialogImage } from "./photographyLightbox.types";
 import type { LightboxController } from "./photographyLightbox.client";
+import {
+  bindGalleryPointerPrefetch,
+  galleryPrefetcher,
+  readTriggerImageDescriptor,
+} from "./photographyPrefetch";
 
 let cachedManifestPromise: Promise<GalleryDialogImage[]> | null = null;
 let cachedModulePromise:
@@ -165,23 +170,38 @@ function initGalleryPage(): (() => void) | undefined {
         })
         .catch(() => {
           bootPromise = null;
+          const hadPendingOpen = pendingOpen !== null;
           if (pendingOpen?.trigger) {
             pendingOpen.trigger.removeAttribute("aria-busy");
           }
           pendingOpen = null;
-          const status = root.querySelector<HTMLElement>(
-            "[data-gallery-open-status]",
-          );
-          if (status) {
-            delete status.dataset.galleryRequest;
-            status.hidden = false;
-            status.textContent = "Could not open gallery. Try again.";
+          if (hadPendingOpen) {
+            const status = root.querySelector<HTMLElement>(
+              "[data-gallery-open-status]",
+            );
+            if (status) {
+              delete status.dataset.galleryRequest;
+              status.hidden = false;
+              status.textContent = "Could not open gallery. Try again.";
+            }
           }
           return null;
         });
     }
     return bootPromise;
   };
+
+  bindGalleryPointerPrefetch({
+    root,
+    signal,
+    resolveTrigger: (target) =>
+      target instanceof Element
+        ? target.closest<HTMLElement>("[data-gallery-trigger]")
+        : null,
+    onWarmViewer: () => {
+      void ensureController();
+    },
+  });
 
   root.addEventListener(
     "click",
@@ -203,6 +223,13 @@ function initGalleryPage(): (() => void) | undefined {
       if (controller) {
         controller.openIndex(index, trigger, { instant, history: "push" });
         return;
+      }
+
+      if (!instant) {
+        const descriptor = readTriggerImageDescriptor(trigger);
+        if (descriptor) {
+          galleryPrefetcher.prefetch(descriptor);
+        }
       }
 
       pendingOpen = { index, trigger, instant };
@@ -276,5 +303,6 @@ export function bindGalleryPage() {
   document.addEventListener("astro:before-swap", () => {
     activeTeardown?.();
     activeTeardown = undefined;
+    galleryPrefetcher.reset();
   });
 }

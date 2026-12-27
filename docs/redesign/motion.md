@@ -95,9 +95,10 @@ Status labels follow the approved spec: **approved** and **shipped, keep** value
 ### 6. Gallery tile to lightbox (PhotoSwipe v5)
 - **Spec status:** **Approved** (owner picked PhotoSwipe v5 on 27 Dec 2026 12:37 IST): a library is welcome where it makes things better or more maintainable; PhotoSwipe v5 (`photoswipe`) drives the `/photography` lightbox and is loaded only on `/photography`.
 - **Trigger:** Pointer tap or click on a photo tile on `/photography` opening the native `<dialog>` lightbox.
+- **Prefetching:** Primary mouse press (excluding macOS Ctrl-click and non-primary buttons) starts prefetching the responsive lightbox image and warming the viewer module immediately on `pointerdown`. Touch and pen presses wait `90ms` before starting and keep watching until `pointerup`; `scroll`, `pointercancel`, `>10px` movement, or a second (non-primary) pointer cancels the pending timer or aborts and evicts a not-yet-adopted image so a later tap works cleanly (a request already sent on the wire for a rest-then-scroll cannot be recalled). Prefetching skips `Save-Data` and keyboard activation, upgrades `img.sizes` if the real lightbox width exceeds the estimate, and releases its cache on `astro:before-swap`.
 - **Duration:**
-  - Open: `280ms` zoom from the tapped thumbnail's bounding box to the lightbox image's resting box, paired with a `280ms` backdrop opacity fade (`0 -> 1`).
-  - Close (source tile visible in viewport, not zoomed in): `200ms` (~28% faster exit) reverse zoom back to the active photo's tile with a `200ms` backdrop opacity fade (`1 -> 0`).
+  - Open: `200ms` zoom from the tapped thumbnail's bounding box to the lightbox image's resting box, paired with a `200ms` backdrop opacity fade (`0 -> 1`).
+  - Close (source tile visible in viewport, not zoomed in): `200ms` reverse zoom back to the active photo's tile with a `200ms` backdrop opacity fade (`1 -> 0`).
   - Close fallback (source tile off-screen): `200ms` opacity fade-out (`1 -> 0`).
   - Instant close (`0ms`): image is zoomed/panned, slide is in an error state, closed by keyboard/`Escape`, or `prefers-reduced-motion: reduce` is active.
 - **Easing:** `--ease-sheet` (`cubic-bezier(0.32, 0.72, 0, 1)`) for PhotoSwipe open/close zoom and fade.
@@ -139,7 +140,7 @@ Before merging slices that use the two **proposed** rows, ship a private preview
 
 | Row | Proposed settings to demo | What to check on phone |
 | --- | --- | --- |
-| **Gallery tile to lightbox** (Slice 5, PhotoSwipe v5) | `280ms` zoom + backdrop fade (`cubic-bezier(0.32, 0.72, 0, 1)`); `200ms` reverse zoom when source tile is on-screen; `200ms` opacity fade-out when source tile is off-screen; `0ms` instant close when zoomed/panned, on keyboard/`Escape`, or under reduced motion | Zoom feels crisp and natural at 60/120Hz; no dropped frames or flash on high-res photos; rapid open/close or swipe interrupts cleanly; closing after swiping to an off-screen photo fades cleanly without jumping |
+| **Gallery tile to lightbox** (Slice 5, PhotoSwipe v5) | `200ms` zoom + backdrop fade (`cubic-bezier(0.32, 0.72, 0, 1)`); `200ms` reverse zoom when source tile is on-screen; `200ms` opacity fade-out when source tile is off-screen; `0ms` instant close when zoomed/panned, on keyboard/`Escape`, or under reduced motion | Zoom feels crisp and natural at 60/120Hz; no dropped frames or flash on high-res photos; rapid open/close or swipe interrupts cleanly; closing after swiping to an off-screen photo fades cleanly without jumping |
 | **Hover and press** (Slice 1+) | `120ms` `scale(0.97)` on `:active` for buttons/pills/toggles (`cubic-bezier(0.22, 1, 0.36, 1)`); `150ms` hover (`ease`) gated to `(hover: hover) and (pointer: fine)` | Tapping links, cards, and gallery tiles leaves zero sticky hover states on iOS Safari; button press feels subtle and physical without bouncing; inline text links stay calm |
 
 ## Verification gate for moving slices

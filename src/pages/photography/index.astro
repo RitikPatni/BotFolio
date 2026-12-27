@@ -10,7 +10,10 @@ import {
   buildOrderedGallery,
   tileExifParts,
 } from "../../utils/photography/galleryOrder";
-import { frameSlug } from "../../utils/photography/photographyLightbox.items";
+import {
+  frameSlug,
+  getLightboxImage,
+} from "../../utils/photography/photographyLightbox.items";
 import { formatDisplayDate } from "../../utils/date";
 
 type GalleryAssetModule = {
@@ -25,6 +28,10 @@ type CategoryGalleryImage = {
   dateDisplay: string;
   exifParts: string[];
   lightboxIndex: number;
+  lightboxSrc: string;
+  lightboxSrcSet: string;
+  lightboxWidth: number;
+  lightboxHeight: number;
   ratio: number;
 };
 
@@ -58,31 +65,39 @@ const visibleCategories: CategoryGallerySection[] = [];
 for (const section of sections) {
   if (section.entries.length === 0) continue;
 
-  const images: CategoryGalleryImage[] = section.entries.map((entry) => {
-    const assetPath = `${section.category.id}/${entry.image.filename}`;
-    const asset = galleryAssets.get(assetPath);
-    if (!asset) {
-      throw new Error(`Missing photography asset: ${assetPath}`);
-    }
-    const slug = frameSlug(entry.image);
-    if (seenSlugs.has(slug)) {
-      throw new Error(`Duplicate photography frame slug: ${slug}`);
-    }
-    seenSlugs.add(slug);
+  const images: CategoryGalleryImage[] = await Promise.all(
+    section.entries.map(async (entry) => {
+      const assetPath = `${section.category.id}/${entry.image.filename}`;
+      const asset = galleryAssets.get(assetPath);
+      if (!asset) {
+        throw new Error(`Missing photography asset: ${assetPath}`);
+      }
+      const slug = frameSlug(entry.image);
+      if (seenSlugs.has(slug)) {
+        throw new Error(`Duplicate photography frame slug: ${slug}`);
+      }
+      seenSlugs.add(slug);
 
-    return {
-      asset,
-      slug,
-      alt: entry.image.alt,
-      title: entry.image.title,
-      dateDisplay: entry.image.date.trim()
-        ? formatDisplayDate(entry.image.date)
-        : "",
-      exifParts: tileExifParts(entry.image.metadata),
-      lightboxIndex: entry.lightboxIndex,
-      ratio: asset.width / asset.height,
-    };
-  });
+      const lightboxImage = await getLightboxImage(asset);
+
+      return {
+        asset,
+        slug,
+        alt: entry.image.alt,
+        title: entry.image.title,
+        dateDisplay: entry.image.date.trim()
+          ? formatDisplayDate(entry.image.date)
+          : "",
+        exifParts: tileExifParts(entry.image.metadata),
+        lightboxIndex: entry.lightboxIndex,
+        lightboxSrc: lightboxImage.src,
+        lightboxSrcSet: lightboxImage.srcSet.attribute,
+        lightboxWidth: Number(lightboxImage.attributes.width),
+        lightboxHeight: Number(lightboxImage.attributes.height),
+        ratio: asset.width / asset.height,
+      };
+    }),
+  );
 
   visibleCategories.push({
     id: section.category.id,
@@ -219,6 +234,10 @@ const pageLead =
                     data-gallery-trigger
                     data-gallery-index={String(image.lightboxIndex)}
                     data-gallery-slug={image.slug}
+                    data-gallery-src={image.lightboxSrc}
+                    data-gallery-srcset={image.lightboxSrcSet}
+                    data-gallery-width={String(image.lightboxWidth)}
+                    data-gallery-height={String(image.lightboxHeight)}
                     aria-haspopup="dialog"
                     aria-label={`Open ${image.title} in gallery view`}
                   >

@@ -458,4 +458,779 @@ test("gallery client clears failed request timers, wires PhotoSwipe with real di
     /photoswipe/i,
     "Blog page HTML must not load PhotoSwipe assets",
   );
+  assert.match(
+    lightboxClient,
+    /const\s+OPEN_ZOOM_MS\s*=\s*200\b/,
+    "Lightbox open zoom duration must be 200ms",
+  );
+  assert.match(
+    lightboxClient,
+    /contentLoadImage/,
+    "Lightbox must adopt prefetched image element to avoid duplicate fetches",
+  );
+  assert.match(
+    lightboxClient,
+    /syncAdoptedImageSizes/,
+    "Lightbox must sync img.sizes when real lightbox width exceeds prefetched estimate",
+  );
+  assert.match(
+    pageClient,
+    /import\s*\{[^}]*\bgalleryPrefetcher\b[^}]*\}\s*from\s*["']\.\/photographyPrefetch["']/,
+    "photographyPage.client.ts must import galleryPrefetcher",
+  );
+  assert.match(
+    pageClient,
+    /astro:before-swap[\s\S]*?galleryPrefetcher\.reset\(\)/,
+    "Gallery page must release prefetch cache on astro:before-swap",
+  );
+  assert.match(
+    lightboxClient,
+    /syncAdoptedImageSizes\([\s\S]*?img\.onerror\s*=[\s\S]*?if\s*\(\s*img\.complete\s*\)/,
+    "Lightbox must wire img.onerror before the img.complete early return so failures after raising sizes reach the viewer error state",
+  );
+
+  const motionDoc = await readFile(join(rootDir, "docs/redesign/motion.md"), "utf8");
+  assert.match(
+    motionDoc,
+    /Open:\s*`200ms`\s+zoom/,
+    "motion.md must document 200ms lightbox open zoom",
+  );
+  assert.doesNotMatch(
+    motionDoc,
+    /Gallery tile to lightbox[\s\S]*?280ms/,
+    "motion.md must not leave stale 280ms gallery open zoom references",
+  );
+
+  // Every gallery trigger in photography.html must expose exact lightbox image attributes matching manifest.json
+  const photoHtml = await readFile(join(distDir, "photography.html"), "utf8");
+  const triggerMatches = [...photoHtml.matchAll(/<button\b([^>]*data-gallery-trigger[^>]*)>/gi)];
+  assert.equal(triggerMatches.length, manifest.length, "Expected one gallery trigger per manifest item");
+  const attr = (tag, name) => {
+    const m = tag.match(new RegExp(`\\b${name}=["']([^"']*)["']`, "i"));
+    return m ? m[1].replace(/&amp;/g, "&") : null;
+  };
+  for (const match of triggerMatches) {
+    const attrs = match[1];
+    const index = Number(attr(attrs, "data-gallery-index"));
+    const item = manifest[index];
+    assert.ok(item, `Missing manifest item for trigger index ${index}`);
+    assert.equal(attr(attrs, "data-gallery-src"), item.src, `Trigger ${index} src must match manifest`);
+    assert.equal(attr(attrs, "data-gallery-srcset"), item.srcSet, `Trigger ${index} srcset must match manifest`);
+    assert.equal(Number(attr(attrs, "data-gallery-width")), item.width, `Trigger ${index} width must match manifest`);
+    assert.equal(Number(attr(attrs, "data-gallery-height")), item.height, `Trigger ${index} height must match manifest`);
+  }
+});
+
+test("gallery pointer prefetch fires on press, cancels on scroll gestures, deduplicates requests, and respects Save-Data", async (t) => {
+  const {
+    TOUCH_PREFETCH_DELAY_MS,
+    TOUCH_MOVE_THRESHOLD_PX,
+    bindGalleryPointerPrefetch,
+    createGalleryPrefetcher,
+    estimateLightboxSizesWidth,
+    syncAdoptedImageSizes,
+  } = await import("../src/utils/photography/photographyPrefetch.ts");
+
+  assert.ok(
+    TOUCH_PREFETCH_DELAY_MS >= 80 && TOUCH_PREFETCH_DELAY_MS <= 100,
+    `Expected touch delay in 80-100ms, got ${TOUCH_PREFETCH_DELAY_MS}`,
+  );
+  assert.equal(TOUCH_MOVE_THRESHOLD_PX, 10);
+
+  const sampleA = {
+    src: "/_astro/flamingo-flight_full.webp",
+    srcSet:
+      "/_astro/flamingo-flight_960.webp 960w, /_astro/flamingo-flight_1440.webp 1440w, /_astro/flamingo-flight_1920.webp 1920w",
+    width: 5764,
+    height: 3242,
+  };
+  const sampleB = {
+    src: "/_astro/kingfisher_full.webp",
+    srcSet:
+      "/_astro/kingfisher_960.webp 960w, /_astro/kingfisher_1440.webp 1440w, /_astro/kingfisher_1920.webp 1920w",
+    width: 2752,
+    height: 4128,
+  };
+
+  // Fake image factory that records property assignment order
+  const makeHarness = ({ saveData = false } = {}) => {
+    const createdImages = [];
+    const createImage = () => {
+      const order = [];
+      const listeners = new Map();
+      const img = {
+        dataset: {},
+        decoding: "",
+        complete: false,
+        naturalWidth: 0,
+        parentNode: null,
+        onload: null,
+        onerror: null,
+        _sizes: "",
+        _srcset: "",
+        _src: "",
+        get sizes() {
+          return this._sizes;
+        },
+        set sizes(v) {
+          order.push("sizes");
+          this._sizes = v;
+        },
+        get srcset() {
+          return this._srcset;
+        },
+        set srcset(v) {
+          order.push("srcset");
+          this._srcset = v;
+        },
+        get src() {
+          return this._src;
+        },
+        set src(v) {
+          order.push("src");
+          this._src = v;
+        },
+        removeAttribute(name) {
+          if (name === "srcset") this._srcset = "";
+          if (name === "src") this._src = "";
+          order.push(`remove:${name}`);
+        },
+        addEventListener(type, fn) {
+          listeners.set(type, fn);
+        },
+        emit(type) {
+          listeners.get(type)?.();
+        },
+        _order: order,
+      };
+      createdImages.push(img);
+      return img;
+    };
+
+    const metrics = {
+      innerWidth: 390,
+      innerHeight: 844,
+      isDesktop: false,
+      rootFontPx: 16,
+    };
+
+    const prefetcher = createGalleryPrefetcher({
+      createImage,
+      getViewportMetrics: () => metrics,
+      getNavigator: () => ({ connection: { saveData } }),
+    });
+
+    const root = new EventTarget();
+    const win = new EventTarget();
+    const doc = new EventTarget();
+    const controller = new AbortController();
+    let warmCount = 0;
+
+    // Fake timers for deterministic delay testing
+    let nextTimerId = 1;
+    const timers = new Map();
+    const setTimer = (fn, ms) => {
+      const id = nextTimerId++;
+      timers.set(id, { fn, ms });
+      return id;
+    };
+    const clearTimer = (id) => {
+      timers.delete(id);
+    };
+    const flushTimers = () => {
+      for (const [id, entry] of [...timers.entries()]) {
+        timers.delete(id);
+        entry.fn();
+      }
+    };
+
+    const triggerMap = new Map();
+    const makeTrigger = (descriptor) => {
+      const target = { __descriptor: descriptor };
+      triggerMap.set(target, target);
+      return target;
+    };
+
+    bindGalleryPointerPrefetch({
+      root,
+      win,
+      doc,
+      signal: controller.signal,
+      resolveTrigger: (target) => triggerMap.get(target) ?? null,
+      readDescriptor: (trigger) => trigger.__descriptor ?? null,
+      prefetcher,
+      onWarmViewer: () => {
+        warmCount += 1;
+      },
+      isSaveData: () => saveData,
+      setTimer,
+      clearTimer,
+    });
+
+    const dispatch = (emitter, type, props) => {
+      const { target, ...rest } = props;
+      const ev = new Event(type);
+      Object.assign(ev, rest);
+      if (target !== undefined) {
+        Object.defineProperty(ev, "target", { value: target, configurable: true });
+      }
+      emitter.dispatchEvent(ev);
+    };
+
+    return {
+      createdImages,
+      prefetcher,
+      root,
+      win,
+      doc,
+      controller,
+      makeTrigger,
+      dispatch,
+      timers,
+      flushTimers,
+      getWarmCount: () => warmCount,
+      metrics,
+    };
+  };
+
+  // 1. Mouse pointerdown starts immediately with sizes -> srcset -> src order, and deduplicates repeat presses
+  {
+    const h = makeHarness();
+    const triggerA = h.makeTrigger(sampleA);
+    h.dispatch(h.root, "pointerdown", {
+      target: triggerA,
+      isPrimary: true,
+      pointerType: "mouse",
+      button: 0,
+      pointerId: 1,
+      clientX: 100,
+      clientY: 200,
+    });
+    assert.equal(h.createdImages.length, 1, "Mouse pointerdown must prefetch immediately");
+    assert.equal(h.getWarmCount(), 1, "Mouse pointerdown must warm viewer code");
+    assert.deepEqual(
+      h.createdImages[0]._order,
+      ["sizes", "srcset", "src"],
+      "Must assign sizes before srcset before src so browser picks exact responsive candidate",
+    );
+    const expectedWidth = estimateLightboxSizesWidth(sampleA.width, sampleA.height, h.metrics);
+    assert.equal(h.createdImages[0].sizes, `${expectedWidth}px`);
+    assert.equal(h.createdImages[0].srcset, sampleA.srcSet);
+    assert.equal(h.createdImages[0].src, sampleA.src);
+    assert.equal(h.prefetcher.get(sampleA.src)?.img, h.createdImages[0]);
+
+    // Repeat pointerdown on same photo must not trigger a second image request
+    h.dispatch(h.root, "pointerdown", {
+      target: triggerA,
+      isPrimary: true,
+      pointerType: "mouse",
+      button: 0,
+      pointerId: 2,
+      clientX: 100,
+      clientY: 200,
+    });
+    assert.equal(h.createdImages.length, 1, "Second pointerdown on same photo must not duplicate request");
+
+    // Non-primary mouse button (right-click) must not prefetch
+    const triggerB = h.makeTrigger(sampleB);
+    h.dispatch(h.root, "pointerdown", {
+      target: triggerB,
+      isPrimary: true,
+      pointerType: "mouse",
+      button: 2,
+      pointerId: 3,
+      clientX: 100,
+      clientY: 200,
+    });
+    assert.equal(h.createdImages.length, 1, "Right-click must not trigger prefetch");
+
+    // Error evicts failed prefetch so a later retry/press can fetch again
+    h.createdImages[0].emit("error");
+    assert.equal(h.prefetcher.get(sampleA.src), undefined, "Failed prefetch must be evicted");
+    h.controller.abort();
+  }
+
+  // 2. Touch pointerdown waits 80-100ms, tolerates <=10px jitter, then prefetches
+  {
+    const h = makeHarness();
+    const triggerA = h.makeTrigger(sampleA);
+    h.dispatch(h.root, "pointerdown", {
+      target: triggerA,
+      isPrimary: true,
+      pointerType: "touch",
+      button: 0,
+      pointerId: 10,
+      clientX: 150,
+      clientY: 300,
+    });
+    assert.equal(h.createdImages.length, 0, "Touch pointerdown must wait before prefetching");
+    assert.equal(h.getWarmCount(), 0, "Touch pointerdown must not warm viewer before delay");
+    assert.equal(h.timers.size, 1);
+
+    // Small jitter (6px) must NOT cancel prefetch
+    h.dispatch(h.win, "pointermove", { pointerId: 10, clientX: 154, clientY: 304 });
+    assert.equal(h.timers.size, 1, "Small movement <=10px must keep touch prefetch scheduled");
+
+    h.flushTimers();
+    assert.equal(h.createdImages.length, 1, "Stationary touch hold must prefetch after delay");
+    assert.equal(h.getWarmCount(), 1, "Stationary touch hold must warm viewer after delay");
+    h.controller.abort();
+  }
+
+  // 3. Touch scroll gestures (>10px move, pointercancel, quick pointerup, scroll) cancel prefetch cleanly
+  for (const cancelScenario of ["move", "pointercancel", "pointerup", "scroll"]) {
+    const h = makeHarness();
+    const triggerA = h.makeTrigger(sampleA);
+    h.dispatch(h.root, "pointerdown", {
+      target: triggerA,
+      isPrimary: true,
+      pointerType: "touch",
+      button: 0,
+      pointerId: 20,
+      clientX: 150,
+      clientY: 300,
+    });
+    assert.equal(h.timers.size, 1);
+
+    if (cancelScenario === "move") {
+      h.dispatch(h.win, "pointermove", { pointerId: 20, clientX: 150, clientY: 315 });
+    } else if (cancelScenario === "pointercancel") {
+      h.dispatch(h.win, "pointercancel", { pointerId: 20 });
+    } else if (cancelScenario === "pointerup") {
+      h.dispatch(h.win, "pointerup", { pointerId: 20 });
+    } else {
+      h.dispatch(h.win, "scroll", {});
+    }
+
+    assert.equal(h.timers.size, 0, `Touch ${cancelScenario} must cancel pending prefetch timer`);
+    h.flushTimers();
+    assert.equal(h.createdImages.length, 0, `Touch ${cancelScenario} must not prefetch image`);
+    assert.equal(h.getWarmCount(), 0, `Touch ${cancelScenario} must not warm viewer`);
+    h.controller.abort();
+  }
+
+  // 4. Save-Data suppresses both mouse and touch prefetching completely
+  {
+    const h = makeHarness({ saveData: true });
+    const triggerA = h.makeTrigger(sampleA);
+    h.dispatch(h.root, "pointerdown", {
+      target: triggerA,
+      isPrimary: true,
+      pointerType: "mouse",
+      button: 0,
+      pointerId: 30,
+      clientX: 100,
+      clientY: 200,
+    });
+    h.dispatch(h.root, "pointerdown", {
+      target: triggerA,
+      isPrimary: true,
+      pointerType: "touch",
+      button: 0,
+      pointerId: 31,
+      clientX: 100,
+      clientY: 200,
+    });
+    h.flushTimers();
+    assert.equal(h.createdImages.length, 0, "Save-Data must prevent image prefetch");
+    assert.equal(h.getWarmCount(), 0, "Save-Data must prevent viewer pre-warm");
+    assert.equal(h.prefetcher.prefetch(sampleA), null, "Direct prefetch must respect Save-Data");
+    h.controller.abort();
+  }
+
+  // 5. After the 90ms touch timer fires, keep watching until pointerup: scroll, pointercancel, or >10px move
+  //    aborts the not-yet-adopted image and evicts it so a later tap works cleanly; normal pointerup preserves it.
+  await t.test("post-90ms touch scroll/pointercancel/>10px move aborts and evicts unadopted image", () => {
+    for (const postFireCancel of ["scroll", "pointercancel", "move"]) {
+      const h = makeHarness();
+      const triggerA = h.makeTrigger(sampleA);
+      h.dispatch(h.root, "pointerdown", {
+        target: triggerA,
+        isPrimary: true,
+        pointerType: "touch",
+        button: 0,
+        pointerId: 40,
+        clientX: 150,
+        clientY: 300,
+      });
+      h.flushTimers();
+      assert.equal(h.createdImages.length, 1, "Timer firing starts prefetch");
+      const firstImg = h.createdImages[0];
+      assert.equal(h.prefetcher.get(sampleA.src)?.img, firstImg);
+
+      if (postFireCancel === "scroll") {
+        h.dispatch(h.win, "scroll", {});
+      } else if (postFireCancel === "pointercancel") {
+        h.dispatch(h.win, "pointercancel", { pointerId: 40 });
+      } else {
+        h.dispatch(h.win, "pointermove", { pointerId: 40, clientX: 150, clientY: 315 });
+      }
+
+      assert.equal(firstImg.src, "", `Post-90ms ${postFireCancel} must abort unadopted image src`);
+      assert.equal(firstImg.srcset, "", `Post-90ms ${postFireCancel} must abort unadopted image srcset`);
+      assert.deepEqual(
+        firstImg._order.slice(-2),
+        ["remove:src", "remove:srcset"],
+        `Post-90ms ${postFireCancel} must remove src before srcset when aborting`,
+      );
+      assert.equal(
+        h.prefetcher.get(sampleA.src),
+        undefined,
+        `Post-90ms ${postFireCancel} must evict aborted image from cache`,
+      );
+
+      // A later tap on the same photo must prefetch a fresh Image cleanly
+      h.dispatch(h.root, "pointerdown", {
+        target: triggerA,
+        isPrimary: true,
+        pointerType: "touch",
+        button: 0,
+        pointerId: 41,
+        clientX: 150,
+        clientY: 300,
+      });
+      h.flushTimers();
+      assert.equal(h.createdImages.length, 2, `Later tap after post-90ms ${postFireCancel} must create a fresh Image`);
+      assert.equal(h.createdImages[1].src, sampleA.src);
+      assert.equal(h.prefetcher.get(sampleA.src)?.img, h.createdImages[1]);
+
+      // Normal release (pointerup) stops watching without aborting, so subsequent scroll leaves it intact
+      h.dispatch(h.win, "pointerup", { pointerId: 41 });
+      h.dispatch(h.win, "scroll", {});
+      assert.equal(h.createdImages[1].src, sampleA.src, "Normal pointerup must preserve prefetched image");
+      assert.equal(h.prefetcher.get(sampleA.src)?.img, h.createdImages[1]);
+      h.controller.abort();
+    }
+
+    // Tap (press, release), then touch and scroll on the same tile: the first image survives
+    {
+      const h = makeHarness();
+      const triggerA = h.makeTrigger(sampleA);
+      // First tap: press, hold past 90ms so image is prefetched, then release
+      h.dispatch(h.root, "pointerdown", {
+        target: triggerA,
+        isPrimary: true,
+        pointerType: "touch",
+        button: 0,
+        pointerId: 42,
+        clientX: 150,
+        clientY: 300,
+      });
+      h.flushTimers();
+      assert.equal(h.createdImages.length, 1);
+      const firstImg = h.createdImages[0];
+      const firstRecord = h.prefetcher.get(sampleA.src);
+      assert.equal(firstRecord?.img, firstImg);
+      h.dispatch(h.win, "pointerup", { pointerId: 42 });
+
+      // Second touch on the same tile, holds past 90ms (reusing cached record), then scrolls
+      h.dispatch(h.root, "pointerdown", {
+        target: triggerA,
+        isPrimary: true,
+        pointerType: "touch",
+        button: 0,
+        pointerId: 43,
+        clientX: 150,
+        clientY: 300,
+      });
+      h.flushTimers();
+      assert.equal(h.createdImages.length, 1, "Second touch on same tile must reuse cached prefetch");
+      h.dispatch(h.win, "scroll", {});
+      assert.equal(firstImg.src, sampleA.src, "Touch scroll must not abort a cached image created by an earlier tap");
+      assert.equal(firstImg.srcset, sampleA.srcSet, "Touch scroll must preserve earlier tap's srcset");
+      assert.equal(h.prefetcher.get(sampleA.src), firstRecord, "Earlier tap's cached record must survive");
+      h.controller.abort();
+    }
+
+    // Abort fallback (without removeAttribute) must also clear src before srcset
+    {
+      const order = [];
+      const prefetcher = createGalleryPrefetcher({
+        createImage: () => ({
+          dataset: {},
+          decoding: "",
+          parentNode: null,
+          onload: null,
+          onerror: null,
+          _sizes: "",
+          _srcset: "",
+          _src: "",
+          get sizes() {
+            return this._sizes;
+          },
+          set sizes(v) {
+            this._sizes = v;
+          },
+          get srcset() {
+            return this._srcset;
+          },
+          set srcset(v) {
+            order.push(v === "" ? "clear:srcset" : "set:srcset");
+            this._srcset = v;
+          },
+          get src() {
+            return this._src;
+          },
+          set src(v) {
+            order.push(v === "" ? "clear:src" : "set:src");
+            this._src = v;
+          },
+        }),
+        getViewportMetrics: () => ({
+          innerWidth: 390,
+          innerHeight: 844,
+          isDesktop: false,
+          rootFontPx: 16,
+        }),
+        getNavigator: () => ({ connection: { saveData: false } }),
+      });
+      const rec = prefetcher.prefetch(sampleA);
+      assert.ok(rec);
+      assert.equal(prefetcher.abort(sampleA.src, rec), true);
+      assert.deepEqual(
+        order.slice(-2),
+        ["clear:src", "clear:srcset"],
+        "Fallback abort without removeAttribute must clear src before srcset",
+      );
+    }
+
+    // A record flagged adopted (flag itself, with parentNode still null) is never aborted
+    {
+      const h = makeHarness();
+      const triggerA = h.makeTrigger(sampleA);
+      h.dispatch(h.root, "pointerdown", {
+        target: triggerA,
+        isPrimary: true,
+        pointerType: "touch",
+        button: 0,
+        pointerId: 45,
+        clientX: 150,
+        clientY: 300,
+      });
+      h.flushTimers();
+      const record = h.prefetcher.get(sampleA.src);
+      assert.ok(record);
+      assert.equal(record.img.parentNode, null, "Test must verify adopted flag itself, not parentNode");
+      record.adopted = true;
+      record.img.onload = () => {};
+      record.img.onerror = () => {};
+
+      // Post-90ms scroll must not abort an adopted record
+      h.dispatch(h.win, "scroll", {});
+      assert.equal(record.img.src, sampleA.src, "Adopted record must not be aborted on scroll");
+      assert.equal(record.img.srcset, sampleA.srcSet, "Adopted record srcset must stay intact on scroll");
+      assert.equal(h.prefetcher.get(sampleA.src), record, "Adopted record must stay cached on scroll");
+
+      // Direct abort() must refuse an adopted record
+      assert.equal(h.prefetcher.abort(sampleA.src, record), false, "abort() must return false for adopted record");
+      assert.equal(record.img.src, sampleA.src, "Direct abort() must not clear adopted image src");
+      assert.equal(record.img.srcset, sampleA.srcSet, "Direct abort() must not clear adopted image srcset");
+
+      // Stale-width replacement must not abort an adopted record
+      h.metrics.innerWidth = 1280;
+      h.metrics.innerHeight = 900;
+      h.metrics.isDesktop = true;
+      const replacement = h.prefetcher.prefetch(sampleA);
+      assert.ok(replacement && replacement !== record);
+      assert.equal(record.img.src, sampleA.src, "Replacing stale-width entry must not abort adopted image src");
+      assert.equal(record.img.srcset, sampleA.srcSet, "Replacing stale-width entry must not abort adopted image srcset");
+
+      // astro:before-swap / reset() must not abort an adopted record either
+      replacement.adopted = true;
+      assert.equal(replacement.img.parentNode, null);
+      h.dispatch(h.doc, "astro:before-swap", {});
+      assert.equal(replacement.img.src, sampleA.src, "reset() must not abort adopted image src");
+      assert.equal(replacement.img.srcset, sampleA.srcSet, "reset() must not abort adopted image srcset");
+      h.controller.abort();
+    }
+  });
+
+  // 6. Second (non-primary) pointer cancels pending touch prefetch; Ctrl-click (macOS) does not prefetch; pen is treated like touch
+  await t.test("second pointer cancels pending touch, Ctrl-click does not prefetch, pen is treated like touch", () => {
+    // 6a. Second (non-primary) pointer on root or win cancels pending touch prefetch
+    for (const targetEmitter of ["root", "win"]) {
+      const h = makeHarness();
+      const triggerA = h.makeTrigger(sampleA);
+      h.dispatch(h.root, "pointerdown", {
+        target: triggerA,
+        isPrimary: true,
+        pointerType: "touch",
+        button: 0,
+        pointerId: 50,
+        clientX: 150,
+        clientY: 300,
+      });
+      assert.equal(h.timers.size, 1);
+      h.dispatch(targetEmitter === "root" ? h.root : h.win, "pointerdown", {
+        target: triggerA,
+        isPrimary: false,
+        pointerType: "touch",
+        button: 0,
+        pointerId: 51,
+        clientX: 220,
+        clientY: 320,
+      });
+      assert.equal(h.timers.size, 0, `Second pointer on ${targetEmitter} must cancel pending touch timer`);
+      h.flushTimers();
+      assert.equal(h.createdImages.length, 0, `Second pointer on ${targetEmitter} must prevent image prefetch`);
+      assert.equal(h.getWarmCount(), 0, `Second pointer on ${targetEmitter} must prevent viewer warm`);
+      h.controller.abort();
+    }
+
+    // 6b. macOS Ctrl-click (primary button + ctrlKey) must NOT prefetch
+    {
+      const h = makeHarness();
+      const triggerA = h.makeTrigger(sampleA);
+      h.dispatch(h.root, "pointerdown", {
+        target: triggerA,
+        isPrimary: true,
+        pointerType: "mouse",
+        button: 0,
+        ctrlKey: true,
+        pointerId: 60,
+        clientX: 100,
+        clientY: 200,
+      });
+      assert.equal(h.createdImages.length, 0, "Ctrl-click must not prefetch image");
+      assert.equal(h.getWarmCount(), 0, "Ctrl-click must not warm viewer");
+      h.controller.abort();
+    }
+
+    // 6c. Pen is treated like touch (waits 90ms, cancels on scroll/move, aborts post-90ms scroll)
+    {
+      const h = makeHarness();
+      const triggerA = h.makeTrigger(sampleA);
+      h.dispatch(h.root, "pointerdown", {
+        target: triggerA,
+        isPrimary: true,
+        pointerType: "pen",
+        button: 0,
+        pointerId: 70,
+        clientX: 150,
+        clientY: 300,
+      });
+      assert.equal(h.createdImages.length, 0, "Pen pointerdown must wait like touch before prefetching");
+      assert.equal(h.getWarmCount(), 0, "Pen pointerdown must not warm viewer immediately");
+      assert.equal(h.timers.size, 1, "Pen pointerdown must schedule touch delay timer");
+
+      // Moving >10px before delay cancels pen prefetch
+      h.dispatch(h.win, "pointermove", { pointerId: 70, clientX: 150, clientY: 320 });
+      assert.equal(h.timers.size, 0, "Pen drag >10px must cancel pending prefetch");
+      h.flushTimers();
+      assert.equal(h.createdImages.length, 0, "Cancelled pen drag must not prefetch");
+
+      // Stationary pen hold prefetches after delay, and post-delay scroll aborts unadopted image
+      h.dispatch(h.root, "pointerdown", {
+        target: triggerA,
+        isPrimary: true,
+        pointerType: "pen",
+        button: 0,
+        pointerId: 71,
+        clientX: 150,
+        clientY: 300,
+      });
+      h.flushTimers();
+      assert.equal(h.createdImages.length, 1, "Stationary pen hold must prefetch after delay");
+      h.dispatch(h.win, "scroll", {});
+      assert.equal(h.createdImages[0].src, "", "Post-delay pen scroll must abort unadopted image");
+      assert.equal(h.prefetcher.get(sampleA.src), undefined, "Post-delay pen scroll must evict cache entry");
+      h.controller.abort();
+    }
+
+    // 6d. A second primary pointer (pen held past 90ms, then touch) must cancel with cancelPendingTouch(), not just clearWatch()
+    {
+      const h = makeHarness();
+      const triggerA = h.makeTrigger(sampleA);
+      const triggerB = h.makeTrigger(sampleB);
+      h.dispatch(h.root, "pointerdown", {
+        target: triggerA,
+        isPrimary: true,
+        pointerType: "pen",
+        button: 0,
+        pointerId: 80,
+        clientX: 150,
+        clientY: 300,
+      });
+      h.flushTimers();
+      assert.equal(h.createdImages.length, 1);
+      const penImg = h.createdImages[0];
+      assert.equal(h.prefetcher.get(sampleA.src)?.img, penImg);
+
+      // Pen is still held (no pointerup); a second primary pointer (touch) arrives on root
+      h.dispatch(h.root, "pointerdown", {
+        target: triggerB,
+        isPrimary: true,
+        pointerType: "touch",
+        button: 0,
+        pointerId: 81,
+        clientX: 220,
+        clientY: 320,
+      });
+      assert.equal(
+        penImg.src,
+        "",
+        "Second primary pointer (touch while pen held) must abort the pen's unadopted image via cancelPendingTouch()",
+      );
+      assert.equal(
+        penImg.srcset,
+        "",
+        "Second primary pointer (touch while pen held) must clear the pen's unadopted srcset",
+      );
+      assert.equal(
+        h.prefetcher.get(sampleA.src),
+        undefined,
+        "Second primary pointer (touch while pen held) must evict the pen's cache entry",
+      );
+      h.controller.abort();
+    }
+  });
+
+  // 7. When real lightbox width is larger than prefetched estimate, syncAdoptedImageSizes updates img.sizes
+  await t.test("syncAdoptedImageSizes updates img.sizes when real lightbox width exceeds estimate", () => {
+    const h = makeHarness();
+    const record = h.prefetcher.prefetch(sampleA);
+    assert.ok(record);
+    const estimatedWidth = record.sizesWidth;
+    assert.equal(record.img.sizes, `${estimatedWidth}px`);
+
+    // Smaller or equal real width must not downgrade img.sizes
+    syncAdoptedImageSizes(record, estimatedWidth - 20);
+    assert.equal(record.img.sizes, `${estimatedWidth}px`, "Must not downgrade img.sizes when real width is smaller");
+    assert.equal(record.img.dataset.largestUsedSize, String(estimatedWidth));
+
+    // Larger real width must update img.sizes and largestUsedSize so the photo is not left soft
+    const realWidth = estimatedWidth + 180;
+    syncAdoptedImageSizes(record, realWidth);
+    assert.equal(record.img.sizes, `${realWidth}px`, "Must update img.sizes when real lightbox width exceeds estimate");
+    assert.equal(record.sizesWidth, realWidth);
+    assert.equal(record.img.dataset.largestUsedSize, String(realWidth));
+    h.controller.abort();
+  });
+
+  // 8. Release prefetch cache on astro:before-swap, and do not let a stale-width entry block a new prefetch
+  await t.test("astro:before-swap releases cache and stale-width entry does not block a new prefetch", () => {
+    const h = makeHarness();
+    const firstRecord = h.prefetcher.prefetch(sampleA);
+    assert.ok(firstRecord);
+    assert.equal(firstRecord.viewportWidth, 390);
+    assert.equal(h.createdImages.length, 1);
+
+    // Viewport width changes (e.g., rotation / desktop resize): stale-width entry must NOT block a new prefetch
+    h.metrics.innerWidth = 1280;
+    h.metrics.innerHeight = 900;
+    h.metrics.isDesktop = true;
+    const secondRecord = h.prefetcher.prefetch(sampleA);
+    assert.ok(secondRecord);
+    assert.notEqual(secondRecord, firstRecord, "Stale-width entry must not block a new prefetch");
+    assert.equal(h.createdImages.length, 2, "Must create a new Image for the new viewport width");
+    assert.equal(secondRecord.viewportWidth, 1280);
+    assert.equal(firstRecord.img.src, "", "Stale unadopted image should be aborted when replaced");
+    assert.equal(h.prefetcher.get(sampleA.src), secondRecord);
+
+    // astro:before-swap releases the prefetch cache and aborts unadopted images
+    h.dispatch(h.doc, "astro:before-swap", {});
+    assert.equal(h.prefetcher.get(sampleA.src), undefined, "astro:before-swap must clear prefetch cache");
+    assert.equal(secondRecord.img.src, "", "astro:before-swap must abort unadopted prefetched images");
+    h.controller.abort();
+  });
 });
