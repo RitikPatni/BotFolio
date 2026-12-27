@@ -13,6 +13,7 @@ export type PrefetchedImageRecord = {
   sizesWidth: number;
   viewportWidth: number;
   failed: boolean;
+  adopted: boolean;
 };
 
 export type ViewportMetrics = {
@@ -53,7 +54,9 @@ function readBrowserViewportMetrics(): ViewportMetrics {
 }
 
 /* Mirrors photographyLightbox.client.ts computePadding + PhotoSwipe ZoomLevel.fit
-   so the prefetched srcset candidate matches what PhotoSwipe will display. */
+   so the prefetched srcset candidate usually matches what PhotoSwipe will display.
+   If the real lightbox width turns out larger, syncAdoptedImageSizes raises
+   img.sizes on adoption so the photo is not left soft. */
 export function estimateLightboxSizesWidth(
   width: number,
   height: number,
@@ -101,9 +104,51 @@ export type PrefetchControllerOptions = {
   getNavigator?: () => NavigatorWithConnection | undefined;
 };
 
+function abortImageElement(img: HTMLImageElement): void {
+  img.onload = null;
+  img.onerror = null;
+  if (typeof img.removeAttribute === "function") {
+    img.removeAttribute("srcset");
+    img.removeAttribute("src");
+  } else {
+    img.srcset = "";
+    img.src = "";
+  }
+}
+
+/* When the real lightbox width exceeds the pointerdown estimate, update
+   img.sizes on adoption so the browser can upgrade srcset instead of leaving
+   the photo soft. Never downgrade an already-larger width. */
+export function syncAdoptedImageSizes(
+  record: PrefetchedImageRecord,
+  displayedImageWidth: number,
+): void {
+  record.adopted = true;
+  const img = record.img;
+  const currentLargest =
+    Number.parseInt(img.dataset.largestUsedSize ?? "0", 10) || 0;
+  const prevLargest = Math.max(currentLargest, record.sizesWidth);
+  const realWidth = Number.isFinite(displayedImageWidth)
+    ? Math.round(displayedImageWidth)
+    : 0;
+
+  if (realWidth > prevLargest) {
+    img.sizes = `${realWidth}px`;
+    record.sizesWidth = realWidth;
+    img.dataset.largestUsedSize = String(realWidth);
+    return;
+  }
+
+  img.dataset.largestUsedSize = String(prevLargest);
+}
+
 export type GalleryPrefetcher = {
   prefetch: (descriptor: LightboxImageDescriptor) => PrefetchedImageRecord | null;
   get: (src: string | undefined) => PrefetchedImageRecord | undefined;
+  abort: (
+    src: string | undefined,
+    expectedRecord?: PrefetchedImageRecord,
+  ) => boolean;
   clear: (src: string | undefined) => void;
   reset: () => void;
 };
@@ -129,20 +174,28 @@ export function createGalleryPrefetcher(
   ): PrefetchedImageRecord | null => {
     if (isSaveDataEnabled(getNavigator())) return null;
 
-    const existing = cache.get(descriptor.src);
-    if (existing && !existing.failed) {
-      return existing;
-    }
-    if (existing) {
-      cache.delete(descriptor.src);
-    }
-
     const metrics = getViewportMetrics();
     const sizesWidth = estimateLightboxSizesWidth(
       descriptor.width,
       descriptor.height,
       metrics,
     );
+
+    const existing = cache.get(descriptor.src);
+    if (
+      existing &&
+      !existing.failed &&
+      existing.viewportWidth === metrics.innerWidth &&
+      existing.sizesWidth >= sizesWidth
+    ) {
+      return existing;
+    }
+    if (existing) {
+      if (!existing.adopted && !existing.img.parentNode) {
+        abortImageElement(existing.img);
+      }
+      cache.delete(descriptor.src);
+    }
 
     const img = createImage();
     img.decoding = "async";
@@ -158,6 +211,7 @@ export function createGalleryPrefetcher(
       sizesWidth,
       viewportWidth: metrics.innerWidth,
       failed: false,
+      adopted: false,
     };
     cache.set(descriptor.src, record);
 
@@ -182,15 +236,37 @@ export function createGalleryPrefetcher(
     return record;
   };
 
+  const abort = (
+    src: string | undefined,
+    expectedRecord?: PrefetchedImageRecord,
+  ): boolean => {
+    if (!src) return false;
+    const record = cache.get(src);
+    if (!record) return false;
+    if (expectedRecord && record !== expectedRecord) return false;
+    if (record.adopted || record.img.parentNode) return false;
+    abortImageElement(record.img);
+    cache.delete(src);
+    return true;
+  };
+
   const clear = (src: string | undefined) => {
     if (src) cache.delete(src);
   };
 
   const reset = () => {
+    for (const record of cache.values()) {
+      if (!record.adopted && !record.img.parentNode) {
+        abortImageElement(record.img);
+      } else {
+        record.img.onload = null;
+        record.img.onerror = null;
+      }
+    }
     cache.clear();
   };
 
-  return { prefetch, get, clear, reset };
+  return { prefetch, get, abort, clear, reset };
 }
 
 export const galleryPrefetcher = createGalleryPrefetcher();
@@ -199,6 +275,7 @@ type PointerLikeEvent = Event & {
   isPrimary?: boolean;
   pointerType?: string;
   button?: number;
+  ctrlKey?: boolean;
   pointerId?: number;
   clientX?: number;
   clientY?: number;
@@ -207,6 +284,7 @@ type PointerLikeEvent = Event & {
 export type BindPointerPrefetchOptions = {
   root: EventTarget;
   win?: EventTarget;
+  doc?: EventTarget | null;
   signal: AbortSignal;
   resolveTrigger: (target: EventTarget | null) => HTMLElement | null;
   readDescriptor?: (trigger: HTMLElement) => LightboxImageDescriptor | null;
@@ -225,6 +303,7 @@ export function bindGalleryPointerPrefetch(
   const {
     root,
     win = typeof window !== "undefined" ? window : root,
+    doc = typeof document !== "undefined" ? document : null,
     signal,
     resolveTrigger,
     readDescriptor = readTriggerImageDescriptor,
@@ -237,20 +316,42 @@ export function bindGalleryPointerPrefetch(
     clearTimer = (id) => globalThis.clearTimeout(id),
   } = options;
 
-  let cancelPendingTouch: (() => void) | null = null;
+  let stopWatchingTouch: (() => void) | null = null;
+  let cancelActiveTouch: (() => void) | null = null;
 
-  const clearPendingTouch = () => {
-    cancelPendingTouch?.();
-    cancelPendingTouch = null;
+  const clearWatch = () => {
+    stopWatchingTouch?.();
+    stopWatchingTouch = null;
+    cancelActiveTouch = null;
   };
 
-  signal.addEventListener("abort", clearPendingTouch, { once: true });
+  const cancelPendingTouch = () => {
+    cancelActiveTouch?.();
+    stopWatchingTouch = null;
+    cancelActiveTouch = null;
+  };
+
+  signal.addEventListener("abort", cancelPendingTouch, { once: true });
+
+  if (doc) {
+    doc.addEventListener(
+      "astro:before-swap",
+      () => {
+        cancelPendingTouch();
+        prefetcher.reset();
+      },
+      { signal },
+    );
+  }
 
   root.addEventListener(
     "pointerdown",
     (rawEvent) => {
       const event = rawEvent as PointerLikeEvent;
-      if (event.isPrimary === false) return;
+      if (event.isPrimary === false) {
+        cancelPendingTouch();
+        return;
+      }
       if (isSaveData()) return;
 
       const trigger = resolveTrigger(event.target);
@@ -259,28 +360,32 @@ export function bindGalleryPointerPrefetch(
       const descriptor = readDescriptor(trigger);
       if (!descriptor) return;
 
-      clearPendingTouch();
+      clearWatch();
 
-      const startPrefetch = () => {
+      const pointerType = event.pointerType ?? "mouse";
+      if (pointerType === "mouse") {
+        if ((typeof event.button === "number" && event.button !== 0) || event.ctrlKey) {
+          return;
+        }
         if (signal.aborted || isSaveData()) return;
         prefetcher.prefetch(descriptor);
         onWarmViewer?.();
-      };
-
-      const pointerType = event.pointerType ?? "mouse";
-      if (pointerType === "mouse" || pointerType === "pen") {
-        if (typeof event.button === "number" && event.button !== 0) return;
-        startPrefetch();
         return;
       }
 
-      if (pointerType !== "touch") return;
+      /* Treat pen like touch: wait 90ms before prefetching and keep watching
+         until release so scroll/drag gestures do not leave a stale prefetch. */
+      if (pointerType !== "touch" && pointerType !== "pen") return;
+      if ((typeof event.button === "number" && event.button !== 0) || event.ctrlKey) {
+        return;
+      }
 
       const pointerId = event.pointerId;
       const startX = event.clientX ?? 0;
       const startY = event.clientY ?? 0;
 
       let timerId: ReturnType<typeof setTimeout> | null = null;
+      let startedRecord: PrefetchedImageRecord | null = null;
 
       const onMove = (moveRaw: Event) => {
         const moveEv = moveRaw as PointerLikeEvent;
@@ -288,42 +393,82 @@ export function bindGalleryPointerPrefetch(
         const dx = (moveEv.clientX ?? startX) - startX;
         const dy = (moveEv.clientY ?? startY) - startY;
         if (Math.hypot(dx, dy) > moveThresholdPx) {
-          clearPendingTouch();
+          cancelPendingTouch();
         }
       };
 
-      const onCancelOrUp = (endRaw: Event) => {
-        const endEv = endRaw as PointerLikeEvent;
-        if (pointerId !== undefined && endEv.pointerId !== pointerId) return;
-        clearPendingTouch();
+      const onCancel = (cancelRaw: Event) => {
+        const cancelEv = cancelRaw as PointerLikeEvent;
+        if (pointerId !== undefined && cancelEv.pointerId !== pointerId) return;
+        cancelPendingTouch();
+      };
+
+      const onUp = (upRaw: Event) => {
+        const upEv = upRaw as PointerLikeEvent;
+        if (pointerId !== undefined && upEv.pointerId !== pointerId) return;
+        clearWatch();
       };
 
       const onScroll = () => {
-        clearPendingTouch();
+        cancelPendingTouch();
       };
 
-      const cleanup = () => {
+      const onSecondPointerDown = (downRaw: Event) => {
+        if (downRaw === rawEvent) return;
+        const downEv = downRaw as PointerLikeEvent;
+        if (
+          downEv.isPrimary === false ||
+          (pointerId !== undefined &&
+            downEv.pointerId !== undefined &&
+            downEv.pointerId !== pointerId)
+        ) {
+          cancelPendingTouch();
+        }
+      };
+
+      const stopWatching = () => {
         if (timerId !== null) {
           clearTimer(timerId);
           timerId = null;
         }
         win.removeEventListener("pointermove", onMove);
-        win.removeEventListener("pointercancel", onCancelOrUp);
-        win.removeEventListener("pointerup", onCancelOrUp);
+        win.removeEventListener("pointercancel", onCancel);
+        win.removeEventListener("pointerup", onUp);
         win.removeEventListener("scroll", onScroll);
+        win.removeEventListener("pointerdown", onSecondPointerDown);
       };
 
-      cancelPendingTouch = cleanup;
+      /* After the 90ms timer fires, keep watching until pointerup. On scroll,
+         pointercancel, >10px movement, or a second pointer, abort the
+         not-yet-adopted image and evict it so a later tap works cleanly.
+         Note: an HTTP request already sent for a rest-then-scroll cannot be
+         recalled, though aborting stops remaining transfer and clears cache. */
+      const cancelAndAbort = () => {
+        stopWatching();
+        if (startedRecord) {
+          const record = startedRecord;
+          startedRecord = null;
+          prefetcher.abort(descriptor.src, record);
+        }
+      };
+
+      stopWatchingTouch = stopWatching;
+      cancelActiveTouch = cancelAndAbort;
 
       win.addEventListener("pointermove", onMove, { passive: true });
-      win.addEventListener("pointercancel", onCancelOrUp, { passive: true });
-      win.addEventListener("pointerup", onCancelOrUp, { passive: true });
+      win.addEventListener("pointercancel", onCancel, { passive: true });
+      win.addEventListener("pointerup", onUp, { passive: true });
       win.addEventListener("scroll", onScroll, { passive: true });
+      win.addEventListener("pointerdown", onSecondPointerDown, { passive: true });
 
       timerId = setTimer(() => {
         timerId = null;
-        clearPendingTouch();
-        startPrefetch();
+        if (signal.aborted || isSaveData()) {
+          clearWatch();
+          return;
+        }
+        startedRecord = prefetcher.prefetch(descriptor);
+        onWarmViewer?.();
       }, touchDelayMs);
     },
     { passive: true, signal },

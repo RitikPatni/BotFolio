@@ -6,7 +6,10 @@ import {
   resolveElements,
   type GalleryDialogImage,
 } from "./photographyLightbox.types";
-import { galleryPrefetcher } from "./photographyPrefetch";
+import {
+  galleryPrefetcher,
+  syncAdoptedImageSizes,
+} from "./photographyPrefetch";
 
 /* Proposed motion timings from docs/redesign/motion.md section 6. */
 const EASE_SHEET = "cubic-bezier(0.32, 0.72, 0, 1)";
@@ -748,7 +751,9 @@ export function initPhotographyLightbox(
     });
 
     /* Reuse any matching prefetched HTMLImageElement directly so the browser
-       never issues a second request for the same photograph on open. */
+       does not re-fetch the same responsive candidate on open. If the real
+       lightbox width exceeds the prefetched estimate, syncAdoptedImageSizes
+       raises img.sizes so the photo upgrades cleanly instead of staying soft. */
     instance.on("contentLoad", (event) => {
       const { content } = event;
       if (content.type !== "image" || retryUrls.has(content.index)) return;
@@ -758,6 +763,7 @@ export function initPhotographyLightbox(
       if (prefetched.viewportWidth !== vw) return;
 
       event.preventDefault();
+      prefetched.adopted = true;
       const img = prefetched.img;
       img.className = "pswp__img";
       img.alt = content.data.alt ?? "";
@@ -771,10 +777,7 @@ export function initPhotographyLightbox(
 
       event.preventDefault();
       const img = prefetched.img;
-      const currentLargest = Number.parseInt(img.dataset.largestUsedSize ?? "0", 10) || 0;
-      img.dataset.largestUsedSize = String(
-        Math.max(currentLargest, prefetched.sizesWidth, content.displayedImageWidth),
-      );
+      syncAdoptedImageSizes(prefetched, content.displayedImageWidth);
 
       if (img.complete) {
         if (img.naturalWidth > 0) {

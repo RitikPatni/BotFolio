@@ -95,6 +95,7 @@ Status labels follow the approved spec: **approved** and **shipped, keep** value
 ### 6. Gallery tile to lightbox (PhotoSwipe v5)
 - **Spec status:** **Approved** (owner picked PhotoSwipe v5 on 27 Dec 2026 12:37 IST): a library is welcome where it makes things better or more maintainable; PhotoSwipe v5 (`photoswipe`) drives the `/photography` lightbox and is loaded only on `/photography`.
 - **Trigger:** Pointer tap or click on a photo tile on `/photography` opening the native `<dialog>` lightbox.
+- **Prefetching:** Primary mouse press (excluding macOS Ctrl-click and non-primary buttons) starts prefetching the responsive lightbox image and warming the viewer module immediately on `pointerdown`. Touch and pen presses wait `90ms` before starting and keep watching until `pointerup`; `scroll`, `pointercancel`, `>10px` movement, or a second (non-primary) pointer cancels the pending timer or aborts and evicts a not-yet-adopted image so a later tap works cleanly (a request already sent on the wire for a rest-then-scroll cannot be recalled). Prefetching skips `Save-Data` and keyboard activation, upgrades `img.sizes` if the real lightbox width exceeds the estimate, and releases its cache on `astro:before-swap`.
 - **Duration:**
   - Open: `200ms` zoom from the tapped thumbnail's bounding box to the lightbox image's resting box, paired with a `200ms` backdrop opacity fade (`0 -> 1`).
   - Close (source tile visible in viewport, not zoomed in): `200ms` reverse zoom back to the active photo's tile with a `200ms` backdrop opacity fade (`1 -> 0`).

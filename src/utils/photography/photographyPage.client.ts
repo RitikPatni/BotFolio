@@ -303,5 +303,6 @@ export function bindGalleryPage() {
   document.addEventListener("astro:before-swap", () => {
     activeTeardown?.();
     activeTeardown = undefined;
+    galleryPrefetcher.reset();
   });
 }
