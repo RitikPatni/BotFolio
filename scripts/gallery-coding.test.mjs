@@ -108,6 +108,23 @@ test("/photography renders newest-first gallery, undated hawk-eagles last in Bir
   const footerHtml = html.match(/<footer\b[^>]*>([\s\S]*?)<\/footer>/i)?.[1] ?? "";
   const mainText = stripTags(mainHtml);
 
+  assert.match(
+    mainHtml,
+    /<section\b[^>]*class=["'][^"']*\bgal-hero\b[^"']*["'][^>]*aria-labelledby=["']gallery-heading["'][^>]*>/i,
+    "/photography hero must keep aria-labelledby='gallery-heading'",
+  );
+  assert.doesNotMatch(
+    mainHtml,
+    /gal-hero__eyebrow/,
+    "L17: /photography must drop the small eyebrow label repeating 'Gallery' above the h1",
+  );
+  const galHeroHtml =
+    mainHtml.match(/<section\b[^>]*class=["'][^"']*\bgal-hero\b[^"']*["'][^>]*>([\s\S]*?)<\/section>/i)?.[1] ?? "";
+  assert.match(
+    galHeroHtml.trim(),
+    /^<h1\b[^>]*id=["']gallery-heading["'][^>]*>\s*Gallery\s*<\/h1>/i,
+    "L17: /photography hero must start directly with h1#gallery-heading",
+  );
   assert.match(mainHtml, /<h1\b[^>]*>\s*Gallery\s*<\/h1>/i, "/photography must have h1 Gallery");
   assert.ok(
     mainText.includes("Field notes in frames. Wildlife, birds, and macro studies from recent sessions."),
@@ -230,12 +247,48 @@ test("/coding renders approved headings, 4 engineering notes (no reading logs), 
   const footerHtml = html.match(/<footer\b[^>]*>([\s\S]*?)<\/footer>/i)?.[1] ?? "";
   const mainText = stripTags(mainHtml);
 
+  assert.match(
+    mainHtml,
+    /<section\b[^>]*class=["'][^"']*\bcoding-hero\b[^"']*["'][^>]*aria-labelledby=["']coding-heading["'][^>]*>/i,
+    "/coding hero must keep aria-labelledby='coding-heading'",
+  );
+  assert.doesNotMatch(
+    mainHtml,
+    /coding-hero__eyebrow/,
+    "L17: /coding must drop the small eyebrow label repeating 'Coding' above the h1",
+  );
+  const codingHeroHtml =
+    mainHtml.match(/<section\b[^>]*class=["'][^"']*\bcoding-hero\b[^"']*["'][^>]*>([\s\S]*?)<\/section>/i)?.[1] ?? "";
+  assert.match(
+    codingHeroHtml.trim(),
+    /^<h1\b[^>]*id=["']coding-heading["'][^>]*>\s*Coding\s*<\/h1>/i,
+    "L17: /coding hero must start directly with h1#coding-heading",
+  );
   assert.match(mainHtml, /<h1\b[^>]*>\s*Coding\s*<\/h1>/i, "/coding must have h1 Coding");
+  const expectedCodingLead =
+    "Notes on frontend work, design systems and keeping web products running.";
   assert.ok(
-    mainText.includes(
-      "Product-minded frontend engineering, design systems, and practical notes from shipping and maintaining web products.",
-    ),
-    "/coding must include approved lead copy",
+    mainText.includes(expectedCodingLead),
+    "L19: /coding must include approved lead copy",
+  );
+  assert.ok(
+    !mainText.includes("Product-minded"),
+    "L19: /coding must replace the old 'Product-minded' lead copy",
+  );
+  assert.match(
+    html,
+    /<meta\b[^>]*name=["']description["'][^>]*content=["']Notes on frontend work, design systems and keeping web products running\.["']/i,
+    "L19: /coding meta description must match approved lead copy",
+  );
+  assert.match(
+    html,
+    /<meta\b[^>]*property=["']og:description["'][^>]*content=["']Notes on frontend work, design systems and keeping web products running\.["']/i,
+    "L19: /coding og:description must match approved lead copy",
+  );
+  assert.match(
+    html,
+    /<meta\b[^>]*name=["']twitter:description["'][^>]*content=["']Notes on frontend work, design systems and keeping web products running\.["']/i,
+    "L19: /coding twitter:description must match approved lead copy",
   );
   assert.match(mainHtml, /<h2\b[^>]*>\s*Writing\s*<\/h2>/i, "/coding must have h2 Writing");
   assert.match(mainHtml, /<h2\b[^>]*>\s*Projects\s*<\/h2>/i, "/coding must have h2 Projects");
@@ -368,6 +421,11 @@ test("Gallery and lightbox press transforms are gated behind prefers-reduced-mot
     allCss,
     /\.photography__lightbox\s+:where\(a,button,\[tabindex\]\):focus-visible/,
     "Lightbox must draw a focus ring on focusable scrollable caption regions",
+  );
+  assert.doesNotMatch(
+    allCss,
+    /\.coding-hero__eyebrow\b|\.gal-hero__eyebrow\b/,
+    "L17: stale .coding-hero__eyebrow and .gal-hero__eyebrow CSS rules must be removed",
   );
 });
 
@@ -524,15 +582,27 @@ test("gallery client clears failed request timers, wires PhotoSwipe with real di
   );
 
   const motionDoc = await readFile(join(rootDir, "docs/redesign/motion.md"), "utf8");
+  const galleryMotionSection =
+    motionDoc.match(/### 6\. Gallery tile to lightbox[\s\S]*?(?=\n### |\n## |$)/)?.[0] ?? "";
   assert.match(
-    motionDoc,
+    galleryMotionSection,
     /Open:\s*`200ms`\s+zoom/,
     "motion.md must document 200ms lightbox open zoom",
   );
   assert.doesNotMatch(
-    motionDoc,
-    /Gallery tile to lightbox[\s\S]*?280ms/,
+    galleryMotionSection,
+    /280ms/,
     "motion.md must not leave stale 280ms gallery open zoom references",
+  );
+  assert.match(
+    motionDoc,
+    /L7[\s\S]*?like button[\s\S]*?240ms[\s\S]*?280ms/i,
+    "L7: motion.md must record the floating like button tap animation (240ms pop / 280ms complete) as an approved exception to the duration limit",
+  );
+  assert.match(
+    motionDoc,
+    /180ms/,
+    "L7: motion.md must include the floating like button 180ms fill progress duration from _floating-like.scss",
   );
 
   // Every gallery trigger in photography.html must expose exact lightbox image attributes matching manifest.json

@@ -120,6 +120,11 @@ Status labels follow the approved spec: **approved** and **shipped, keep** value
 - **Reduced motion:** Instant (`transition: none; transform: none;` on `:active`). Hover color/border changes still appear immediately on fine pointers so interactive feedback remains legible without movement.
 - **Keyboard behaviour:** Instant (`0ms`). `:focus-visible` outline and focus color/background states apply immediately with no transition; pressing `Enter`/`Space` does not play a scale press animation.
 - **Unsupported browser fallback:** Devices or browsers without `@media (hover: hover) and (pointer: fine)` skip hover transitions cleanly with zero sticky hover states on touch; `:active` press degrades to an instant state change if transitions are unsupported.
+- **Approved exception (L7, 27 Dec 2026 19:41 IST): Blog post floating like button.** Keeps its shipped tap animation timings above the `150ms` hover/press limit (`src/pages/blog/_floating-like.scss`):
+  - Tap pop (`.floating-like__heart--pop`, `@keyframes floating-like-pop`): `240ms` (`--ease-out`).
+  - 10-like completion pop (`.floating-like__heart--complete`, `@keyframes floating-like-complete-pop`): `280ms` (`--ease-out`; class cleared after `320ms` in `src/utils/likeButton.client.ts`).
+  - Heart fill progress (`.floating-like__button[data-like-progress-animate="true"] .floating-like__fill-window`): `180ms` (`--ease-out`).
+  - Button `:active` press scale (`scale(0.96)`) stays within the limit at `--dur-press` (`120ms`); error shake (`floating-like-shake`) is `180ms` and error status entrance (`floating-like-status-in`) is `--dur-base` (`160ms`). Under `@media (prefers-reduced-motion: reduce)`, all transitions and animations disable (`animation: none; transition: none;`) while preserving the `scaleY` heart fill transform.
 
 ## What stays still
 

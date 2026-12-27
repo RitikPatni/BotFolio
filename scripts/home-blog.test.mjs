@@ -76,6 +76,29 @@ test("Home page has approved headline, vulture artwork, featured essay, clean da
     stripTags(h1Match[1]),
     "I build thoughtful product surfaces and document nature up close, one frame at a time.",
   );
+  assert.match(
+    html,
+    /<meta\b[^>]*name=["']description["'][^>]*content=["']I build thoughtful product surfaces and document nature up close, one frame at a time\.["']/i,
+    "Home meta description must keep 'thoughtful'",
+  );
+  assert.match(
+    html,
+    /<meta\b[^>]*property=["']og:description["'][^>]*content=["']I build thoughtful product surfaces and document nature up close, one frame at a time\.["']/i,
+    "Home og:description must keep 'thoughtful'",
+  );
+  const homeOgSrc = await readFile(join(rootDir, "src/pages/og/home.png.ts"), "utf8");
+  assert.ok(
+    homeOgSrc.includes("I build thoughtful product surfaces"),
+    "Home OG card must keep 'thoughtful'",
+  );
+  assert.ok(
+    mainText.includes("building web experiences and sharing field notes"),
+    "Home About band must say 'building web experiences and sharing field notes'",
+  );
+  assert.ok(
+    !mainText.includes("building thoughtful web experiences"),
+    "Home About band must not say 'building thoughtful web experiences'",
+  );
 
   assert.ok(
     mainHtml.includes("/artwork/vulture-dark-red.svg") &&
