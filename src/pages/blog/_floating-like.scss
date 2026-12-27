@@ -46,8 +46,10 @@
     background-color var(--dur-hover) var(--ease-hover),
     transform var(--dur-press) var(--ease-out);
 
-  &:active:not(:disabled) {
-    transform: scale(0.96);
+  @media (prefers-reduced-motion: no-preference) {
+    &:active:not(:disabled) {
+      transform: scale(0.96);
+    }
   }
 
   &:disabled {
@@ -149,9 +151,17 @@
   .floating-like__heart--pop,
   .floating-like__heart--complete,
   .floating-like__fill-window,
+  .floating-like__button[data-like-progress-animate="true"] .floating-like__fill-window,
   .floating-like__button--error {
     animation: none;
     transition: none;
+  }
+
+  .floating-like__button,
+  .floating-like__heart,
+  .floating-like__heart--pop,
+  .floating-like__heart--complete,
+  .floating-like__button--error {
     transform: none;
   }
 }

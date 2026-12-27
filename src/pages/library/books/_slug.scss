@@ -215,10 +215,12 @@
   }
 }
 
-:root:not([data-input-modality="keyboard"]) {
-  .book-btn-primary:active,
-  .book-btn-secondary:active {
-    transform: scale(0.97);
+@media (prefers-reduced-motion: no-preference) {
+  :root:not([data-input-modality="keyboard"]) {
+    .book-btn-primary:active,
+    .book-btn-secondary:active {
+      transform: scale(0.97);
+    }
   }
 }
 
@@ -437,10 +439,5 @@
   .book-btn-primary,
   .book-btn-secondary {
     transition: none;
-  }
-
-  .book-btn-primary:active,
-  .book-btn-secondary:active {
-    transform: none;
   }
 }

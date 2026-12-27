@@ -62,7 +62,12 @@
 
 .primitive-button:active {
   background: var(--color-press-bg);
-  transform: scale(0.97);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .primitive-button:active {
+    transform: scale(0.97);
+  }
 }
 
 @media (hover: hover) and (pointer: fine) {
@@ -80,10 +85,6 @@
 @media (prefers-reduced-motion: reduce) {
   .primitive-button {
     transition: none;
-  }
-
-  .primitive-button:active {
-    transform: none;
   }
 }
 

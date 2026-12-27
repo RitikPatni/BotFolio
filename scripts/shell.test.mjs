@@ -228,3 +228,146 @@ test("full footer contact block includes shared screen-only no-JS-hidden email C
     );
   }
 });
+
+function collectUngatedActiveScaleRules(css) {
+  const violations = [];
+  const stack = [];
+  let i = 0;
+
+  while (i < css.length) {
+    // Skip comments
+    if (css[i] === "/" && css[i + 1] === "*") {
+      const end = css.indexOf("*/", i + 2);
+      i = end === -1 ? css.length : end + 2;
+      continue;
+    }
+
+    if (css[i] === "}") {
+      stack.pop();
+      i += 1;
+      continue;
+    }
+
+    const start = i;
+    let inString = null;
+    while (i < css.length) {
+      const ch = css[i];
+      if (inString) {
+        if (ch === "\\" && i + 1 < css.length) {
+          i += 2;
+          continue;
+        }
+        if (ch === inString) inString = null;
+        i += 1;
+        continue;
+      }
+      if (ch === '"' || ch === "'") {
+        inString = ch;
+        i += 1;
+        continue;
+      }
+      if (ch === "/" && css[i + 1] === "*") {
+        const end = css.indexOf("*/", i + 2);
+        i = end === -1 ? css.length : end + 2;
+        continue;
+      }
+      if (ch === "{" || ch === ";" || ch === "}") break;
+      i += 1;
+    }
+
+    const header = css.slice(start, i).trim();
+    if (css[i] === ";") {
+      i += 1;
+      continue;
+    }
+    if (css[i] !== "{") continue;
+
+    i += 1; // consume '{'
+    if (header.startsWith("@")) {
+      const isNestedAtRule = /^@(media|supports|layer|container|document|scope)\b/i.test(header);
+      if (isNestedAtRule) {
+        stack.push(header);
+      } else {
+        // Skip leaf at-rules (@keyframes, @font-face, @page, etc.)
+        let depth = 1;
+        while (i < css.length && depth > 0) {
+          if (css[i] === "{") depth += 1;
+          else if (css[i] === "}") depth -= 1;
+          i += 1;
+        }
+      }
+      continue;
+    }
+
+    // Style rule block: read declarations until matching '}'
+    const bodyStart = i;
+    let depth = 1;
+    while (i < css.length && depth > 0) {
+      if (css[i] === "{") depth += 1;
+      else if (css[i] === "}") depth -= 1;
+      i += 1;
+    }
+    const body = css.slice(bodyStart, i - 1);
+
+    if (
+      /:active\b/.test(header) &&
+      /transform\s*:[^;]*\bscale\(/i.test(body)
+    ) {
+      const gatedNoPreference = stack.some((at) =>
+        /prefers-reduced-motion\s*:\s*no-preference/i.test(at),
+      );
+      if (!gatedNoPreference) {
+        violations.push({ selector: header, body: body.trim(), media: [...stack] });
+      }
+    }
+  }
+
+  return violations;
+}
+
+test("M2: all :active press scale transforms are gated behind prefers-reduced-motion: no-preference", async () => {
+  const [cssFiles, htmlFiles] = await Promise.all([
+    walk(distDir, ".css"),
+    walk(distDir, ".html"),
+  ]);
+  assert.ok(cssFiles.length > 0, "Expected built CSS files in dist/");
+  const allViolations = [];
+  for (const file of cssFiles) {
+    const css = await readFile(file, "utf8");
+    for (const v of collectUngatedActiveScaleRules(css)) {
+      allViolations.push({ file, ...v });
+    }
+  }
+  const checkedInlineStyles = new Set();
+  for (const file of htmlFiles) {
+    const html = await readFile(file, "utf8");
+    for (const match of html.matchAll(/<style\b[^>]*>([\s\S]*?)<\/style>/gi)) {
+      const css = match[1];
+      if (checkedInlineStyles.has(css)) continue;
+      checkedInlineStyles.add(css);
+      for (const v of collectUngatedActiveScaleRules(css)) {
+        allViolations.push({ file, ...v });
+      }
+    }
+  }
+  assert.deepEqual(
+    allViolations,
+    [],
+    `Found :active press scale rules not gated by @media (prefers-reduced-motion: no-preference): ${JSON.stringify(allViolations, null, 2)}`,
+  );
+});
+
+test("B1: analytics script restricts tracking to production domains via data-domains", async () => {
+  for (const routeFile of ["index.html", "blog.html", "photography.html"]) {
+    const html = await readFile(join(distDir, routeFile), "utf8");
+    const scriptTag = html.match(
+      /<script\b[^>]*src=["']https:\/\/analytics\.ritikpatni\.me\/script\.js["'][^>]*>/i,
+    )?.[0];
+    assert.ok(scriptTag, `${routeFile}: expected analytics.ritikpatni.me script tag`);
+    assert.match(
+      scriptTag,
+      /\bdata-domains=["']ritikpatni\.me,www\.ritikpatni\.me["']/i,
+      `${routeFile}: analytics script must include data-domains="ritikpatni.me,www.ritikpatni.me"`,
+    );
+  }
+});

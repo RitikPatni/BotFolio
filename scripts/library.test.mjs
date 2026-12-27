@@ -249,3 +249,34 @@ test("Every removed unfinished book URL redirects to /library and is not built a
     );
   }
 });
+
+test("M4: Library language pills ignore clicks when active and allow modified/middle clicks; highlights pill stays toggleable", async () => {
+  const html = await readFile(join(distDir, "library.html"), "utf8");
+  const scripts = [...html.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/gi)].map((m) => m[1]);
+  const libScript = scripts.find((s) => s.includes("data-lang-filter"));
+  assert.ok(libScript, "Expected inline library filter script in dist/library.html");
+
+  const langBlock =
+    libScript.match(
+      /for\s*\(\s*const\s+pill\s+of\s+langPills\s*\)\s*\{\s*pill\.addEventListener\([\s\S]*?(?=hlPill\?\.addEventListener)/,
+    )?.[0] ?? "";
+  assert.ok(langBlock, "Expected langPills click handler block");
+  assert.match(
+    langBlock,
+    /event\.button\s*!==\s*0/,
+    "Library language pills must ignore non-primary (middle) clicks",
+  );
+  assert.match(
+    langBlock,
+    /pill\.hasAttribute\(\s*["']aria-current["']\s*\)/,
+    "Library language pills must not push history when clicking the already-active pill",
+  );
+
+  const hlBlock = libScript.match(/hlPill\?\.addEventListener\([\s\S]*?\}\s*,\s*\{/)?.[0] ?? "";
+  assert.ok(hlBlock, "Expected hlPill click handler block");
+  assert.doesNotMatch(
+    hlBlock,
+    /hasAttribute\(\s*["']aria-current["']\s*\)/,
+    "Highlights filter pill is a toggle and must still turn off when active",
+  );
+});

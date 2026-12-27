@@ -241,10 +241,12 @@
   }
 }
 
-:root:not([data-input-modality="keyboard"]) {
-  .home-cta:active,
-  .home-route-link:active {
-    transform: scale(0.97);
+@media (prefers-reduced-motion: no-preference) {
+  :root:not([data-input-modality="keyboard"]) {
+    .home-cta:active,
+    .home-route-link:active {
+      transform: scale(0.97);
+    }
   }
 }
 
@@ -1467,10 +1469,5 @@
   .home-library-row,
   .home-library-row__title {
     transition: none;
-  }
-
-  .home-cta:active,
-  .home-route-link:active {
-    transform: none;
   }
 }

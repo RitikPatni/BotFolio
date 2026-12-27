@@ -181,12 +181,14 @@
   }
 }
 
-:root:not([data-input-modality="keyboard"]) {
-  .lib-btn-primary:active,
-  .lib-btn-secondary:active,
-  .filter-pill:active,
-  .book-notes-link:active {
-    transform: scale(0.97);
+@media (prefers-reduced-motion: no-preference) {
+  :root:not([data-input-modality="keyboard"]) {
+    .lib-btn-primary:active,
+    .lib-btn-secondary:active,
+    .filter-pill:active,
+    .book-notes-link:active {
+      transform: scale(0.97);
+    }
   }
 }
 
@@ -917,12 +919,5 @@
   .book-notes-link,
   .note-hl-title a {
     transition: none;
-  }
-
-  .lib-btn-primary:active,
-  .lib-btn-secondary:active,
-  .filter-pill:active,
-  .book-notes-link:active {
-    transform: none;
   }
 }

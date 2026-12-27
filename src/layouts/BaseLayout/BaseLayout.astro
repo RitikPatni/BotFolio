@@ -348,6 +348,7 @@ const copyrightYear = siteUpdatedDate.getUTCFullYear();
       defer
       src={import.meta.env.PUBLIC_UMAMI_SRC ?? "https://analytics.ritikpatni.me/script.js"}
       data-website-id={import.meta.env.PUBLIC_UMAMI_WEBSITE_ID ?? "96ca963d-523d-4e55-bdc4-213c1db18659"}
+      data-domains={import.meta.env.PUBLIC_UMAMI_DOMAINS ?? "ritikpatni.me,www.ritikpatni.me"}
     ></script>
     <slot name="head" />
   </head>

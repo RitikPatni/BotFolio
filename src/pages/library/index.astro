@@ -637,8 +637,17 @@ const initialVisibleNotes = 6;
           pill.addEventListener(
             "click",
             (event) => {
-              if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+              if (
+                event.button !== 0 ||
+                event.metaKey ||
+                event.ctrlKey ||
+                event.shiftKey ||
+                event.altKey
+              ) {
+                return;
+              }
               event.preventDefault();
+              if (pill.hasAttribute("aria-current")) return;
               const cur = readState();
               navigateState({ ...cur, lang: pill.dataset.langFilter || "all" });
             },

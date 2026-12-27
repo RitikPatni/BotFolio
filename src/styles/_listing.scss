@@ -701,11 +701,13 @@
   }
 }
 
-:root:not([data-input-modality="keyboard"]) {
-  .listing-page .listing-filter-pill:active,
-  .listing-page .listing-chip:active,
-  .listing-page .listing-btn:active {
-    transform: scale(0.97);
+@media (prefers-reduced-motion: no-preference) {
+  :root:not([data-input-modality="keyboard"]) {
+    .listing-page .listing-filter-pill:active,
+    .listing-page .listing-chip:active,
+    .listing-page .listing-btn:active {
+      transform: scale(0.97);
+    }
   }
 }
 
@@ -721,12 +723,6 @@
     .listing-inline-action,
     .listing-btn {
       transition: none;
-    }
-
-    .listing-filter-pill:active,
-    .listing-chip:active,
-    .listing-btn:active {
-      transform: none;
     }
   }
 }

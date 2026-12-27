@@ -10,6 +10,10 @@ import {
   galleryPrefetcher,
   syncAdoptedImageSizes,
 } from "./photographyPrefetch";
+import {
+  buildRetryImageSource,
+  type RetryImageSource,
+} from "./photographyRetry";
 
 /* Proposed motion timings from docs/redesign/motion.md section 6. */
 const EASE_SHEET = "cubic-bezier(0.32, 0.72, 0, 1)";
@@ -128,7 +132,8 @@ export function initPhotographyLightbox(
   let isClosingAnimated = false;
   let ignoredCloseEvents = 0;
   let focusRetryOnNextError = false;
-  const retryUrls = new Map<number, string>();
+  let retrySeq = 0;
+  const retrySources = new Map<number, RetryImageSource>();
 
   const state = {
     activeIndex: 0,
@@ -557,7 +562,7 @@ export function initPhotographyLightbox(
 
   const getSlideData = (index: number): SlideData => {
     const item = images[index];
-    const retrySrc = retryUrls.get(index);
+    const retrySource = retrySources.get(index);
     const trigger = triggerFor(index);
     const thumbImg = trigger?.querySelector<HTMLImageElement>("img");
     const liveThumb =
@@ -566,8 +571,8 @@ export function initPhotographyLightbox(
         : undefined;
 
     return {
-      src: retrySrc ?? item.src,
-      srcset: retrySrc ? "" : item.srcSet,
+      src: retrySource ? retrySource.src : item.src,
+      srcset: retrySource ? retrySource.srcSet : item.srcSet,
       msrc: liveThumb ?? item.thumbSrc,
       width: item.width,
       height: item.height,
@@ -756,7 +761,7 @@ export function initPhotographyLightbox(
        raises img.sizes so the photo upgrades cleanly instead of staying soft. */
     instance.on("contentLoad", (event) => {
       const { content } = event;
-      if (content.type !== "image" || retryUrls.has(content.index)) return;
+      if (content.type !== "image" || retrySources.has(content.index)) return;
       const prefetched = galleryPrefetcher.get(content.data.src);
       if (!prefetched || prefetched.img.parentNode) return;
       const vw = lightboxShell.clientWidth || window.innerWidth;
@@ -1026,9 +1031,10 @@ export function initPhotographyLightbox(
       if (!item) return;
       closeButton.focus({ preventScroll: true });
       focusRetryOnNextError = true;
-      retryUrls.set(
+      retrySeq += 1;
+      retrySources.set(
         state.activeIndex,
-        `${item.src}${item.src.includes("?") ? "&" : "?"}retry=${Date.now()}`,
+        buildRetryImageSource(item, `${Date.now()}-${retrySeq}`),
       );
       errorElement.hidden = true;
       loadingElement.hidden = false;
