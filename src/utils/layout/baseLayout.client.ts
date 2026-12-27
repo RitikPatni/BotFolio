@@ -4,10 +4,6 @@ import { acquireScrollLock, releaseScrollLock } from "./scrollLock.client";
 
 const storageKey = "rp-theme";
 
-interface BaseLayoutInitOptions {
-  animateReveals?: boolean;
-}
-
 const readStoredTheme = (): "light" | "dark" | null => {
   try {
     const saved = localStorage.getItem(storageKey);
@@ -25,6 +21,10 @@ const applyTheme = (theme: "light" | "dark") => {
   document
     .querySelectorAll<HTMLMetaElement>('meta[name="theme-color"]')
     .forEach((meta) => meta.setAttribute("content", THEME_COLORS[theme]));
+  const darkMedia = theme === "dark" ? "all" : "not all";
+  document
+    .querySelectorAll<HTMLSourceElement>("picture source[data-theme-dark-source]")
+    .forEach((source) => source.setAttribute("media", darkMedia));
 };
 
 /* Atomic flip: suspend transitions for two frames so surfaces and text swap together. */
@@ -517,7 +517,7 @@ const bindHeaderHeight = () => {
   observedHeader = header;
 };
 
-export function initBaseLayoutClient(_options: BaseLayoutInitOptions = {}) {
+export function initBaseLayoutClient() {
   const shell = document.querySelector<HTMLElement>("[data-page-shell]");
 
   if (!shell) {

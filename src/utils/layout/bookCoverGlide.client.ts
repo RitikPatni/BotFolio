@@ -8,6 +8,10 @@
    keyboard activation, reduced motion, browser swipe Back, and unsupported
    browsers. Interruptible on rapid taps and fast Back/Forward. */
 
+import { syncLibraryFilterOnDocument } from "../library/libraryFilter.js";
+
+export { syncLibraryFilterOnDocument };
+
 type CoverGlideDirection = "open" | "back";
 
 interface PendingCoverGlide {
@@ -19,7 +23,6 @@ interface PendingCoverGlide {
   viewTransition?: ViewTransition;
 }
 
-const VALID_LANGS = new Set(["all", "en", "hi"]);
 const EASE_MORPH = "cubic-bezier(0.22, 1, 0.36, 1)";
 const EASE_FADE = "cubic-bezier(0.22, 1, 0.36, 1)";
 
@@ -116,83 +119,6 @@ const resetGlide = () => {
   cancelActiveAnimations();
   clearCoverNames(document);
   document.documentElement.removeAttribute("data-cover-glide");
-};
-
-/* Pre-apply /library?lang=...&highlights=1&notes=all onto incoming document BEFORE
-   swap so Back navigation restores filters with zero flash and exact thumb geometry. */
-export const syncLibraryFilterOnDocument = (doc: Document, url: URL) => {
-  const root = doc.querySelector<HTMLElement>("[data-library-root]");
-  if (!root) return;
-
-  const rawLang = url.searchParams.get("lang") || "all";
-  const lang = VALID_LANGS.has(rawLang) ? rawLang : "all";
-  const onlyHighlights = url.searchParams.get("highlights") === "1";
-  const showAllNotes = url.searchParams.get("notes") === "all";
-
-  const rows = [...root.querySelectorAll<HTMLElement>("[data-book-row]")];
-  const yearGroups = [...root.querySelectorAll<HTMLElement>("[data-book-year]")];
-  const emptyBox = root.querySelector<HTMLElement>("[data-library-empty]");
-
-  let visibleCount = 0;
-  for (const row of rows) {
-    const matchesLang =
-      lang === "all" ||
-      (lang === "en" && row.dataset.bookLang === "english") ||
-      (lang === "hi" && row.dataset.bookLang === "hindi");
-    const matchesHl = !onlyHighlights || row.dataset.bookHasHighlights === "true";
-    const visible = matchesLang && matchesHl;
-    row.hidden = !visible;
-    if (visible) visibleCount += 1;
-  }
-
-  for (const group of yearGroups) {
-    const count = group.querySelectorAll("[data-book-row]:not([hidden])").length;
-    group.hidden = count === 0;
-    const countEl = group.querySelector<HTMLElement>("[data-year-count]");
-    if (countEl) {
-      countEl.textContent = `${count} ${count === 1 ? "book" : "books"}`;
-    }
-  }
-
-  if (emptyBox) emptyBox.hidden = visibleCount > 0;
-
-  root.querySelectorAll<HTMLAnchorElement>("[data-lang-filter]").forEach((pill) => {
-    const active = pill.dataset.langFilter === lang;
-    pill.classList.toggle("is-active", active);
-    if (active) pill.setAttribute("aria-current", "true");
-    else pill.removeAttribute("aria-current");
-
-    const nextUrl = new URL("/library", url.origin);
-    if (pill.dataset.langFilter && pill.dataset.langFilter !== "all") {
-      nextUrl.searchParams.set("lang", pill.dataset.langFilter);
-    }
-    if (onlyHighlights) nextUrl.searchParams.set("highlights", "1");
-    if (showAllNotes) nextUrl.searchParams.set("notes", "all");
-    pill.href = nextUrl.pathname + nextUrl.search;
-  });
-
-  const hlPill = root.querySelector<HTMLAnchorElement>("[data-highlights-filter]");
-  if (hlPill) {
-    hlPill.classList.toggle("is-active", onlyHighlights);
-    if (onlyHighlights) hlPill.setAttribute("aria-current", "true");
-    else hlPill.removeAttribute("aria-current");
-
-    const nextUrl = new URL("/library", url.origin);
-    if (lang !== "all") nextUrl.searchParams.set("lang", lang);
-    if (!onlyHighlights) nextUrl.searchParams.set("highlights", "1");
-    if (showAllNotes) nextUrl.searchParams.set("notes", "all");
-    hlPill.href = nextUrl.pathname + nextUrl.search;
-  }
-
-  // Reading notes progressive disclosure
-  const noteRows = [...root.querySelectorAll<HTMLElement>("[data-note-row]")];
-  const notesToggleWrap = root.querySelector<HTMLElement>("[data-notes-toggle-wrap]");
-  if (noteRows.length > 6) {
-    noteRows.forEach((row, index) => {
-      row.hidden = !showAllNotes && index >= 6;
-    });
-    if (notesToggleWrap) notesToggleWrap.hidden = showAllNotes;
-  }
 };
 
 export function bindBookCoverGlide() {

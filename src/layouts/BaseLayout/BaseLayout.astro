@@ -12,7 +12,6 @@ import schibstedLatinUrl from "@fontsource-variable/schibsted-grotesk/files/schi
 import ebGaramondLatinUrl from "@fontsource/eb-garamond/files/eb-garamond-latin-400-normal.woff2?url";
 import "../../styles/global.scss";
 import "./BaseLayout.scss";
-import { execSync } from "node:child_process";
 import {
   SITE_CONFIG,
   NAV_LINKS,
@@ -21,6 +20,7 @@ import {
   MOBILE_FOOTER_LINKS,
 } from "../../config/site";
 import { formatDisplayDate, isoDate } from "../../utils/date";
+import { getSiteUpdatedDate } from "../../utils/siteUpdated";
 import { ClientRouter } from "astro:transitions";
 import UiIcon from "../../components/UiIcon.astro";
 import SearchShortcut from "../../components/search/SearchShortcut.astro";
@@ -79,16 +79,7 @@ const isNavLinkActive = (href: string) =>
 const canonicalUrl = new URL(path, Astro.site).toString();
 const imageUrl = new URL(image, Astro.site).toString();
 
-let siteUpdatedDate = new Date();
-try {
-  const gitIso = execSync("git log -1 --format=%cI", {
-    encoding: "utf8",
-    stdio: ["ignore", "pipe", "ignore"],
-  }).trim();
-  if (gitIso) siteUpdatedDate = new Date(gitIso);
-} catch {
-  // Shallow or git-less build environments fall back to build time.
-}
+const siteUpdatedDate = getSiteUpdatedDate();
 const siteUpdatedLabel = formatDisplayDate(siteUpdatedDate);
 const siteUpdatedIso = isoDate(siteUpdatedDate);
 const copyrightYear = siteUpdatedDate.getUTCFullYear();
@@ -188,9 +179,19 @@ const copyrightYear = siteUpdatedDate.getUTCFullYear();
               const img = event.target;
               if (
                 img instanceof HTMLImageElement &&
+                img.dataset.brokenHandled !== "true" &&
                 img.closest(".slug__content, .slug-prose, .prose")
               ) {
+                img.dataset.brokenHandled = "true";
+                const alt = img.getAttribute("alt")?.trim() ?? "";
                 img.style.display = "none";
+                if (alt) {
+                  const fallback = document.createElement("span");
+                  fallback.className = "broken-img-fallback";
+                  fallback.setAttribute("data-broken-img-fallback", "");
+                  fallback.textContent = alt;
+                  img.insertAdjacentElement("afterend", fallback);
+                }
               }
             },
             true,
@@ -202,7 +203,9 @@ const copyrightYear = siteUpdatedDate.getUTCFullYear();
           const syncDiagramSources = (doc, theme) => {
             const media = theme === "dark" ? "all" : "not all";
             doc
-              .querySelectorAll('.slug-prose picture source[srcset*=".dark."]')
+              .querySelectorAll(
+                '.slug-prose picture source[srcset*=".dark."], picture source[data-theme-dark-source]',
+              )
               .forEach((source) => {
                 source.setAttribute("media", media);
               });
@@ -684,12 +687,12 @@ const copyrightYear = siteUpdatedDate.getUTCFullYear();
       import { initBaseLayoutClient } from "../../utils/layout/baseLayout.client";
       import { loadPageviews } from "../../utils/layout/pageviews.client";
 
-      initBaseLayoutClient({ animateReveals: true });
+      initBaseLayoutClient();
       document.addEventListener("DOMContentLoaded", () => {
-        initBaseLayoutClient({ animateReveals: true });
+        initBaseLayoutClient();
       });
       document.addEventListener("astro:page-load", () => {
-        initBaseLayoutClient({ animateReveals: false });
+        initBaseLayoutClient();
         void loadPageviews();
       });
     </script>

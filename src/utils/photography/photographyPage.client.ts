@@ -65,8 +65,10 @@ function bindCategoryNav(root: HTMLElement, signal: AbortSignal) {
     }
   };
 
-  /* Measure live sticky header + category bar height so anchor scroll targets,
-     sticky bar offset, and active-section highlighting stay accurate at 200% text. */
+  /* Measure live sticky header + category bar height on load, resize, and link
+     activation so anchor scroll targets, sticky bar offset, and active-section
+     highlighting stay accurate at 200% text without forcing layout on scroll. */
+  let stickyTotal = 70;
   const measureStickyHeights = () => {
     const headerH = header?.offsetHeight ?? 70;
     const barSticky =
@@ -74,11 +76,11 @@ function bindCategoryNav(root: HTMLElement, signal: AbortSignal) {
     const barH = barSticky ? catBar.offsetHeight : 0;
     document.documentElement.style.setProperty("--header-h", `${headerH}px`);
     root.style.setProperty("--gal-bar-h", `${barH}px`);
-    return { headerH, barH, total: headerH + barH };
+    stickyTotal = headerH + barH;
+    return { headerH, barH, total: stickyTotal };
   };
 
   const syncActiveFromScroll = () => {
-    const { total } = measureStickyHeights();
     const atBottom =
       window.scrollY > 0 &&
       window.scrollY + window.innerHeight >=
@@ -88,7 +90,7 @@ function bindCategoryNav(root: HTMLElement, signal: AbortSignal) {
       return;
     }
 
-    const threshold = total + 40;
+    const threshold = stickyTotal + 40;
     let currentId = sections[0].id;
     for (const sec of sections) {
       if (sec.getBoundingClientRect().top <= threshold) {
@@ -109,6 +111,16 @@ function bindCategoryNav(root: HTMLElement, signal: AbortSignal) {
     });
   };
 
+  let resizeRafId = 0;
+  const scheduleResize = () => {
+    if (resizeRafId) return;
+    resizeRafId = window.requestAnimationFrame(() => {
+      resizeRafId = 0;
+      measureStickyHeights();
+      syncActiveFromScroll();
+    });
+  };
+
   for (const link of links) {
     link.addEventListener(
       "click",
@@ -122,16 +134,18 @@ function bindCategoryNav(root: HTMLElement, signal: AbortSignal) {
   }
 
   window.addEventListener("scroll", scheduleSync, { passive: true, signal });
-  window.addEventListener("resize", scheduleSync, { passive: true, signal });
+  window.addEventListener("resize", scheduleResize, { passive: true, signal });
   window.addEventListener("hashchange", scheduleSync, { signal });
   signal.addEventListener(
     "abort",
     () => {
       if (rafId) window.cancelAnimationFrame(rafId);
+      if (resizeRafId) window.cancelAnimationFrame(resizeRafId);
     },
     { once: true },
   );
 
+  measureStickyHeights();
   syncActiveFromScroll();
 }
 

@@ -15,6 +15,7 @@ import {
   istYear,
 } from "../../utils/date";
 import { slugOf } from "../../utils/slug";
+import libraryFilterRaw from "../../utils/library/libraryFilter.js?raw";
 import "./_library.scss";
 
 const currentBook = getCurrentBook();
@@ -105,6 +106,98 @@ const featuredTitleDeva = isDevanagari(featuredTitle);
 const featuredAuthorDeva = isDevanagari(featuredAuthor);
 
 const initialVisibleNotes = 6;
+const libraryFilterInlineSource = libraryFilterRaw.replace(/\bexport\s+/g, "");
+const libraryInlineScript = `(() => {
+  ${libraryFilterInlineSource}
+  const root = document.querySelector("[data-library-root]");
+  if (!root) return;
+
+  window.__rpLibraryAbort?.abort();
+  const controller = new AbortController();
+  window.__rpLibraryAbort = controller;
+  document.addEventListener("astro:before-swap", () => controller.abort(), {
+    once: true,
+    signal: controller.signal,
+  });
+
+  const langPills = [...root.querySelectorAll("[data-lang-filter]")];
+  const hlPill = root.querySelector("[data-highlights-filter]");
+  const notesToggleBtn = root.querySelector("[data-notes-toggle]");
+
+  const syncCurrent = (announce) => {
+    syncLibraryFilterOnDocument(document, new URL(window.location.href), { announce });
+  };
+
+  const navigateState = (nextState) => {
+    window.history.pushState(
+      { ...window.history.state },
+      "",
+      buildLibraryFilterUrl(nextState, window.location.origin),
+    );
+    syncCurrent(true);
+  };
+
+  for (const pill of langPills) {
+    pill.addEventListener(
+      "click",
+      (event) => {
+        if (
+          event.button !== 0 ||
+          event.metaKey ||
+          event.ctrlKey ||
+          event.shiftKey ||
+          event.altKey
+        ) {
+          return;
+        }
+        event.preventDefault();
+        if (pill.hasAttribute("aria-current")) return;
+        const cur = readLibraryFilterState(new URL(window.location.href));
+        navigateState({ ...cur, lang: pill.dataset.langFilter || "all" });
+      },
+      { signal: controller.signal },
+    );
+  }
+
+  hlPill?.addEventListener(
+    "click",
+    (event) => {
+      if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+      event.preventDefault();
+      const cur = readLibraryFilterState(new URL(window.location.href));
+      navigateState({ ...cur, highlights: !cur.highlights });
+    },
+    { signal: controller.signal },
+  );
+
+  root.querySelector("[data-library-reset]")?.addEventListener(
+    "click",
+    (event) => {
+      if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+      event.preventDefault();
+      const cur = readLibraryFilterState(new URL(window.location.href));
+      navigateState({ ...cur, lang: "all", highlights: false });
+    },
+    { signal: controller.signal },
+  );
+
+  notesToggleBtn?.addEventListener(
+    "click",
+    (event) => {
+      if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+      event.preventDefault();
+      const cur = readLibraryFilterState(new URL(window.location.href));
+      navigateState({ ...cur, notesAll: true });
+    },
+    { signal: controller.signal },
+  );
+
+  window.addEventListener("popstate", () => syncCurrent(true), {
+    signal: controller.signal,
+  });
+
+  syncCurrent(false);
+})();`;
 ---
 
 <BaseLayout
@@ -533,167 +626,6 @@ const initialVisibleNotes = 6;
     </section>
 
     {/* Synchronous post-list URL filter & notes sync (runs after rows exist, before first paint). */}
-    <script is:inline data-astro-rerun>
-      (() => {
-        const root = document.querySelector("[data-library-root]");
-        if (!root) return;
-
-        window.__rpLibraryAbort?.abort();
-        const controller = new AbortController();
-        window.__rpLibraryAbort = controller;
-        document.addEventListener("astro:before-swap", () => controller.abort(), {
-          once: true,
-          signal: controller.signal,
-        });
-
-        const VALID_LANGS = new Set(["all", "en", "hi"]);
-        const INITIAL_NOTES = 6;
-        const rows = [...root.querySelectorAll("[data-book-row]")];
-        const yearGroups = [...root.querySelectorAll("[data-book-year]")];
-        const emptyBox = root.querySelector("[data-library-empty]");
-        const statusEl = root.querySelector("[data-library-status]");
-        const langPills = [...root.querySelectorAll("[data-lang-filter]")];
-        const hlPill = root.querySelector("[data-highlights-filter]");
-        const noteRows = [...root.querySelectorAll("[data-note-row]")];
-        const notesToggleWrap = root.querySelector("[data-notes-toggle-wrap]");
-        const notesToggleBtn = root.querySelector("[data-notes-toggle]");
-
-        const readState = () => {
-          const params = new URL(window.location.href).searchParams;
-          const rawLang = params.get("lang") || "all";
-          return {
-            lang: VALID_LANGS.has(rawLang) ? rawLang : "all",
-            highlights: params.get("highlights") === "1",
-            notesAll: params.get("notes") === "all",
-          };
-        };
-
-        const buildUrl = (state) => {
-          const url = new URL("/library", window.location.origin);
-          if (state.lang !== "all") url.searchParams.set("lang", state.lang);
-          if (state.highlights) url.searchParams.set("highlights", "1");
-          if (state.notesAll) url.searchParams.set("notes", "all");
-          return url.pathname + url.search;
-        };
-
-        const apply = (state, announce) => {
-          let visibleCount = 0;
-          for (const row of rows) {
-            const matchesLang =
-              state.lang === "all" ||
-              (state.lang === "en" && row.dataset.bookLang === "english") ||
-              (state.lang === "hi" && row.dataset.bookLang === "hindi");
-            const matchesHl = !state.highlights || row.dataset.bookHasHighlights === "true";
-            const show = matchesLang && matchesHl;
-            row.hidden = !show;
-            if (show) visibleCount += 1;
-          }
-
-          for (const group of yearGroups) {
-            const count = group.querySelectorAll("[data-book-row]:not([hidden])").length;
-            group.hidden = count === 0;
-            const countEl = group.querySelector("[data-year-count]");
-            if (countEl) countEl.textContent = `${count} ${count === 1 ? "book" : "books"}`;
-          }
-
-          if (emptyBox) emptyBox.hidden = visibleCount > 0;
-
-          for (const pill of langPills) {
-            const active = pill.dataset.langFilter === state.lang;
-            pill.classList.toggle("is-active", active);
-            if (active) pill.setAttribute("aria-current", "true");
-            else pill.removeAttribute("aria-current");
-            pill.href = buildUrl({ ...state, lang: pill.dataset.langFilter || "all" });
-          }
-
-          if (hlPill) {
-            hlPill.classList.toggle("is-active", state.highlights);
-            if (state.highlights) hlPill.setAttribute("aria-current", "true");
-            else hlPill.removeAttribute("aria-current");
-            hlPill.href = buildUrl({ ...state, highlights: !state.highlights });
-          }
-
-          if (noteRows.length > INITIAL_NOTES) {
-            noteRows.forEach((row, idx) => {
-              row.hidden = !state.notesAll && idx >= INITIAL_NOTES;
-            });
-            if (notesToggleWrap) notesToggleWrap.hidden = state.notesAll;
-            if (notesToggleBtn) {
-              notesToggleBtn.href = buildUrl({ ...state, notesAll: true });
-            }
-          }
-
-          if (announce && statusEl) {
-            statusEl.textContent = `Showing ${visibleCount} ${visibleCount === 1 ? "book" : "books"}.`;
-          }
-        };
-
-        const navigateState = (nextState) => {
-          window.history.pushState({ ...window.history.state }, "", buildUrl(nextState));
-          apply(nextState, true);
-        };
-
-        for (const pill of langPills) {
-          pill.addEventListener(
-            "click",
-            (event) => {
-              if (
-                event.button !== 0 ||
-                event.metaKey ||
-                event.ctrlKey ||
-                event.shiftKey ||
-                event.altKey
-              ) {
-                return;
-              }
-              event.preventDefault();
-              if (pill.hasAttribute("aria-current")) return;
-              const cur = readState();
-              navigateState({ ...cur, lang: pill.dataset.langFilter || "all" });
-            },
-            { signal: controller.signal },
-          );
-        }
-
-        hlPill?.addEventListener(
-          "click",
-          (event) => {
-            if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
-            event.preventDefault();
-            const cur = readState();
-            navigateState({ ...cur, highlights: !cur.highlights });
-          },
-          { signal: controller.signal },
-        );
-
-        root.querySelector("[data-library-reset]")?.addEventListener(
-          "click",
-          (event) => {
-            if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
-            event.preventDefault();
-            const cur = readState();
-            navigateState({ ...cur, lang: "all", highlights: false });
-          },
-          { signal: controller.signal },
-        );
-
-        notesToggleBtn?.addEventListener(
-          "click",
-          (event) => {
-            if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
-            event.preventDefault();
-            const cur = readState();
-            navigateState({ ...cur, notesAll: true });
-          },
-          { signal: controller.signal },
-        );
-
-        window.addEventListener("popstate", () => apply(readState(), true), {
-          signal: controller.signal,
-        });
-
-        apply(readState(), false);
-      })();
-    </script>
+    <script is:inline data-astro-rerun set:html={libraryInlineScript} />
   </div>
 </BaseLayout>

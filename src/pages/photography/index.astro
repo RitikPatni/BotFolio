@@ -112,11 +112,11 @@ const totalImages = visibleCategories.reduce(
   0,
 );
 
-const TILE_WIDTHS = [360, 560, 720, 1080];
+const TILE_WIDTHS = [360, 560, 720, 1080, 1600];
 const TILE_QUALITY = 72;
 
 const sizesForRatio = (ratio: number) =>
-  `(max-width: 44rem) calc(100vw - 54px), (max-width: 64rem) ${Math.min(704, Math.ceil(ratio * 320))}px, ${Math.min(640, Math.ceil(ratio * 360))}px`;
+  `(max-width: 44rem) calc(100vw - 54px), (max-width: 64rem) ${Math.min(704, Math.ceil(ratio * 400))}px, ${Math.min(900, Math.ceil(ratio * 500))}px`;
 
 /* Preload only the LCP candidate (first frame) so Slow 4G mobile hits <= 2500ms. */
 const firstImage = visibleCategories[0]?.images[0];
@@ -240,6 +240,7 @@ const pageLead =
                     data-gallery-height={String(image.lightboxHeight)}
                     aria-haspopup="dialog"
                     aria-label={`Open ${image.title} in gallery view`}
+                    aria-describedby={`shot-desc-${image.slug}`}
                   >
                     <span class="aperture">
                       <span class="brk brk-tl" aria-hidden="true"></span>
@@ -262,6 +263,9 @@ const pageLead =
                       </span>
                     </span>
                   </button>
+                  <span class="visually-hidden" id={`shot-desc-${image.slug}`}>
+                    {image.alt}
+                  </span>
 
                   <div class="tile-cap">
                     <div
