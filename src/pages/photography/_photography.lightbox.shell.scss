@@ -63,6 +63,7 @@
   block-size: 100%;
   display: flex;
   flex-direction: column;
+  container-type: size;
 }
 
 /* Top bar: counter, hash, and 44x44 bordered controls. */
@@ -511,6 +512,59 @@
 
   .photography__lightbox-title {
     font-size: 1.25rem;
+  }
+}
+
+/* Short-height guard (landscape phones and short viewports at 200% text):
+   keep topbar compact and cap caption with vertical scroll so the stage
+   always keeps ample room for the photograph. */
+@container (max-height: 28em) {
+  .photography__lightbox-topbar {
+    gap: 6px;
+    padding: calc(6px + env(safe-area-inset-top, 0px)) 8px 6px;
+    justify-content: space-between;
+  }
+
+  .photography__lightbox-pager {
+    inline-size: auto;
+    gap: 6px;
+  }
+
+  .photography__lightbox-actions {
+    gap: 6px;
+  }
+
+  .photography__lightbox-counter {
+    padding: 0 8px;
+  }
+
+  .photography__lightbox-hash {
+    display: none;
+  }
+
+  .photography__lightbox-stage {
+    padding: 8px 72px;
+  }
+
+  .photography__lightbox-caption {
+    gap: 4px 12px;
+    max-block-size: min(26dvh, 120px);
+    padding: 6px 10px calc(6px + env(safe-area-inset-bottom, 0px));
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    touch-action: pan-y;
+  }
+
+  .photography__lightbox-caption-meta {
+    gap: 2px 10px;
+  }
+}
+
+@media (max-width: 47.99rem) {
+  @container (max-height: 28em) {
+    .photography__lightbox-stage {
+      padding: 8px;
+    }
   }
 }
 

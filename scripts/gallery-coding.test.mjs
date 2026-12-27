@@ -351,6 +351,16 @@ test("Gallery and lightbox press transforms are gated behind prefers-reduced-mot
   );
   assert.match(
     allCss,
+    /@container\s*\((?:max-height:\s*28em|height\s*<=\s*28em)\)/,
+    "Lightbox shell must include short-height container guard so photo stays visible at 200% text and phone landscape",
+  );
+  assert.match(
+    allCss,
+    /\.cat-link\.is-current:after\{[^}]*inset-block-end:max\(2px,\s*50%\s*-\s*\.?85em\)/,
+    "Active category underline must track text height via em rather than fixed rem",
+  );
+  assert.match(
+    allCss,
     /\.col-head\s+\.col-title\{[^}]*font-family:var\(--font-mono\)/,
     "Coding section labels must outrank :root h2 with IBM Plex Mono",
   );

@@ -97,7 +97,7 @@
   align-items: center;
   gap: 0.375rem;
   min-block-size: var(--spacing-target);
-  padding: 0 0.625rem;
+  padding: 0.25em 0.625rem;
   border-radius: var(--radius-xs);
   font-family: var(--font-mono);
   font-size: 0.875rem;
@@ -115,7 +115,7 @@
       content: "";
       position: absolute;
       inset-inline: 0.5rem;
-      inset-block-end: 0.5rem;
+      inset-block-end: max(2px, calc(50% - 0.85em));
       block-size: 2px;
       background: var(--color-accent);
     }
@@ -638,6 +638,10 @@
 
 /* Compact tier (<= 19.5em container: 320px at 100% AND 390px at 125%-200% text) */
 @container (max-width: 19.5em) {
+  .cat-bar {
+    position: static;
+  }
+
   .gal-hero {
     .gal-hero__title {
       font-size: 2rem;

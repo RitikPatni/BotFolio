@@ -64,7 +64,9 @@ function bindCategoryNav(root: HTMLElement, signal: AbortSignal) {
      sticky bar offset, and active-section highlighting stay accurate at 200% text. */
   const measureStickyHeights = () => {
     const headerH = header?.offsetHeight ?? 70;
-    const barH = catBar?.offsetHeight ?? 56;
+    const barSticky =
+      catBar !== null && window.getComputedStyle(catBar).position === "sticky";
+    const barH = barSticky ? catBar.offsetHeight : 0;
     document.documentElement.style.setProperty("--header-h", `${headerH}px`);
     root.style.setProperty("--gal-bar-h", `${barH}px`);
     return { headerH, barH, total: headerH + barH };
