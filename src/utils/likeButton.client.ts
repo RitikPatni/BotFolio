@@ -32,8 +32,6 @@ type FailureState = {
   remainingMs: number;
   startedAt: number;
   paused: boolean;
-  lastTouchAt: number;
-  cleanup: () => void;
 };
 const EMPTY_PERSONAL_STATE: PersonalState = { count: 0, lastAcceptedAt: 0 };
 const fallbackMine = new Map<string, PersonalState>();
@@ -303,11 +301,15 @@ function onFailurePointerMove(event: Event): void {
   if (typeof clientX !== "number" || typeof clientY !== "number") return;
   for (const state of Array.from(failureStates.values())) {
     const rect = state.hint.getBoundingClientRect?.();
-    if (!rect || rect.width <= 0 || rect.height <= 0) continue;
-    const inside = clientX >= rect.left
+    const inside = Boolean(
+      rect
+      && rect.width > 0
+      && rect.height > 0
+      && clientX >= rect.left
       && clientX <= rect.right
       && clientY >= rect.top
-      && clientY <= rect.bottom;
+      && clientY <= rect.bottom
+    );
     if (inside) pauseLikeFailure(state);
     else resumeLikeFailure(state);
   }
@@ -339,7 +341,6 @@ function dismissLikeFailure(button: HTMLButtonElement): void {
       window.clearTimeout(existing.timer);
       existing.timer = null;
     }
-    existing.cleanup();
     failureStates.delete(button);
     if (failureStates.size === 0) detachFailureGlobalListeners();
   }
@@ -378,7 +379,6 @@ function showLikeFailure(queue: LikeQueue, message: string): void {
       window.clearTimeout(existing.timer);
       existing.timer = null;
     }
-    existing.cleanup();
     failureStates.delete(queue.button);
   }
   const hint = queue.button.parentElement?.querySelector<HTMLElement>("[data-like-hint]");
@@ -391,31 +391,6 @@ function showLikeFailure(queue: LikeQueue, message: string): void {
     if (hint.dataset) hint.dataset.likeErrorVisible = "true";
     syncFailureScrollable(hint);
 
-    const onPointerEnter = (event: Event) => {
-      const pointerEvent = event as PointerEvent;
-      if (pointerEvent.pointerType === "touch") {
-        state.lastTouchAt = Date.now();
-        return;
-      }
-      pauseLikeFailure(state);
-    };
-    const onPointerLeave = (event: Event) => {
-      const pointerEvent = event as PointerEvent;
-      if (pointerEvent.pointerType === "touch") return;
-      resumeLikeFailure(state);
-    };
-    const onMouseEnter = () => {
-      if (Date.now() - state.lastTouchAt < 1000) return;
-      pauseLikeFailure(state);
-    };
-    const onMouseLeave = () => {
-      resumeLikeFailure(state);
-    };
-    hint.addEventListener?.("pointerenter", onPointerEnter);
-    hint.addEventListener?.("pointerleave", onPointerLeave);
-    hint.addEventListener?.("mouseenter", onMouseEnter);
-    hint.addEventListener?.("mouseleave", onMouseLeave);
-
     const state: FailureState = {
       button: queue.button,
       hint,
@@ -423,13 +398,6 @@ function showLikeFailure(queue: LikeQueue, message: string): void {
       remainingMs: FAILURE_DISMISS_MS,
       startedAt: Date.now(),
       paused: false,
-      lastTouchAt: -Infinity,
-      cleanup: () => {
-        hint.removeEventListener?.("pointerenter", onPointerEnter);
-        hint.removeEventListener?.("pointerleave", onPointerLeave);
-        hint.removeEventListener?.("mouseenter", onMouseEnter);
-        hint.removeEventListener?.("mouseleave", onMouseLeave);
-      },
     };
     failureStates.set(queue.button, state);
     attachFailureGlobalListeners();

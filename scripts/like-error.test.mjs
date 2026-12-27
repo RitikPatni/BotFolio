@@ -57,11 +57,10 @@ function createHarness() {
   let currentButtons = [];
 
   const makeLikeFixture = (slug, { floating = true } = {}) => {
-    const hintTarget = new EventTarget();
     const hintClasses = floating
       ? ["floating-like__status", "visually-hidden"]
       : ["visually-hidden"];
-    const hint = Object.assign(hintTarget, {
+    const hint = {
       textContent: "",
       dataset: {},
       classList: makeClassList(hintClasses),
@@ -72,7 +71,7 @@ function createHarness() {
       getBoundingClientRect() {
         return this.rect;
       },
-    });
+    };
     const button = {
       dataset: { likeSlug: slug },
       style: { setProperty() {} },
@@ -331,7 +330,7 @@ test("like failure visibility, 10s auto-dismiss, hover pause, scrollable gating,
     assert.equal(h.timers.size, 0, "disconnected button failure must not schedule a leaked timer");
   });
 
-  await t.test("pauses auto-dismiss while hovered (direct mouse/pointer and non-scrollable pointermove) and resumes remaining time", async () => {
+  await t.test("pauses auto-dismiss on pointermove inside hint rect and resumes on outside, zero-size box, pointerleave, or blur", async () => {
     const { floating } = h.reset();
     await initLikeButtons();
 
@@ -344,10 +343,10 @@ test("like failure visibility, 10s auto-dismiss, hover pause, scrollable gating,
     const initialDelay = [...h.timers.values()][0].delay;
     assert.ok(initialDelay >= 8000 && initialDelay <= 12000);
 
-    // 4s elapse, then mouse hovers the message -> timer pauses
+    // 4s elapse, then pointer moves inside message rect -> timer pauses
     h.advanceNow(4000);
-    floating.hint.dispatchEvent(new Event("mouseenter"));
-    assert.equal(h.timers.size, 0, "hovering message must pause auto-dismiss timer");
+    h.docTarget.dispatchEvent(makePointerEvent("pointermove", { pointerType: "mouse", clientX: 150, clientY: 220 }));
+    assert.equal(h.timers.size, 0, "pointermove inside hint rect must pause auto-dismiss timer");
 
     // Focus refresh while paused must not wipe the visible message
     h.winTarget.dispatchEvent(new Event("focus"));
@@ -358,28 +357,39 @@ test("like failure visibility, 10s auto-dismiss, hover pause, scrollable gating,
     h.advanceNow(15000);
     assert.equal(h.timers.size, 0);
 
-    // Moving pointer off resumes with remaining ~6s
-    floating.hint.dispatchEvent(new Event("mouseleave"));
-    assert.equal(h.timers.size, 1, "leaving message must resume auto-dismiss timer");
-    const resumedDelay = [...h.timers.values()][0].delay;
-    assert.equal(resumedDelay, initialDelay - 4000, "resumed timer must use remaining duration");
+    // Moving pointer outside resumes with remaining ~6s
+    h.docTarget.dispatchEvent(makePointerEvent("pointermove", { pointerType: "mouse", clientX: 10, clientY: 10 }));
+    assert.equal(h.timers.size, 1, "pointermove outside hint rect must resume auto-dismiss timer");
+    assert.equal([...h.timers.values()][0].delay, initialDelay - 4000, "resumed timer must use remaining duration");
 
-    // Pointer move inside hint rect also pauses when pointer-events: none
+    // Pause again after 2s, then hide dock (zero-size box): pointermove counts as outside and resumes
     h.advanceNow(2000);
     h.docTarget.dispatchEvent(makePointerEvent("pointermove", { pointerType: "mouse", clientX: 150, clientY: 220 }));
-    assert.equal(h.timers.size, 0, "pointermove inside hint rect must pause dismiss");
+    assert.equal(h.timers.size, 0);
+    floating.hint.rect = { left: 0, top: 0, right: 0, bottom: 0, width: 0, height: 0 };
+    h.advanceNow(5000);
+    h.docTarget.dispatchEvent(makePointerEvent("pointermove", { pointerType: "mouse", clientX: 0, clientY: 0 }));
+    assert.equal(h.timers.size, 1, "zero-size message box must count as outside and resume timer");
+    assert.equal([...h.timers.values()][0].delay, initialDelay - 6000);
 
-    // Pointer leaving document resumes with remaining time
+    // Restore rect; pause and verify document pointerleave and window blur resume
+    floating.hint.rect = { left: 100, top: 200, right: 280, bottom: 260, width: 180, height: 60 };
+    h.advanceNow(1000);
+    h.docTarget.dispatchEvent(makePointerEvent("pointermove", { pointerType: "mouse", clientX: 150, clientY: 220 }));
+    assert.equal(h.timers.size, 0);
     h.advanceNow(10000);
     h.docTarget.dispatchEvent(new Event("pointerleave"));
     assert.equal(h.timers.size, 1, "pointerleave on document must resume dismiss");
-    const finalDelay = [...h.timers.values()][0].delay;
-    assert.equal(finalDelay, initialDelay - 6000);
+    assert.equal([...h.timers.values()][0].delay, initialDelay - 7000);
 
-    // Touch pointerenter must NOT pause auto-dismiss
-    floating.hint.dispatchEvent(makePointerEvent("pointerenter", { pointerType: "touch" }));
-    floating.hint.dispatchEvent(new Event("mouseenter"));
-    assert.equal(h.timers.size, 1, "touch pointerenter and immediate synthetic mouseenter must not pause dismiss");
+    h.docTarget.dispatchEvent(makePointerEvent("pointermove", { pointerType: "mouse", clientX: 150, clientY: 220 }));
+    assert.equal(h.timers.size, 0);
+    h.winTarget.dispatchEvent(new Event("blur"));
+    assert.equal(h.timers.size, 1, "window blur must resume dismiss");
+
+    // Touch pointermove inside rect must NOT pause auto-dismiss
+    h.docTarget.dispatchEvent(makePointerEvent("pointermove", { pointerType: "touch", clientX: 150, clientY: 220 }));
+    assert.equal(h.timers.size, 1, "touch pointermove must not pause dismiss");
 
     // Firing resumed timer dismisses cleanly
     const [timerId, timer] = [...h.timers.entries()][0];
