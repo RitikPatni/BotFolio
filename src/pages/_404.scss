@@ -6,6 +6,10 @@
     column-gap: 3rem;
     padding: 2rem 0 0;
     border-bottom: 0;
+
+    &:last-child {
+      padding-block-end: 2rem;
+    }
   }
 
   .sp-drawing-col {
@@ -95,6 +99,10 @@
       flex-direction: column;
       gap: 1.5rem;
       padding: 1.5rem 0 0;
+
+      &:last-child {
+        padding-block-end: 0;
+      }
     }
 
     .sp-drawing-col {

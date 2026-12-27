@@ -221,3 +221,27 @@ test("Copy button press scale is gated behind prefers-reduced-motion: no-prefere
     "Copy button :active scale must not sit outside prefers-reduced-motion: no-preference",
   );
 });
+
+test("italic fallback uses italic local faces without duplication, mobile rule reserves 16px, and stale .about__card is gone", async () => {
+  const astroDir = join(distDir, "_astro");
+  const cssFiles = (await readdir(astroDir)).filter((f) => f.endsWith(".css"));
+  const allCss = (
+    await Promise.all(cssFiles.map((f) => readFile(join(astroDir, f), "utf8")))
+  ).join("\n");
+
+  const fallbackFaces = [
+    ...allCss.matchAll(/@font-face\{[^}]*font-family:["']?EB Garamond Italic Fallback["']?[^}]*\}/g),
+  ];
+  assert.equal(fallbackFaces.length, 1, `Expected 1 shared EB Garamond Italic Fallback @font-face, got ${fallbackFaces.length}`);
+  assert.match(
+    fallbackFaces[0][0],
+    /local\(["']?Georgia Italic["']?\)/i,
+    "EB Garamond Italic Fallback must reference italic local face so email never flashes upright",
+  );
+  assert.match(
+    allCss,
+    /\.connect-band__rule--mobile\{[^}]*block-size:16px/,
+    "Mobile contact divider must reserve 16px block-size to match approved frames",
+  );
+  assert.doesNotMatch(allCss, /\.about__card\b/, "Unused .about__card selector must be removed");
+});

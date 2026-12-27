@@ -223,12 +223,18 @@ export function createLightboxRenderer({
       if (currentRequest !== requestToken) return;
       loadingElement.hidden = true;
       errorElement.hidden = true;
-      imageElement.classList.remove("is-swapping", "is-instant");
+      imageElement.classList.remove("is-swapping");
+      if (imageElement.classList.contains("is-instant")) {
+        /* Flush opacity: 1 while transition: none holds so keyboard steps stay 0ms. */
+        void window.getComputedStyle(imageElement).opacity;
+        imageElement.classList.remove("is-instant");
+      }
       preloadNeighbors(index);
     };
 
     onImageState?.("loading");
     imageElement.classList.toggle("is-instant", Boolean(options.instant));
+    placeholderElement.classList.toggle("is-instant", Boolean(options.instant));
     imageElement.classList.add("is-swapping");
 
     const srcUrl = options.forceReload
@@ -260,6 +266,11 @@ export function createLightboxRenderer({
       if (currentRequest !== requestToken) return;
 
       placeholderElement.classList.remove("is-visible");
+      if (placeholderElement.classList.contains("is-instant")) {
+        void window.getComputedStyle(placeholderElement).opacity;
+        placeholderElement.hidden = true;
+        placeholderElement.classList.remove("is-instant");
+      }
       loadingElement.hidden = true;
 
       if (event.type === "error") {

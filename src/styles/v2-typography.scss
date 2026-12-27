@@ -3,6 +3,24 @@
    & UI, IBM Plex Mono metadata & code, Tiro Devanagari Hindi for Devanagari.
    ========================================================================== */
 
+/* Shared metric-matched italic fallback for EB Garamond Italic (used by
+   ConnectBand and /resume) so italic lines stay slanted and keep stable
+   line counts before webfont swap. */
+@font-face {
+  font-family: "EB Garamond Italic Fallback";
+  src:
+    local("Georgia Italic"),
+    local("Georgia-Italic"),
+    local("Times New Roman Italic"),
+    local("TimesNewRomanPS-ItalicMT");
+  font-style: italic;
+  font-weight: 400;
+  size-adjust: 86%;
+  ascent-override: 98%;
+  descent-override: 26%;
+  line-gap-override: 0%;
+}
+
 h1 {
   font-family: var(--font-serif);
   font-size: clamp(2.5rem, 5.5vw, 4rem);

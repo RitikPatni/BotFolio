@@ -8,6 +8,8 @@ import {
 
 const SWIPE_DISTANCE = 56;
 const SWIPE_VELOCITY = 0.45;
+const DISMISS_MIN_VELOCITY_PX = 36;
+const DISMISS_VELOCITY = 0.55;
 const DOUBLE_PRESS_MS = 300;
 const DOUBLE_PRESS_RADIUS = 32;
 const MAX_CLICK_TRAVEL = 6;
@@ -172,6 +174,7 @@ export function initPhotographyLightbox(
       statusElement.textContent = "";
     }
     if (openStatusElement) {
+      delete openStatusElement.dataset.galleryRequest;
       openStatusElement.hidden = true;
       openStatusElement.textContent = "";
     }
@@ -226,12 +229,36 @@ export function initPhotographyLightbox(
     onNavigate: (index, opts) => goTo(index, opts),
   });
 
+  const syncCaptionScrollable = () => {
+    if (!dialog.open) return;
+    const overflows = captionElement.scrollHeight > captionElement.clientHeight + 1;
+    if (overflows) {
+      captionElement.setAttribute("tabindex", "0");
+      captionElement.setAttribute("role", "region");
+      captionElement.setAttribute("aria-label", "Photograph caption");
+    } else {
+      captionElement.removeAttribute("tabindex");
+      captionElement.removeAttribute("role");
+      captionElement.removeAttribute("aria-label");
+    }
+  };
+
+  const scheduleCaptionSync = () => {
+    window.requestAnimationFrame(() => {
+      if (!signal.aborted && dialog.open) {
+        syncCaptionScrollable();
+      }
+    });
+  };
+
   const renderImage = (
     index: number,
     options?: { instant?: boolean; forceReload?: boolean; previewSrc?: string },
   ) => {
     zoom?.reset();
+    captionElement.scrollTop = 0;
     renderFrame(index, options);
+    scheduleCaptionSync();
   };
 
   /* ─── Deep links: #<slug> ──────────────────────────────────────── */
@@ -310,6 +337,7 @@ export function initPhotographyLightbox(
     const html = document.documentElement;
     const scrollbarWidth = window.innerWidth - html.clientWidth;
     html.style.overflow = "hidden";
+    html.style.overscrollBehaviorY = "none";
     if (scrollbarWidth > 0) {
       document.body.style.paddingInlineEnd = `${scrollbarWidth}px`;
     }
@@ -317,6 +345,7 @@ export function initPhotographyLightbox(
 
   const unlockScroll = () => {
     document.documentElement.style.removeProperty("overflow");
+    document.documentElement.style.removeProperty("overscroll-behavior-y");
     document.body.style.removeProperty("padding-inline-end");
   };
 
@@ -443,20 +472,36 @@ export function initPhotographyLightbox(
     }
   };
 
+  const clearDragStyles = () => {
+    imageElement.classList.remove("is-dragging");
+    placeholderElement.classList.remove("is-dragging");
+    imageElement.style.removeProperty("transform");
+    imageElement.style.removeProperty("opacity");
+    placeholderElement.style.removeProperty("transform");
+    placeholderElement.style.removeProperty("opacity");
+    backdropElement.style.removeProperty("opacity");
+    topbarElement.style.removeProperty("opacity");
+    captionElement.style.removeProperty("opacity");
+  };
+
   const closeInstant = () => {
+    clearDragStyles();
     cancelRunningAnimations();
     if (dialog.open) {
       dialog.close();
     }
   };
 
-  const requestClose = (options: { instant?: boolean } = {}) => {
+  const requestClose = (
+    options: { instant?: boolean; fromSwipeDown?: boolean } = {},
+  ) => {
     if (!dialog.open || isClosingAnimated) return;
 
+    const fromSwipe = Boolean(options.fromSwipeDown);
     const shouldInstant =
       Boolean(options.instant) ||
       prefersReducedMotion() ||
-      isKeyboardModality() ||
+      (!fromSwipe && isKeyboardModality()) ||
       Boolean(zoom?.isZoomed()) ||
       imageElement.dataset.imageState === "error" ||
       typeof imageElement.animate !== "function";
@@ -468,19 +513,33 @@ export function initPhotographyLightbox(
 
     const activeTrigger = triggerFor(state.activeIndex);
     const destRect = thumbRectFor(activeTrigger);
-    if (!destRect) {
+    if (!destRect && !fromSwipe) {
       /* Off-screen source tile: instant close fallback (docs/redesign/motion.md §6). */
       closeInstant();
       return;
     }
 
-    /* Measure CURRENT visual position (even mid-open or while placeholder is showing)
-       so interrupting at 30%/70% or before full load reverses smoothly. */
-    const activeVisual =
-      imageElement.dataset.imageState === "loaded"
-        ? imageElement
-        : placeholderElement;
+    /* Measure CURRENT visual position (even mid-open, mid-swipe, or while placeholder
+       is showing) before clearing inline drag styles. */
+    const imageLoaded = imageElement.dataset.imageState === "loaded";
+    const activeVisual = imageLoaded ? imageElement : placeholderElement;
+    const chromeWasHidden = lightboxShell.dataset.uiVisible === "false";
     const currentRect = activeVisual.getBoundingClientRect();
+    const startPhotoOpacity = fromSwipe
+      ? Number.parseFloat(activeVisual.style.opacity || "1")
+      : 1;
+    const startBackdropOpacity = fromSwipe
+      ? Number.parseFloat(backdropElement.style.opacity || "1")
+      : 1;
+    const startChromeOpacity = fromSwipe
+      ? Number.parseFloat(topbarElement.style.opacity || "1")
+      : 1;
+    const draggedDy = fromSwipe ? dismissDy : 0;
+
+    dismissActive = false;
+    dismissDy = 0;
+    dragAxis = null;
+    clearDragStyles();
     cancelRunningAnimations();
 
     const restingRect =
@@ -497,8 +556,8 @@ export function initPhotographyLightbox(
     const gen = animGeneration;
 
     /* Drop modal inertness immediately so clicks on tiles behind go through
-       while the 200ms reverse FLIP animation finishes. dialog.close() dispatches
-       its "close" event asynchronously, so increment ignoredCloseEvents to be
+       while the 200ms exit animation finishes. dialog.close() dispatches its
+       "close" event asynchronously, so increment ignoredCloseEvents to be
        consumed inside the close handler. */
     ignoredCloseEvents += 1;
     dialog.close();
@@ -520,50 +579,71 @@ export function initPhotographyLightbox(
       ),
     );
 
-    const endDx =
-      destRect.left +
-      destRect.width / 2 -
-      (restingRect.left + restingRect.width / 2);
-    const endDy =
-      destRect.top +
-      destRect.height / 2 -
-      (restingRect.top + restingRect.height / 2);
-    const endScale = Math.max(
-      0.1,
-      Math.min(
-        destRect.width / restingRect.width,
-        destRect.height / restingRect.height,
-      ),
-    );
+    const visualKeyframes: Keyframe[] = destRect
+      ? [
+          {
+            transform: `translate3d(${startDx}px, ${startDy}px, 0) scale(${startScale})`,
+            ...(fromSwipe ? { opacity: startPhotoOpacity } : {}),
+          },
+          {
+            transform: `translate3d(${
+              destRect.left +
+              destRect.width / 2 -
+              (restingRect.left + restingRect.width / 2)
+            }px, ${
+              destRect.top +
+              destRect.height / 2 -
+              (restingRect.top + restingRect.height / 2)
+            }px, 0) scale(${Math.max(
+              0.1,
+              Math.min(
+                destRect.width / restingRect.width,
+                destRect.height / restingRect.height,
+              ),
+            )})`,
+            ...(fromSwipe ? { opacity: 0 } : {}),
+          },
+        ]
+      : [
+          {
+            transform: `translate3d(0, ${draggedDy}px, 0)`,
+            opacity: startPhotoOpacity,
+          },
+          {
+            transform: `translate3d(0, ${draggedDy + 120}px, 0)`,
+            opacity: 0,
+          },
+        ];
 
-    const visualAnims = [imageElement, placeholderElement].map((el) =>
+    /* Only animate the currently visible bitmap so an unloaded .is-swapping
+       imageElement never flashes the previous photo during close. */
+    const visualTargets = imageLoaded ? [imageElement] : [placeholderElement];
+    const visualAnims = visualTargets.map((el) =>
       trackAnimation(
-        el.animate(
-          [
-            {
-              transform: `translate3d(${startDx}px, ${startDy}px, 0) scale(${startScale})`,
-            },
-            {
-              transform: `translate3d(${endDx}px, ${endDy}px, 0) scale(${endScale})`,
-            },
-          ],
-          { duration: CLOSE_ZOOM_MS, easing: EASE_SHEET, fill: "forwards" },
-        ),
+        el.animate(visualKeyframes, {
+          duration: CLOSE_ZOOM_MS,
+          easing: EASE_SHEET,
+          fill: "forwards",
+        }),
       ),
     );
     const imgAnim = visualAnims[0];
 
     const backdropAnim = trackAnimation(
-      backdropElement.animate([{ opacity: 1 }, { opacity: 0 }], {
+      backdropElement.animate([{ opacity: startBackdropOpacity }, { opacity: 0 }], {
         duration: CLOSE_ZOOM_MS,
         easing: EASE_SHEET,
         fill: "forwards",
       }),
     );
 
-    const chromeAnims = [topbarElement, captionElement].map((chromeEl) =>
+    /* Skip caption animation when chrome is already hidden so caption never flashes. */
+    const chromeTargets = chromeWasHidden
+      ? [topbarElement]
+      : [topbarElement, captionElement];
+    const chromeAnims = chromeTargets.map((chromeEl) =>
       trackAnimation(
-        chromeEl.animate([{ opacity: 1 }, { opacity: 0 }], {
+        chromeEl.animate([{ opacity: startChromeOpacity }, { opacity: 0 }], {
           duration: 100,
           easing: EASE_OUT,
           fill: "forwards",
@@ -660,6 +740,7 @@ export function initPhotographyLightbox(
     lockScroll();
     dialog.showModal();
     closeButton.focus({ preventScroll: true });
+    scheduleCaptionSync();
 
     if (sourceRect) {
       animateOpenFrom(sourceRect, index);
@@ -786,8 +867,10 @@ export function initPhotographyLightbox(
     "focusin",
     (event) => {
       if (
+        !isClosingAnimated &&
         lightboxShell.dataset.uiVisible === "false" &&
-        event.target instanceof HTMLButtonElement
+        (event.target instanceof HTMLButtonElement ||
+          event.target === captionElement)
       ) {
         setChromeVisibility(true);
       }
@@ -795,19 +878,76 @@ export function initPhotographyLightbox(
     { signal },
   );
 
-  /* ─── Touch swipe ──────────────────────────────────────────────── */
+  /* ─── Touch swipe (horizontal paging + vertical swipe-down close) ─── */
 
   let touchStartX = 0;
   let touchStartY = 0;
   let touchStartTime = 0;
-  let dragAxis: "x" | "y" | null = null;
+  let dragAxis: "x" | "y" | "up" | null = null;
+  let dismissActive = false;
+  let dismissDy = 0;
+  let touchInScrollableError = false;
+  let prevDragDy = 0;
+  let prevDragTime = 0;
+  let lastDragDy = 0;
+  let lastDragTime = 0;
   let suppressClickUntil = 0;
   let multiTouch = false;
 
   const resetDrag = () => {
-    imageElement.classList.remove("is-dragging");
-    imageElement.style.removeProperty("transform");
+    clearDragStyles();
     dragAxis = null;
+    dismissActive = false;
+    dismissDy = 0;
+  };
+
+  const snapBackDismiss = () => {
+    if (!dismissActive) {
+      resetDrag();
+      return;
+    }
+    const imageLoaded = imageElement.dataset.imageState === "loaded";
+    const activeVisual = imageLoaded ? imageElement : placeholderElement;
+    const photoTransform = activeVisual.style.transform || "translate3d(0, 0, 0)";
+    const photoOpacity = Number.parseFloat(activeVisual.style.opacity || "1");
+    const backdropOpacity = Number.parseFloat(backdropElement.style.opacity || "1");
+    const chromeOpacity = Number.parseFloat(topbarElement.style.opacity || "1");
+    const chromeWasHidden = lightboxShell.dataset.uiVisible === "false";
+
+    resetDrag();
+
+    if (prefersReducedMotion() || typeof imageElement.animate !== "function") {
+      return;
+    }
+
+    trackAnimation(
+      activeVisual.animate(
+        [
+          { transform: photoTransform, opacity: photoOpacity },
+          { transform: "translate3d(0, 0, 0)", opacity: 1 },
+        ],
+        { duration: CLOSE_ZOOM_MS, easing: EASE_SHEET },
+      ),
+    );
+
+    trackAnimation(
+      backdropElement.animate([{ opacity: backdropOpacity }, { opacity: 1 }], {
+        duration: CLOSE_ZOOM_MS,
+        easing: EASE_SHEET,
+      }),
+    );
+
+    const chromeTargets = chromeWasHidden
+      ? [topbarElement]
+      : [topbarElement, captionElement];
+    for (const chromeEl of chromeTargets) {
+      trackAnimation(
+        chromeEl.animate([{ opacity: chromeOpacity }, { opacity: 1 }], {
+          duration: CLOSE_ZOOM_MS,
+          easing: EASE_SHEET,
+        }),
+      );
+    }
   };
 
   frameElement.addEventListener(
@@ -815,13 +955,27 @@ export function initPhotographyLightbox(
     (event) => {
       if (event.touches.length !== 1) {
         multiTouch = true;
-        resetDrag();
+        if (dismissActive) snapBackDismiss();
+        else resetDrag();
         return;
       }
+      if (isClosingAnimated) return;
+      touchInScrollableError =
+        !elements.errorElement.hidden &&
+        event.target instanceof Node &&
+        elements.errorElement.contains(event.target) &&
+        (elements.errorElement.scrollHeight > elements.errorElement.clientHeight + 1 ||
+          elements.errorElement.scrollTop > 0);
       touchStartX = event.touches[0].clientX;
       touchStartY = event.touches[0].clientY;
       touchStartTime = event.timeStamp;
+      prevDragDy = 0;
+      prevDragTime = event.timeStamp;
+      lastDragDy = 0;
+      lastDragTime = event.timeStamp;
       dragAxis = null;
+      dismissActive = false;
+      dismissDy = 0;
     },
     { passive: true, signal },
   );
@@ -829,38 +983,124 @@ export function initPhotographyLightbox(
   frameElement.addEventListener(
     "touchmove",
     (event) => {
-      if (event.touches.length !== 1 || multiTouch || zoom?.isZoomed()) {
+      if (
+        event.touches.length !== 1 ||
+        multiTouch ||
+        zoom?.isZoomed() ||
+        isClosingAnimated
+      ) {
+        if (dismissActive) snapBackDismiss();
         return;
       }
       const dx = event.touches[0].clientX - touchStartX;
       const dy = event.touches[0].clientY - touchStartY;
 
       if (dragAxis === null && Math.hypot(dx, dy) > 8) {
-        dragAxis = Math.abs(dx) > Math.abs(dy) ? "x" : "y";
+        if (Math.abs(dx) >= Math.abs(dy)) {
+          dragAxis = "x";
+        } else if (dy > 0 && !isMetadataVisible() && !touchInScrollableError) {
+          dragAxis = "y";
+        } else {
+          dragAxis = "up";
+        }
       }
 
-      if (dragAxis === "x" && images.length > 1 && !isClosingAnimated && elements.errorElement.hidden) {
+      if (
+        dragAxis === "x" &&
+        images.length > 1 &&
+        elements.errorElement.hidden
+      ) {
         cancelRunningAnimations();
         imageElement.classList.add("is-dragging");
         imageElement.style.transform = `translate3d(${dx}px, 0, 0)`;
+        return;
+      }
+
+      if (dragAxis === "y") {
+        if (isMetadataVisible() || touchInScrollableError) {
+          if (dismissActive) snapBackDismiss();
+          return;
+        }
+        event.preventDefault();
+        const clampedDy = Math.max(0, dy);
+        prevDragDy = lastDragDy;
+        prevDragTime = lastDragTime;
+        lastDragDy = clampedDy;
+        lastDragTime = event.timeStamp;
+        dismissActive = true;
+        dismissDy = clampedDy;
+
+        if (!prefersReducedMotion()) {
+          cancelRunningAnimations();
+          const progress = Math.min(
+            1,
+            clampedDy / Math.max(180, window.innerHeight * 0.45),
+          );
+          const photoTransform = `translate3d(0, ${clampedDy}px, 0)`;
+          const photoOpacity = String(Math.max(0.45, 1 - progress * 0.45));
+          const backdropOpacity = String(Math.max(0.12, 1 - progress * 0.88));
+          const chromeOpacity = String(Math.max(0, 1 - progress * 2.5));
+
+          const activeVisual =
+            imageElement.dataset.imageState === "loaded"
+              ? imageElement
+              : placeholderElement;
+          activeVisual.classList.add("is-dragging");
+          activeVisual.style.transform = photoTransform;
+          activeVisual.style.opacity = photoOpacity;
+          backdropElement.style.opacity = backdropOpacity;
+          topbarElement.style.opacity = chromeOpacity;
+          if (lightboxShell.dataset.uiVisible !== "false") {
+            captionElement.style.opacity = chromeOpacity;
+          }
+        }
       }
     },
-    { passive: true, signal },
+    { passive: false, signal },
   );
 
   frameElement.addEventListener(
     "touchend",
     (event) => {
-      const wasDragging = dragAxis === "x" && !multiTouch;
+      const wasHoriz = dragAxis === "x" && !multiTouch;
+      const wasDismiss = dragAxis === "y" && dismissActive && !multiTouch;
       if (event.touches.length === 0) {
         multiTouch = false;
+        touchInScrollableError = false;
       }
+
+      if (wasDismiss) {
+        suppressClickUntil = event.timeStamp + 400;
+        const clampedDy = Math.max(
+          0,
+          event.changedTouches[0].clientY - touchStartY,
+        );
+        dismissDy = clampedDy;
+        const avgVel = clampedDy / Math.max(1, event.timeStamp - touchStartTime);
+        const recentVel = Math.max(
+          0,
+          (clampedDy - prevDragDy) / Math.max(1, event.timeStamp - prevDragTime),
+        );
+        const velocity = Math.max(avgVel, recentVel);
+        const threshold = Math.min(120, Math.max(80, window.innerHeight * 0.14));
+
+        if (
+          clampedDy >= threshold ||
+          (clampedDy >= DISMISS_MIN_VELOCITY_PX && velocity >= DISMISS_VELOCITY)
+        ) {
+          requestClose({ fromSwipeDown: true });
+        } else {
+          snapBackDismiss();
+        }
+        return;
+      }
+
       const dx = event.changedTouches[0].clientX - touchStartX;
       const velocity =
         Math.abs(dx) / Math.max(1, event.timeStamp - touchStartTime);
       resetDrag();
 
-      if (!wasDragging) return;
+      if (!wasHoriz) return;
 
       suppressClickUntil = event.timeStamp + 400;
       if (Math.abs(dx) > SWIPE_DISTANCE || velocity > SWIPE_VELOCITY) {
@@ -875,8 +1115,19 @@ export function initPhotographyLightbox(
     (event) => {
       if (event.touches.length === 0) {
         multiTouch = false;
+        touchInScrollableError = false;
       }
-      resetDrag();
+      if (dismissActive) snapBackDismiss();
+      else resetDrag();
+    },
+    { passive: true, signal },
+  );
+
+  frameElement.addEventListener(
+    "pointercancel",
+    () => {
+      if (dismissActive) snapBackDismiss();
+      else if (dragAxis === "x") resetDrag();
     },
     { passive: true, signal },
   );
@@ -1072,6 +1323,7 @@ export function initPhotographyLightbox(
   );
 
   document.addEventListener("fullscreenchange", updateFullscreenButton, { signal });
+  window.addEventListener("resize", scheduleCaptionSync, { passive: true, signal });
 
   /* Keyboard shortcuts + explicit Tab focus trap inside <dialog>. */
   window.addEventListener(

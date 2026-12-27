@@ -7,19 +7,6 @@
    inside the paper band use (0,3,0).
    ========================================================================== */
 
-/* Metric-matched italic fallback for EB Garamond Italic on the hero role line
-   so line count stays stable during webfont swap. */
-@font-face {
-  font-family: "EB Garamond Italic Fallback";
-  src: local("Georgia"), local("Times New Roman");
-  font-style: italic;
-  font-weight: 400;
-  size-adjust: 86%;
-  ascent-override: 98%;
-  descent-override: 26%;
-  line-gap-override: 0%;
-}
-
 /* Full-bleed main on screen so the sandstone hero band spans edge-to-edge
    and meets the compact paper footer without touching BaseLayout. */
 @media screen {
@@ -382,15 +369,12 @@
     white-space: nowrap;
   }
 
-  /* Project link sits at the start of its standalone list item: 44px min tap target. */
+  /* Project link sits at the start of its standalone list item: inline padding
+     keeps the 44px tap target without detaching the trailing colon when wrapped. */
   & &__inline-link--project {
-    display: inline-block;
-    min-block-size: var(--spacing-target);
-    padding-block: 0.625rem;
-    line-height: 1.4;
-    vertical-align: baseline;
+    display: inline;
+    padding-block: 0.75rem;
     white-space: normal;
-    max-inline-size: calc(100% - 1ch);
     overflow-wrap: break-word;
   }
 
@@ -785,10 +769,6 @@
       & &__projects {
         padding-inline-start: 1.125rem;
         gap: 0.5rem;
-      }
-
-      & &__inline-link--project {
-        max-inline-size: min(11.8em, calc(100% - 1ch));
       }
     }
   }

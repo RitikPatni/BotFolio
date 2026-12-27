@@ -56,6 +56,7 @@ export async function GET({ props }: { props: { book: LibraryBook } }) {
   const midY = 311;
 
   const blocks: { height: number; render: (y: number) => string }[] = [];
+  let lastTitleIsDeva = false;
 
   if (secondary) {
     // Bilingual book (e.g. "Aako Baako । आको-बाको")
@@ -82,6 +83,7 @@ export async function GET({ props }: { props: { book: LibraryBook } }) {
       maxHeight: 160,
     });
     if (secDeva) {
+      lastTitleIsDeva = true;
       blocks.push({
         height: secDeva.height + 12,
         render: (y) =>
@@ -98,6 +100,7 @@ export async function GET({ props }: { props: { book: LibraryBook } }) {
       maxHeight: rawQuote ? 190 : 300,
     });
     if (devaTitle) {
+      lastTitleIsDeva = true;
       blocks.push({
         height: devaTitle.height,
         render: (y) =>
@@ -122,10 +125,12 @@ export async function GET({ props }: { props: { book: LibraryBook } }) {
     });
   }
 
-  // Accent bar
+  // Accent bar: Pango trims Devanagari images to the ink, so add 18px breathing room below them.
+  const barExtra = lastTitleIsDeva ? 18 : 0;
   blocks.push({
-    height: 28,
-    render: (y) => `<rect x="${colX}" y="${y + 16}" width="76" height="2" fill="${COLORS.borderStrong}"/>`,
+    height: 28 + barExtra,
+    render: (y) =>
+      `<rect x="${colX}" y="${y + 16 + barExtra}" width="76" height="2" fill="${COLORS.borderStrong}"/>`,
   });
 
   // Optional quote / description

@@ -3,18 +3,6 @@
    (Approved Flow 3 Doop frames, single contact block per page).
    ========================================================================== */
 
-/* Metric-matched fallback for EB Garamond Italic so the email + Copy flex row
-   keeps the same line count before webfont swap (prevents CLS on /contact). */
-@font-face {
-  font-family: "EB Garamond Italic Fallback";
-  src: local("Georgia"), local("Times New Roman");
-  font-style: italic;
-  size-adjust: 86%;
-  ascent-override: 98%;
-  descent-override: 26%;
-  line-gap-override: 0%;
-}
-
 /* Full-bleed main on About & Contact so the sandstone band paints edge-to-edge
    and joins seamlessly into the compact paper footer without touching BaseLayout. */
 .base-layout__main:has(.about-page, .contact-page) {
@@ -484,6 +472,7 @@
 
     &__rule--mobile {
       display: flex;
+      block-size: 16px;
       margin: 1.25rem 0 0.5rem;
     }
 

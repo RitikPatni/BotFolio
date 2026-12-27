@@ -4,7 +4,7 @@ import SearchMeta from "../../components/search/SearchMeta.astro";
 import { getCollection, render } from "astro:content";
 import { readingTimeMinutes } from "../../utils/readingTime";
 import { formatDisplayDate, isoDate } from "../../utils/date";
-import { excerpt, stripMarkdown } from "../../utils/excerpt";
+import { excerpt, insertWordBreaks, stripMarkdown } from "../../utils/excerpt";
 import { slugOf } from "../../utils/slug";
 import "../blog/_slug.scss";
 
@@ -18,10 +18,18 @@ export async function getStaticPaths() {
 
 const { item } = Astro.props;
 const { Content } = await render(item);
+const renderedHtml = item.rendered?.html ? insertWordBreaks(item.rendered.html) : null;
 const slug = slugOf(item);
 const reading = readingTimeMinutes(item.body ?? "");
 const leadKey = stripMarkdown(item.data.description).replace(/(\.\.\.|…)$/, "").trim();
 const showLead = Boolean(leadKey) && !stripMarkdown(item.body ?? "").startsWith(leadKey);
+const leadParts = showLead
+  ? excerpt(item.data.description)
+      .replace(/#?[A-Za-z0-9_]{12,}/g, (token) =>
+        token.replace(/(?<=[a-z0-9])(?=[A-Z])/g, "\u0000"),
+      )
+      .split("\u0000")
+  : [];
 ---
 
 <BaseLayout
@@ -48,13 +56,18 @@ const showLead = Boolean(leadKey) && !stripMarkdown(item.body ?? "").startsWith(
 
         {showLead && (
           <p class="post-lead" data-pagefind-body>
-            {excerpt(item.data.description)}
+            {leadParts.map((part, idx) => (
+              <Fragment>
+                {idx > 0 && <wbr />}
+                {part}
+              </Fragment>
+            ))}
           </p>
         )}
       </header>
 
       <article class="slug-prose" data-pagefind-body>
-        <Content />
+        {renderedHtml ? <Fragment set:html={renderedHtml} /> : <Content />}
       </article>
 
       <nav class="post-end" aria-label="Back to newsletter archive">

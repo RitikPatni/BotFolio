@@ -3,6 +3,7 @@ import { existsSync } from "node:fs";
 import { readdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import test from "node:test";
+import { insertWordBreaks } from "../src/utils/excerpt.ts";
 
 const rootDir = process.cwd();
 const distDir = join(rootDir, "dist");
@@ -289,4 +290,68 @@ test("Task 7: public/llms.txt lists /bookmarks and /subscribe", async () => {
   assert.match(llms, /https:\/\/ritikpatni\.me\/subscribe\b/);
   assert.match(llms, /https:\/\/ritikpatni\.me\/rss\.xml\b/);
   assert.doesNotMatch(llms, /blogroll/i);
+});
+
+test("cleanup #11: listing kbd hint is fine-pointer+JS only, AT Protocol gap not doubled, filter pills instant on keyboard, and prose URLs/hashtags/email wrap cleanly", async () => {
+  const astroDir = join(distDir, "_astro");
+  const cssFiles = (await readdir(astroDir)).filter((f) => f.endsWith(".css"));
+  const allCss = (
+    await Promise.all(cssFiles.map((f) => readFile(join(astroDir, f), "utf8")))
+  ).join("\n");
+
+  assert.match(
+    allCss,
+    /\.listing-page\s+\.listing-kbd\{[^}]*display:none/,
+    ".listing-kbd must be hidden by default (hidden on touch and no-JS)",
+  );
+  assert.match(
+    allCss,
+    /@media\s*\(hover:\s*hover\)\s*and\s*\(pointer:\s*fine\)\s*and\s*\(scripting:\s*enabled\)/,
+    ".listing-kbd must only show for hover-capable fine pointers with scripting enabled",
+  );
+  assert.match(
+    allCss,
+    /\.subscribe-section:not\(\.subscribe-section--first\)/,
+    "Mobile subscribe-section padding must not override .subscribe-section--first",
+  );
+  assert.match(
+    allCss,
+    /:root\[data-input-modality=keyboard\][^}]*\.listing-filter-pill\{[^}]*transition:none/,
+    "Archive filter pills must not animate when activated by keyboard",
+  );
+
+  const newsletterHtml = await readFile(
+    join(distDir, "newsletter/weekly-notes-14.html"),
+    "utf8",
+  );
+  assert.match(
+    newsletterHtml,
+    /#Worst<wbr\s*\/?>Work<wbr\s*\/?>Wednesday/,
+    "Long CamelCase hashtags in newsletter issues must include <wbr> word boundaries",
+  );
+  assert.match(
+    newsletterHtml,
+    /https:\/\/<wbr\s*\/?>twitter\.<wbr\s*\/?>com\/<wbr\s*\/?>/,
+    "Raw URLs in newsletter issues must include <wbr> break points",
+  );
+  assert.match(
+    newsletterHtml,
+    /<!--email_off-->[\s\S]*hi@<wbr\s*\/?>ritikpatni\.me[\s\S]*<!--\/email_off-->/,
+    "Footer email must break cleanly at @ while keeping <!--email_off--> wrapper",
+  );
+});
+
+test("insertWordBreaks leaves numeric HTML entities and code blocks intact while breaking URLs and CamelCase hashtags", () => {
+  assert.equal(
+    insertWordBreaks("<p>Use &#x3C;dialog&#x3E; and &#39;quotes&#39; safely.</p>"),
+    "<p>Use &#x3C;dialog&#x3E; and &#39;quotes&#39; safely.</p>",
+  );
+  assert.equal(
+    insertWordBreaks("<pre><code>https://example.com/a/b #WorstWorkWednesday</code></pre>"),
+    "<pre><code>https://example.com/a/b #WorstWorkWednesday</code></pre>",
+  );
+  assert.equal(
+    insertWordBreaks("<p>#WorstWorkWednesday</p>"),
+    "<p>#Worst<wbr />Work<wbr />Wednesday</p>",
+  );
 });

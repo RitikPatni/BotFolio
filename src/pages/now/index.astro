@@ -8,21 +8,25 @@ import {
   type NowSegment,
 } from "../../data/now";
 import { formatUpdatedDate } from "../../utils/date";
-import { getCurrentBook } from "../../utils/library";
+import { getCurrentBook, getFinishedBooks } from "../../utils/library";
 import { buildWebPage } from "../../utils/structuredData";
 import "../../styles/_small-pages.scss";
 
 const updatedLabel = formatUpdatedDate(NOW_PAGE.updatedAt);
 const currentBook = getCurrentBook();
+const recentBook = getFinishedBooks()[0] ?? null;
+const readingItem = buildNowReadingItem(currentBook, recentBook);
 
-const sections = NOW_PAGE.sections.map((section) =>
-  section.id === "now-reading" && section.items.length > 0
-    ? {
-        ...section,
-        items: [buildNowReadingItem(currentBook, section.items[0]), ...section.items.slice(1)],
-      }
-    : section,
-);
+const sections = NOW_PAGE.sections
+  .map((section) =>
+    section.id === "now-reading"
+      ? {
+          ...section,
+          items: readingItem ? [readingItem, ...section.items] : section.items,
+        }
+      : section,
+  )
+  .filter((section) => section.items.length > 0);
 
 const toSegments = (item: NowItem): readonly NowSegment[] =>
   typeof item === "string" ? [item] : item;

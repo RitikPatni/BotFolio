@@ -1,4 +1,4 @@
-import type { CurrentBook } from "../utils/library.ts";
+import type { CurrentBook, LibraryBook } from "../utils/library.ts";
 
 export type NowSegment =
   | string
@@ -45,26 +45,28 @@ const READING_DISPLAY_OVERRIDES: Record<
 
 export const buildNowReadingItem = (
   currentBook: CurrentBook | null,
-  fallback: NowItem,
-): NowItem => {
-  if (!currentBook) {
-    return fallback;
+  fallbackRecent: LibraryBook | null = null,
+): NowItem | null => {
+  const book = currentBook ?? fallbackRecent;
+  if (!book) {
+    return null;
   }
 
-  const override = READING_DISPLAY_OVERRIDES[currentBook.slug];
-  const isHindiTitle = DEVANAGARI_RE.test(currentBook.title);
+  const prefix = currentBook ? "Currently reading " : "Recently finished ";
+  const override = READING_DISPLAY_OVERRIDES[book.slug];
+  const isHindiTitle = DEVANAGARI_RE.test(book.title);
   const segments: NowSegment[] = [
-    "Currently reading ",
+    prefix,
     isHindiTitle
       ? {
           type: "cite",
-          text: currentBook.title,
+          text: book.title,
           lang: "hi",
           script: "devanagari",
         }
       : {
           type: "cite",
-          text: currentBook.title,
+          text: book.title,
           script: "latin",
         },
   ];
@@ -81,7 +83,7 @@ export const buildNowReadingItem = (
     );
   }
 
-  const author = override?.authorLatin ?? currentBook.author;
+  const author = override?.authorLatin ?? book.author;
   if (author) {
     if (DEVANAGARI_RE.test(author)) {
       segments.push(
@@ -133,24 +135,7 @@ export const NOW_PAGE: NowPageData = {
     {
       id: "now-reading",
       title: "Reading",
-      items: [
-        [
-          "Currently reading ",
-          {
-            type: "cite",
-            text: "दीवार में एक खिड़की रहती थी",
-            lang: "hi",
-            script: "devanagari",
-          },
-          " (",
-          {
-            type: "cite",
-            text: "Deewar Mein Ek Khidki Rehti Thi",
-            script: "latin",
-          },
-          ") by Vinod Kumar Shukla.",
-        ],
-      ],
+      items: [],
     },
     {
       id: "now-away",
