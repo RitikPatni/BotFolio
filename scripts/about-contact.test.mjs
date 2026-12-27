@@ -110,7 +110,7 @@ test("/contact is a real indexed page in the sitemap with no redirect", async ()
   assert.match(mainHtml, /data-copy-email=["']hi@ritikpatni\.me["']/i, "/contact must include Copy button");
   assert.match(mainHtml, /href=["']\/about["']/i, "/contact must link to /about");
   assert.ok(
-    mainText.includes("Bio, headshot and site links."),
+    mainText.includes("Who I am, what I build and what I photograph."),
     "/contact must include approved About row description",
   );
 
