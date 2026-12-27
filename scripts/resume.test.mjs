@@ -110,9 +110,14 @@ test("/resume renders approved Flow 5 layout, updated copy, email_off wrapper, a
     "/resume Download PDF link must include download attribute and SVG icon",
   );
 
-  // Email wrapper preserved
+  // Email wrapper preserved and screen-only Copy button present
   assert.ok(mainHtml.includes("<!--email_off-->"), "/resume must preserve <!--email_off-->");
   assert.ok(mainHtml.includes("<!--/email_off-->"), "/resume must preserve <!--/email_off-->");
+  assert.match(
+    mainHtml,
+    /<!--email_off-->[\s\S]*?data-email-copy\b[\s\S]*?<button\b[^>]*data-copy-email=["']hi@ritikpatni\.me["'][^>]*\bhidden\b[^>]*>[\s\S]*?data-copy-status\b[\s\S]*?<!--\/email_off-->/i,
+    "/resume must include shared no-JS-hidden EmailCopyButton inside email_off wrapper",
+  );
 
   // All 5 sections with headings-left content wrapper
   for (const [id, heading] of [

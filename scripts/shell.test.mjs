@@ -213,3 +213,18 @@ test("no-JS theme follows OS prefers-color-scheme instead of forcing dark", asyn
   const allCss = (await Promise.all(cssFiles.map((f) => readFile(f, "utf8")))).join("\n");
   assert.match(allCss, /prefers-color-scheme\s*:\s*dark/i, "Built CSS must support prefers-color-scheme: dark without JS");
 });
+
+test("full footer contact block includes shared screen-only no-JS-hidden email Copy button on Home and Library", async () => {
+  for (const routeFile of ["index.html", "library.html"]) {
+    const html = await readFile(join(distDir, routeFile), "utf8");
+    const footerHtml = html.match(/<footer\b[^>]*>([\s\S]*?)<\/footer>/i)?.[1] ?? "";
+    assert.ok(footerHtml.includes("band-contact__upper"), `${routeFile}: expected full footer contact block`);
+    assert.ok(footerHtml.includes("<!--email_off-->"), `${routeFile}: footer must keep <!--email_off-->`);
+    assert.ok(footerHtml.includes("<!--/email_off-->"), `${routeFile}: footer must keep <!--/email_off-->`);
+    assert.match(
+      footerHtml,
+      /<span\b[^>]*data-email-copy\b[^>]*>[\s\S]*?<button\b[^>]*data-copy-email=["']hi@ritikpatni\.me["'][^>]*\bhidden\b[^>]*>[\s\S]*?<\/button>[\s\S]*?data-copy-status\b/i,
+      `${routeFile}: footer must include shared no-JS-hidden EmailCopyButton with status live region`,
+    );
+  }
+});

@@ -231,6 +231,12 @@ test("/socials replaces Goodreads with /library, keeps email_off, and uses right
   const emailRow = mainHtml.match(/<a\b[^>]*href=["']mailto:hi@ritikpatni\.me["'][^>]*>[\s\S]*?<\/a>/i)?.[0] ?? "";
   assert.match(emailRow, /M5 12h14/, "Email row must use plain right arrow");
   assert.doesNotMatch(emailRow, /\brel=/i, "Email row must not set rel");
+  assert.doesNotMatch(emailRow, /<button\b/i, "Email Copy button must not be nested inside the mailto link");
+  assert.match(
+    mainHtml,
+    /<!--email_off-->[\s\S]*?<a\b[^>]*href=["']mailto:hi@ritikpatni\.me["'][^>]*>[\s\S]*?<\/a>[\s\S]*?data-email-copy\b[\s\S]*?<button\b[^>]*data-copy-email=["']hi@ritikpatni\.me["'][^>]*\bhidden\b[^>]*>[\s\S]*?data-copy-status\b[\s\S]*?<!--\/email_off-->/i,
+    "/socials must include shared no-JS-hidden EmailCopyButton as a sibling of the Email link inside email_off",
+  );
 
   const libraryRow = mainHtml.match(/<a\b[^>]*href=["']\/library["'][^>]*>[\s\S]*?<\/a>/i)?.[0] ?? "";
   assert.match(libraryRow, /M5 12h14/, "Library row must use plain right arrow");

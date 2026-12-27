@@ -736,6 +736,10 @@ html[data-theme-switching] *::after {
     align-items: start;
   }
 
+  &__intro {
+    min-inline-size: 0;
+  }
+
   &__heading {
     margin: 0 0 1.625rem;
     font-family: var(--font-serif);
@@ -746,10 +750,18 @@ html[data-theme-switching] *::after {
     color: var(--color-paper-text);
   }
 
+  &__email-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.625rem 0.75rem;
+  }
+
   &__email {
     display: inline-flex;
     align-items: center;
     min-block-size: 3.25rem;
+    min-inline-size: 0;
     max-inline-size: 100%;
     font-family: var(--font-serif);
     font-size: 2.5rem;
@@ -1013,9 +1025,12 @@ html[data-theme-switching] *::after {
       margin-bottom: 0.875rem;
     }
 
+    &__email-row {
+      margin-bottom: 1rem;
+    }
+
     &__email {
       font-size: clamp(1.375rem, 7vw, 1.75rem);
-      margin-bottom: 1rem;
     }
 
     &__rule--mobile {

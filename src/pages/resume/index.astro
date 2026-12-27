@@ -3,6 +3,7 @@ import { getCollection } from "astro:content";
 import BaseLayout from "../../layouts/BaseLayout/BaseLayout.astro";
 import ResumeEntry from "../../components/ResumeEntry.astro";
 import InlineLinks from "../../components/InlineLinks.astro";
+import EmailCopyButton from "../../components/EmailCopyButton.astro";
 import { findResumeGuardViolations } from "../../utils/resume-guard";
 import "./_resume.scss";
 import "./_resume.print.scss";
@@ -81,7 +82,8 @@ const splitContactLabel = (label: string): string[] =>
             <Fragment set:html="<!--email_off-->" />
             {data.contact.map((item) => {
               const parts = splitContactLabel(item.label);
-              return (
+              const isEmail = item.href.startsWith("mailto:");
+              const link = (
                 <a class="resume__contact-link" href={item.href}>
                   {parts.map((part, idx) => (
                     <Fragment>
@@ -90,6 +92,14 @@ const splitContactLabel = (label: string): string[] =>
                     </Fragment>
                   ))}
                 </a>
+              );
+              return isEmail ? (
+                <span class="resume__contact-email">
+                  {link}
+                  <EmailCopyButton email={item.label} />
+                </span>
+              ) : (
+                link
               );
             })}
             <Fragment set:html="<!--/email_off-->" />

@@ -1,0 +1,141 @@
+/* Shared screen-only email Copy button (paper surface default, page surface variant). */
+
+.email-copy {
+  --email-copy-border: var(--color-paper-body);
+  --email-copy-text: var(--color-paper-text);
+  --email-copy-hover-bg: var(--color-press-paper-bg);
+  --email-copy-hover-border: var(--color-paper-body);
+  --email-copy-copied-bg: var(--color-paper-body);
+  --email-copy-copied-text: var(--color-paper);
+  --email-copy-copied-hover-bg: var(--color-paper-muted);
+  --email-copy-focus: var(--color-focus-paper);
+
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  min-inline-size: 14.5ch;
+  max-inline-size: 100%;
+  flex: none;
+  font-family: var(--font-mono);
+  font-size: 0.875rem;
+
+  &:has(> .email-copy__button[hidden]) {
+    display: none;
+  }
+
+  &--page {
+    --email-copy-border: var(--color-accent-strong);
+    --email-copy-text: var(--color-text);
+    --email-copy-hover-bg: var(--color-press-bg);
+    --email-copy-hover-border: var(--color-text);
+    --email-copy-copied-bg: var(--color-btn-primary-bg);
+    --email-copy-copied-text: var(--color-btn-primary-fg);
+    --email-copy-copied-hover-bg: var(--color-btn-primary-hover);
+    --email-copy-focus: var(--color-focus);
+  }
+
+  &__button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.375rem;
+    min-block-size: var(--spacing-target);
+    inline-size: 100%;
+    max-inline-size: 100%;
+    padding: 0.375rem 0.75rem;
+    border: 1px solid var(--email-copy-border);
+    border-radius: var(--radius-xs);
+    background: transparent;
+    color: var(--email-copy-text);
+    font-family: inherit;
+    font-size: inherit;
+    font-weight: 500;
+    line-height: 1.15;
+    white-space: nowrap;
+    cursor: pointer;
+    flex: none;
+    user-select: none;
+    touch-action: manipulation;
+    transition:
+      background-color var(--dur-hover) var(--ease-hover),
+      color var(--dur-hover) var(--ease-hover),
+      border-color var(--dur-hover) var(--ease-hover),
+      transform var(--dur-press) var(--ease-out);
+
+    &[hidden] {
+      display: none;
+    }
+
+    &:focus-visible {
+      outline: 2px solid var(--email-copy-focus);
+      outline-offset: 2px;
+      border-radius: var(--radius-xs);
+    }
+
+    &:not([data-copy-state="copied"]):active {
+      background: var(--email-copy-hover-bg);
+      border-color: var(--email-copy-hover-border);
+    }
+
+    &[data-copy-state="copied"] {
+      background: var(--email-copy-copied-bg);
+      color: var(--email-copy-copied-text);
+      border-color: var(--email-copy-copied-bg);
+
+      &:active {
+        background: var(--email-copy-copied-hover-bg);
+        border-color: var(--email-copy-copied-hover-bg);
+      }
+
+      .email-copy__check {
+        display: block;
+      }
+    }
+
+    &[data-copy-state="failed"] {
+      background: var(--email-copy-hover-bg);
+      color: var(--email-copy-text);
+      border-style: dashed;
+      border-color: var(--email-copy-hover-border);
+    }
+
+    @media (hover: hover) and (pointer: fine) {
+      &:not([data-copy-state="copied"]):hover {
+        background: var(--email-copy-hover-bg);
+        border-color: var(--email-copy-hover-border);
+      }
+
+      &[data-copy-state="copied"]:hover {
+        background: var(--email-copy-copied-hover-bg);
+        color: var(--email-copy-copied-text);
+        border-color: var(--email-copy-copied-hover-bg);
+      }
+    }
+  }
+
+  &__check {
+    display: none;
+    flex: none;
+    inline-size: clamp(15px, 0.9375rem, 24px);
+    block-size: clamp(15px, 0.9375rem, 24px);
+  }
+}
+
+/* Pointer-only press scale on tactile Copy button; keyboard and reduced motion stay instant. */
+@media (prefers-reduced-motion: no-preference) {
+  :root:not([data-input-modality="keyboard"]) .email-copy__button:active {
+    transform: scale(0.97);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .email-copy__button {
+    transition: none;
+  }
+}
+
+@media print {
+  .email-copy {
+    display: none;
+  }
+}

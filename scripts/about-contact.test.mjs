@@ -203,7 +203,7 @@ test("/about renders approved bio, untouched headshot, 'On this site', and singl
   assertCopyHygiene("/about", mainText, html);
 });
 
-test("Copy button press scale is gated behind prefers-reduced-motion: no-preference", async () => {
+test("Copy button press scale is gated behind prefers-reduced-motion: no-preference and hidden in print", async () => {
   const astroDir = join(distDir, "_astro");
   const cssFiles = (await readdir(astroDir)).filter((f) => f.endsWith(".css"));
   const allCss = (
@@ -212,13 +212,26 @@ test("Copy button press scale is gated behind prefers-reduced-motion: no-prefere
 
   assert.match(
     allCss,
-    /@media\s*\(\s*prefers-reduced-motion\s*:\s*no-preference\s*\)\s*\{[^}]*\.connect-band__copy:active\{transform:scale\(\.?97\)/,
+    /@media\s*\(\s*prefers-reduced-motion\s*:\s*no-preference\s*\)\s*\{[^}]*\.email-copy__button:active\{transform:scale\(\.?97\)/,
     "Copy button :active scale must only apply under prefers-reduced-motion: no-preference",
   );
   assert.doesNotMatch(
     allCss,
-    /(?:^|\}):root:not\(\[data-input-modality=keyboard\]\)\s*\.connect-band__copy:active\{transform:scale/,
+    /(?:^|\}):root:not\(\[data-input-modality=keyboard\]\)\s*\.email-copy__button:active\{transform:scale/,
     "Copy button :active scale must not sit outside prefers-reduced-motion: no-preference",
+  );
+  assert.match(
+    allCss,
+    /@media print\{[^}]*\.email-copy\{display:none/,
+    "Copy button must be hidden in print media",
+  );
+
+  // Confirm single shared EmailCopyButton component (no second copy of clipboard logic in ConnectBand)
+  const connectBandSrc = await readFile(join(rootDir, "src/components/ConnectBand.astro"), "utf8");
+  assert.doesNotMatch(
+    connectBandSrc,
+    /navigator\.clipboard/,
+    "ConnectBand.astro must reuse EmailCopyButton instead of duplicating clipboard logic",
   );
 });
 
