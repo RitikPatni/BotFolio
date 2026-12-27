@@ -488,6 +488,16 @@ test("gallery client clears failed request timers, wires PhotoSwipe with real di
     /syncAdoptedImageSizes\([\s\S]*?img\.onerror\s*=[\s\S]*?if\s*\(\s*img\.complete\s*\)/,
     "Lightbox must wire img.onerror before the img.complete early return so failures after raising sizes reach the viewer error state",
   );
+  assert.doesNotMatch(
+    lightboxClient,
+    /srcset\s*:\s*retrySrc\s*\?\s*["']["']\s*:/,
+    "M3: Lightbox retry must not clear srcset and fall back to the full-size original src",
+  );
+  assert.match(
+    lightboxClient,
+    /buildRetryImageSource\(/,
+    "M3: Lightbox retry must build cache-busted responsive retry sources via buildRetryImageSource",
+  );
 
   const motionDoc = await readFile(join(rootDir, "docs/redesign/motion.md"), "utf8");
   assert.match(
@@ -1233,4 +1243,48 @@ test("gallery pointer prefetch fires on press, cancels on scroll gestures, dedup
     assert.equal(secondRecord.img.src, "", "astro:before-swap must abort unadopted prefetched images");
     h.controller.abort();
   });
+});
+
+test("M3: buildRetryImageSource cache-busts responsive srcset and caps fallback src at 1920w without mutating dimensions", async () => {
+  const { buildRetryImageSource } = await import("../src/utils/photography/photographyRetry.ts");
+  const item = {
+    src: "/_astro/flamingo-flight_original.webp",
+    srcSet:
+      "/_astro/flamingo-flight_960.webp 960w, /_astro/flamingo-flight_1440.webp 1440w, /_astro/flamingo-flight_1920.webp 1920w",
+    width: 5764,
+    height: 3242,
+  };
+
+  const result = buildRetryImageSource(item, "1700000000-1");
+  assert.equal(
+    result.srcSet,
+    "/_astro/flamingo-flight_960.webp?retry=1700000000-1 960w, /_astro/flamingo-flight_1440.webp?retry=1700000000-1 1440w, /_astro/flamingo-flight_1920.webp?retry=1700000000-1 1920w",
+  );
+  assert.equal(result.src, "/_astro/flamingo-flight_1920.webp?retry=1700000000-1");
+  assert.notEqual(
+    result.src.split("?")[0],
+    item.src,
+    "Retry fallback src must not use the full-resolution original file when responsive sizes exist",
+  );
+  assert.equal(item.width, 5764, "Item width must remain unchanged for PhotoSwipe zoom");
+  assert.equal(item.height, 3242, "Item height must remain unchanged for PhotoSwipe zoom");
+
+  // Respects existing query strings and caps fallback src to <= 1920w even if a larger descriptor existed
+  const withQuery = buildRetryImageSource(
+    {
+      src: "/_astro/photo_orig.webp?v=1",
+      srcSet: "/_astro/photo_960.webp?v=1 960w, /_astro/photo_1920.webp?v=1 1920w, /_astro/photo_3840.webp?v=1 3840w",
+    },
+    "42",
+  );
+  assert.equal(withQuery.src, "/_astro/photo_1920.webp?v=1&retry=42");
+  assert.equal(
+    withQuery.srcSet,
+    "/_astro/photo_960.webp?v=1&retry=42 960w, /_astro/photo_1920.webp?v=1&retry=42 1920w",
+  );
+
+  // Empty srcSet falls back cleanly to cache-busted item.src
+  const noSrcSet = buildRetryImageSource({ src: "/_astro/small.webp", srcSet: "" }, "99");
+  assert.equal(noSrcSet.src, "/_astro/small.webp?retry=99");
+  assert.equal(noSrcSet.srcSet, "");
 });

@@ -251,12 +251,14 @@ html[data-theme-switching] *::after {
   }
 }
 
-/* Pointer-only press scale on tactile header controls; keyboard stays instant. */
-:root:not([data-input-modality="keyboard"]) {
-  .search-trigger:active,
-  .icon-btn:active,
-  .nav-menu-toggle:active {
-    transform: scale(0.97);
+/* Pointer-only press scale on tactile header controls; keyboard and reduced motion stay instant. */
+@media (prefers-reduced-motion: no-preference) {
+  :root:not([data-input-modality="keyboard"]) {
+    .search-trigger:active,
+    .icon-btn:active,
+    .nav-menu-toggle:active {
+      transform: scale(0.97);
+    }
   }
 }
 
@@ -1130,10 +1132,7 @@ html[data-theme-switching] *::after {
     transition: none;
   }
 
-  .nav-links,
-  .search-trigger:active,
-  .icon-btn:active,
-  .nav-menu-toggle:active {
+  .nav-links {
     transform: none;
   }
 }

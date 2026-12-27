@@ -90,10 +90,12 @@
   }
 }
 
-:root:not([data-input-modality="keyboard"]) {
-  .blog-filter-pill:active,
-  .blog-empty__cta:active {
-    transform: scale(0.97);
+@media (prefers-reduced-motion: no-preference) {
+  :root:not([data-input-modality="keyboard"]) {
+    .blog-filter-pill:active,
+    .blog-empty__cta:active {
+      transform: scale(0.97);
+    }
   }
 }
 
@@ -458,10 +460,5 @@
   .blog-row .blog-card-title a,
   .blog-empty__cta {
     transition: none;
-  }
-
-  .blog-filter-pill:active,
-  .blog-empty__cta:active {
-    transform: none;
   }
 }

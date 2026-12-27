@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
-import { readFile } from "node:fs/promises";
+import { readdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import test from "node:test";
 import { pickFeaturedPost } from "../src/utils/featuredPost.ts";
@@ -252,4 +252,107 @@ test("Blog post has 660px prose column, dark sideways-scrolling code, table scro
   }
 
   assert.ok(!mainText.includes("·"), "Post chrome must not contain '·' separators");
+});
+
+test("M1: floating like heart fill preserves scaleY progress under prefers-reduced-motion: reduce while disabling transitions", async () => {
+  const astroDir = join(distDir, "_astro");
+  const cssFiles = (await readdir(astroDir)).filter((f) => f.endsWith(".css"));
+  const postHtml = await readFile(
+    join(distDir, "blog", "building-quality-gated-ai-code-review-loops.html"),
+    "utf8",
+  );
+  const inlineCss = [...postHtml.matchAll(/<style\b[^>]*>([\s\S]*?)<\/style>/gi)]
+    .map((m) => m[1])
+    .join("\n");
+  const allCss = [
+    ...(await Promise.all(cssFiles.map((f) => readFile(join(astroDir, f), "utf8")))),
+    inlineCss,
+  ].join("\n");
+
+  const reduceBlocks = [
+    ...allCss.matchAll(
+      /@media\s*\(\s*prefers-reduced-motion\s*:\s*reduce\s*\)\s*\{((?:[^{}]|\{[^{}]*\})*)\}/gi,
+    ),
+  ].map((m) => m[1]);
+  assert.ok(reduceBlocks.length > 0, "Expected reduced-motion media blocks in built CSS");
+
+  const fillRules = [];
+  for (const block of reduceBlocks) {
+    for (const rule of block.matchAll(/([^{}]+)\{([^{}]+)\}/g)) {
+      const selector = rule[1];
+      const decls = rule[2];
+      if (selector.includes(".floating-like__fill-window")) {
+        fillRules.push({ selector: selector.trim(), decls: decls.trim() });
+      }
+    }
+  }
+
+  assert.ok(
+    fillRules.length > 0,
+    "Expected .floating-like__fill-window rule in @media (prefers-reduced-motion: reduce)",
+  );
+  for (const rule of fillRules) {
+    assert.doesNotMatch(
+      rule.decls,
+      /\btransform\s*:\s*none\b/i,
+      `M1: reduced-motion block must not reset transform on .floating-like__fill-window (${rule.selector} { ${rule.decls} })`,
+    );
+  }
+  assert.ok(
+    fillRules.some((rule) => /\btransition\s*:\s*none\b/i.test(rule.decls)),
+    "M1: reduced-motion block must keep transition: none on .floating-like__fill-window",
+  );
+});
+
+test("M4: Blog filter script allows modified/middle clicks and skips history push on active filter", async () => {
+  const html = await readFile(join(distDir, "blog.html"), "utf8");
+  const scripts = [...html.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/gi)].map((m) => m[1]);
+  const blogScript = scripts.find((s) => s.includes("data-blog-filter"));
+  assert.ok(blogScript, "Expected inline blog filter script in dist/blog.html");
+
+  const filterBlock =
+    blogScript.match(
+      /filters\.forEach\(\(filter\)\s*=>\s*\{\s*filter\.addEventListener\([\s\S]*?\}\s*\)\s*;/,
+    )?.[0] ?? "";
+  assert.ok(filterBlock, "Expected filters.forEach click handler block");
+  assert.match(filterBlock, /event\.metaKey/, "Blog filter must allow Cmd-click");
+  assert.match(filterBlock, /event\.ctrlKey/, "Blog filter must allow Ctrl-click");
+  assert.match(filterBlock, /event\.shiftKey/, "Blog filter must allow Shift-click");
+  assert.match(filterBlock, /event\.altKey/, "Blog filter must allow Alt-click");
+  assert.match(filterBlock, /event\.button\s*!==\s*0/, "Blog filter must allow middle-click");
+  assert.match(
+    filterBlock,
+    /filter\.hasAttribute\(\s*["']aria-current["']\s*\)/,
+    "Blog filter must not add history when clicking the active filter",
+  );
+});
+
+test("B2: Blog post desktop overhang caps inline-size to viewport minus gutters instead of max-inline-size: none", async () => {
+  const astroDir = join(distDir, "_astro");
+  const cssFiles = (await readdir(astroDir)).filter((f) => f.endsWith(".css"));
+  const allCss = (
+    await Promise.all(cssFiles.map((f) => readFile(join(astroDir, f), "utf8")))
+  ).join("\n");
+
+  const desktopBlocks = [
+    ...allCss.matchAll(
+      /@media\s*\(\s*(?:min-width\s*:\s*56rem|width\s*>=\s*56rem)\s*\)\s*\{((?:[^{}]|\{[^{}]*\})*)\}/gi,
+    ),
+  ].map((m) => m[1]);
+  const overhangRule = desktopBlocks
+    .flatMap((b) => [...b.matchAll(/([^{}]+)\{([^{}]+)\}/g)])
+    .find(([, sel]) => sel.includes(".slug-prose pre") && sel.includes(".table-scroll-wrap"));
+
+  assert.ok(overhangRule, "Expected @media (min-width: 56rem) overhang rule for .slug-prose wide blocks");
+  const decls = overhangRule[2];
+  assert.doesNotMatch(
+    decls,
+    /\bmax-inline-size\s*:\s*none\b/i,
+    `B2: overhang rule must not set max-inline-size: none (${decls})`,
+  );
+  assert.match(
+    decls,
+    /100vw[\s\S]*var\(--gutter\)/i,
+    `B2: overhang rule must cap width to viewport minus gutters (${decls})`,
+  );
 });

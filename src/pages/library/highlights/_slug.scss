@@ -288,9 +288,11 @@
   }
 }
 
-:root:not([data-input-modality="keyboard"]) {
-  .hl-btn-secondary:active {
-    transform: scale(0.97);
+@media (prefers-reduced-motion: no-preference) {
+  :root:not([data-input-modality="keyboard"]) {
+    .hl-btn-secondary:active {
+      transform: scale(0.97);
+    }
   }
 }
 
@@ -345,9 +347,5 @@
   .inline-link,
   .hl-btn-secondary {
     transition: none;
-  }
-
-  .hl-btn-secondary:active {
-    transform: none;
   }
 }
