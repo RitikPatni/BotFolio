@@ -374,6 +374,11 @@ test("Gallery and lightbox press transforms are gated behind prefers-reduced-mot
     /\.photography__lightbox\s+:where\(a,button,\[tabindex\]\):focus-visible/,
     "Lightbox must draw a focus ring on focusable scrollable caption regions",
   );
+  assert.match(
+    allCss,
+    /\.photography__lightbox-placeholder\.is-instant\{[^}]*transition:none/,
+    "Lightbox placeholder must disable transition during instant keyboard swaps",
+  );
 });
 
 test("gallery client clears failed request timers, preserves instant keyboard swaps, and wires swipe-down dismiss", async () => {
@@ -399,6 +404,11 @@ test("gallery client clears failed request timers, preserves instant keyboard sw
     "swapIn must not remove is-swapping and is-instant in the same frame (causes 150ms fade on keyboard step)",
   );
   assert.match(
+    renderClient,
+    /placeholderElement\.classList\.toggle\(\s*["']is-instant["']/,
+    "renderImage must toggle is-instant on placeholderElement too so keyboard steps emit 0 fades",
+  );
+  assert.match(
     lightboxClient,
     /pointercancel/,
     "Lightbox must snap back on pointercancel during swipe-down dismiss",
@@ -407,5 +417,10 @@ test("gallery client clears failed request timers, preserves instant keyboard sw
     lightboxClient,
     /captionElement\.scrollHeight\s*>\s*captionElement\.clientHeight/,
     "Lightbox must toggle tabindex on overflowing captions so keyboard users can scroll them",
+  );
+  assert.match(
+    lightboxClient,
+    /event\.target\s*===\s*captionElement/,
+    "Focusing a hidden overflowing caption must restore lightbox chrome visibility",
   );
 });

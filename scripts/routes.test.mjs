@@ -3,6 +3,7 @@ import { existsSync } from "node:fs";
 import { readdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import test from "node:test";
+import { insertWordBreaks } from "../src/utils/excerpt.ts";
 
 const rootDir = process.cwd();
 const distDir = join(rootDir, "dist");
@@ -337,5 +338,20 @@ test("cleanup #11: listing kbd hint is fine-pointer+JS only, AT Protocol gap not
     newsletterHtml,
     /<!--email_off-->[\s\S]*hi@<wbr\s*\/?>ritikpatni\.me[\s\S]*<!--\/email_off-->/,
     "Footer email must break cleanly at @ while keeping <!--email_off--> wrapper",
+  );
+});
+
+test("insertWordBreaks leaves numeric HTML entities and code blocks intact while breaking URLs and CamelCase hashtags", () => {
+  assert.equal(
+    insertWordBreaks("<p>Use &#x3C;dialog&#x3E; and &#39;quotes&#39; safely.</p>"),
+    "<p>Use &#x3C;dialog&#x3E; and &#39;quotes&#39; safely.</p>",
+  );
+  assert.equal(
+    insertWordBreaks("<pre><code>https://example.com/a/b #WorstWorkWednesday</code></pre>"),
+    "<pre><code>https://example.com/a/b #WorstWorkWednesday</code></pre>",
+  );
+  assert.equal(
+    insertWordBreaks("<p>#WorstWorkWednesday</p>"),
+    "<p>#Worst<wbr />Work<wbr />Wednesday</p>",
   );
 });

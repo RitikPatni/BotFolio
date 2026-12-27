@@ -2,7 +2,7 @@
 import BaseLayout from "../../layouts/BaseLayout/BaseLayout.astro";
 import { getCollection, render } from "astro:content";
 import { formatDisplayDate, isoDate } from "../../utils/date";
-import { excerpt, stripMarkdown } from "../../utils/excerpt";
+import { excerpt, insertWordBreaks, stripMarkdown } from "../../utils/excerpt";
 import { slugOf } from "../../utils/slug";
 import "../blog/_slug.scss";
 
@@ -16,22 +16,7 @@ export async function getStaticPaths() {
 
 const { post } = Astro.props;
 const { Content } = await render(post);
-const renderedHtml = post.rendered?.html
-  ? post.rendered.html
-      .split(/(<[^>]+>)/g)
-      .map((part) =>
-        part.startsWith("<")
-          ? part
-          : part
-              .replace(/(?:https?:\/\/)[^\s<]+/gi, (url) =>
-                url.replace(/(:\/\/|&amp;|[/?=._-])/g, "$1<wbr />"),
-              )
-              .replace(/#[A-Za-z0-9_]+/g, (tag) =>
-                tag.replace(/(?<=[a-z0-9])(?=[A-Z])/g, "<wbr />"),
-              ),
-      )
-      .join("")
-  : null;
+const renderedHtml = post.rendered?.html ? insertWordBreaks(post.rendered.html) : null;
 const slug = slugOf(post);
 const leadKey = stripMarkdown(post.data.description).replace(/(\.\.\.|…)$/, "").trim();
 const showLead = Boolean(leadKey) && !stripMarkdown(post.body ?? "").startsWith(leadKey);

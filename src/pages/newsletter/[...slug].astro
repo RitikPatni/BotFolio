@@ -4,7 +4,7 @@ import SearchMeta from "../../components/search/SearchMeta.astro";
 import { getCollection, render } from "astro:content";
 import { readingTimeMinutes } from "../../utils/readingTime";
 import { formatDisplayDate, isoDate } from "../../utils/date";
-import { excerpt, stripMarkdown } from "../../utils/excerpt";
+import { excerpt, insertWordBreaks, stripMarkdown } from "../../utils/excerpt";
 import { slugOf } from "../../utils/slug";
 import "../blog/_slug.scss";
 
@@ -18,32 +18,6 @@ export async function getStaticPaths() {
 
 const { item } = Astro.props;
 const { Content } = await render(item);
-/* Insert zero-width break points inside raw URLs, hashtags, and slash-joined
-   tokens so 320px / 200% text wraps cleanly without mid-word breaks. */
-const insertWordBreaks = (html: string): string => {
-  let inCode = 0;
-  return html
-    .split(/(<[^>]+>)/g)
-    .map((part) => {
-      if (part.startsWith("<")) {
-        if (/^<(?:code|pre)\b/i.test(part)) inCode += 1;
-        else if (/^<\/(?:code|pre)\b/i.test(part)) inCode = Math.max(0, inCode - 1);
-        return part;
-      }
-      if (inCode > 0) return part;
-      return part
-        .replace(/(?:https?:\/\/|pic\.twitter\.com\/)[^\s<]+/gi, (url) =>
-          url
-            .replace(/(:\/\/|&amp;|[/?=._-])/g, "$1<wbr />")
-            .replace(/(?<=[a-z0-9])(?=[A-Z])/g, "<wbr />"),
-        )
-        .replace(/#[A-Za-z0-9_]+/g, (tag) =>
-          tag.replace(/(?<=[a-z0-9])(?=[A-Z])/g, "<wbr />"),
-        )
-        .replace(/(?<=[A-Za-z0-9])\/(?=[A-Za-z0-9])/g, "/<wbr />");
-    })
-    .join("");
-};
 const renderedHtml = item.rendered?.html ? insertWordBreaks(item.rendered.html) : null;
 const slug = slugOf(item);
 const reading = readingTimeMinutes(item.body ?? "");

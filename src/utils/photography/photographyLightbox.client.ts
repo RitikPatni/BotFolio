@@ -521,13 +521,12 @@ export function initPhotographyLightbox(
 
     /* Measure CURRENT visual position (even mid-open, mid-swipe, or while placeholder
        is showing) before clearing inline drag styles. */
-    const activeVisual =
-      imageElement.dataset.imageState === "loaded"
-        ? imageElement
-        : placeholderElement;
+    const imageLoaded = imageElement.dataset.imageState === "loaded";
+    const activeVisual = imageLoaded ? imageElement : placeholderElement;
+    const chromeWasHidden = lightboxShell.dataset.uiVisible === "false";
     const currentRect = activeVisual.getBoundingClientRect();
     const startPhotoOpacity = fromSwipe
-      ? Number.parseFloat(imageElement.style.opacity || "1")
+      ? Number.parseFloat(activeVisual.style.opacity || "1")
       : 1;
     const startBackdropOpacity = fromSwipe
       ? Number.parseFloat(backdropElement.style.opacity || "1")
@@ -616,7 +615,10 @@ export function initPhotographyLightbox(
           },
         ];
 
-    const visualAnims = [imageElement, placeholderElement].map((el) =>
+    /* Only animate the currently visible bitmap so an unloaded .is-swapping
+       imageElement never flashes the previous photo during close. */
+    const visualTargets = imageLoaded ? [imageElement] : [placeholderElement];
+    const visualAnims = visualTargets.map((el) =>
       trackAnimation(
         el.animate(visualKeyframes, {
           duration: CLOSE_ZOOM_MS,
@@ -635,7 +637,11 @@ export function initPhotographyLightbox(
       }),
     );
 
-    const chromeAnims = [topbarElement, captionElement].map((chromeEl) =>
+    /* Skip caption animation when chrome is already hidden so caption never flashes. */
+    const chromeTargets = chromeWasHidden
+      ? [topbarElement]
+      : [topbarElement, captionElement];
+    const chromeAnims = chromeTargets.map((chromeEl) =>
       trackAnimation(
         chromeEl.animate([{ opacity: startChromeOpacity }, { opacity: 0 }], {
           duration: 100,
@@ -861,8 +867,10 @@ export function initPhotographyLightbox(
     "focusin",
     (event) => {
       if (
+        !isClosingAnimated &&
         lightboxShell.dataset.uiVisible === "false" &&
-        event.target instanceof HTMLButtonElement
+        (event.target instanceof HTMLButtonElement ||
+          event.target === captionElement)
       ) {
         setChromeVisibility(true);
       }
@@ -878,6 +886,7 @@ export function initPhotographyLightbox(
   let dragAxis: "x" | "y" | "up" | null = null;
   let dismissActive = false;
   let dismissDy = 0;
+  let touchInScrollableError = false;
   let prevDragDy = 0;
   let prevDragTime = 0;
   let lastDragDy = 0;
@@ -897,8 +906,10 @@ export function initPhotographyLightbox(
       resetDrag();
       return;
     }
-    const photoTransform = imageElement.style.transform || "translate3d(0, 0, 0)";
-    const photoOpacity = Number.parseFloat(imageElement.style.opacity || "1");
+    const imageLoaded = imageElement.dataset.imageState === "loaded";
+    const activeVisual = imageLoaded ? imageElement : placeholderElement;
+    const photoTransform = activeVisual.style.transform || "translate3d(0, 0, 0)";
+    const photoOpacity = Number.parseFloat(activeVisual.style.opacity || "1");
     const backdropOpacity = Number.parseFloat(backdropElement.style.opacity || "1");
     const chromeOpacity = Number.parseFloat(topbarElement.style.opacity || "1");
     const chromeWasHidden = lightboxShell.dataset.uiVisible === "false";
@@ -909,17 +920,15 @@ export function initPhotographyLightbox(
       return;
     }
 
-    for (const el of [imageElement, placeholderElement]) {
-      trackAnimation(
-        el.animate(
-          [
-            { transform: photoTransform, opacity: photoOpacity },
-            { transform: "translate3d(0, 0, 0)", opacity: 1 },
-          ],
-          { duration: CLOSE_ZOOM_MS, easing: EASE_SHEET },
-        ),
-      );
-    }
+    trackAnimation(
+      activeVisual.animate(
+        [
+          { transform: photoTransform, opacity: photoOpacity },
+          { transform: "translate3d(0, 0, 0)", opacity: 1 },
+        ],
+        { duration: CLOSE_ZOOM_MS, easing: EASE_SHEET },
+      ),
+    );
 
     trackAnimation(
       backdropElement.animate([{ opacity: backdropOpacity }, { opacity: 1 }], {
@@ -928,15 +937,16 @@ export function initPhotographyLightbox(
       }),
     );
 
-    if (!chromeWasHidden) {
-      for (const chromeEl of [topbarElement, captionElement]) {
-        trackAnimation(
-          chromeEl.animate([{ opacity: chromeOpacity }, { opacity: 1 }], {
-            duration: CLOSE_ZOOM_MS,
-            easing: EASE_SHEET,
-          }),
-        );
-      }
+    const chromeTargets = chromeWasHidden
+      ? [topbarElement]
+      : [topbarElement, captionElement];
+    for (const chromeEl of chromeTargets) {
+      trackAnimation(
+        chromeEl.animate([{ opacity: chromeOpacity }, { opacity: 1 }], {
+          duration: CLOSE_ZOOM_MS,
+          easing: EASE_SHEET,
+        }),
+      );
     }
   };
 
@@ -949,7 +959,13 @@ export function initPhotographyLightbox(
         else resetDrag();
         return;
       }
-      if (isClosingAnimated || isMetadataVisible()) return;
+      if (isClosingAnimated) return;
+      touchInScrollableError =
+        !elements.errorElement.hidden &&
+        event.target instanceof Node &&
+        elements.errorElement.contains(event.target) &&
+        (elements.errorElement.scrollHeight > elements.errorElement.clientHeight + 1 ||
+          elements.errorElement.scrollTop > 0);
       touchStartX = event.touches[0].clientX;
       touchStartY = event.touches[0].clientY;
       touchStartTime = event.timeStamp;
@@ -971,8 +987,7 @@ export function initPhotographyLightbox(
         event.touches.length !== 1 ||
         multiTouch ||
         zoom?.isZoomed() ||
-        isClosingAnimated ||
-        isMetadataVisible()
+        isClosingAnimated
       ) {
         if (dismissActive) snapBackDismiss();
         return;
@@ -983,8 +998,10 @@ export function initPhotographyLightbox(
       if (dragAxis === null && Math.hypot(dx, dy) > 8) {
         if (Math.abs(dx) >= Math.abs(dy)) {
           dragAxis = "x";
+        } else if (dy > 0 && !isMetadataVisible() && !touchInScrollableError) {
+          dragAxis = "y";
         } else {
-          dragAxis = dy > 0 ? "y" : "up";
+          dragAxis = "up";
         }
       }
 
@@ -1000,6 +1017,10 @@ export function initPhotographyLightbox(
       }
 
       if (dragAxis === "y") {
+        if (isMetadataVisible() || touchInScrollableError) {
+          if (dismissActive) snapBackDismiss();
+          return;
+        }
         event.preventDefault();
         const clampedDy = Math.max(0, dy);
         prevDragDy = lastDragDy;
@@ -1020,15 +1041,16 @@ export function initPhotographyLightbox(
           const backdropOpacity = String(Math.max(0.12, 1 - progress * 0.88));
           const chromeOpacity = String(Math.max(0, 1 - progress * 2.5));
 
-          imageElement.classList.add("is-dragging");
-          placeholderElement.classList.add("is-dragging");
-          imageElement.style.transform = photoTransform;
-          imageElement.style.opacity = photoOpacity;
-          placeholderElement.style.transform = photoTransform;
-          placeholderElement.style.opacity = photoOpacity;
+          const activeVisual =
+            imageElement.dataset.imageState === "loaded"
+              ? imageElement
+              : placeholderElement;
+          activeVisual.classList.add("is-dragging");
+          activeVisual.style.transform = photoTransform;
+          activeVisual.style.opacity = photoOpacity;
           backdropElement.style.opacity = backdropOpacity;
+          topbarElement.style.opacity = chromeOpacity;
           if (lightboxShell.dataset.uiVisible !== "false") {
-            topbarElement.style.opacity = chromeOpacity;
             captionElement.style.opacity = chromeOpacity;
           }
         }
@@ -1044,6 +1066,7 @@ export function initPhotographyLightbox(
       const wasDismiss = dragAxis === "y" && dismissActive && !multiTouch;
       if (event.touches.length === 0) {
         multiTouch = false;
+        touchInScrollableError = false;
       }
 
       if (wasDismiss) {
@@ -1092,6 +1115,7 @@ export function initPhotographyLightbox(
     (event) => {
       if (event.touches.length === 0) {
         multiTouch = false;
+        touchInScrollableError = false;
       }
       if (dismissActive) snapBackDismiss();
       else resetDrag();
