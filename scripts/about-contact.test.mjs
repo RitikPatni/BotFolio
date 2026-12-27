@@ -141,11 +141,31 @@ test("/about renders approved bio, untouched headshot, 'On this site', and singl
   const footerHtml = html.match(/<footer\b[^>]*>([\s\S]*?)<\/footer>/i)?.[1] ?? "";
   const mainText = stripTags(mainHtml);
 
+  assert.match(
+    mainHtml,
+    /<p\b[^>]*class=["'][^"']*\babout-top__eyebrow\b[^"']*["'][^>]*>\s*About\s*<\/p>/i,
+    "L17: /about must keep its eyebrow label intact",
+  );
   assert.ok(
     mainText.includes(
-      "I'm Ritik Patni, a front-end developer who cares about design, accessibility and speed. I also photograph wildlife.",
+      "I'm Ritik Patni, a frontend developer who cares about design, accessibility and speed. I also photograph wildlife.",
     ),
-    "/about missing approved lead",
+    "L18: /about must use 'frontend' in approved lead",
+  );
+  assert.doesNotMatch(
+    mainText,
+    /\bfront-end\b/i,
+    "L18: /about must not contain hyphenated 'front-end'",
+  );
+  assert.match(
+    html,
+    /<meta\b[^>]*name=["']description["'][^>]*content=["']I'm Ritik Patni, a frontend developer who cares about design, accessibility and speed\. I also photograph wildlife\.["']/i,
+    "L18: /about meta description must use 'frontend'",
+  );
+  assert.match(
+    html,
+    /<meta\b[^>]*property=["']og:description["'][^>]*content=["']I'm Ritik Patni, a frontend developer who cares about design, accessibility and speed\. I also photograph wildlife\.["']/i,
+    "L18: /about og:description must use 'frontend'",
   );
   assert.ok(
     mainText.includes(

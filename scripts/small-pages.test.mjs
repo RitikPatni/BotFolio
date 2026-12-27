@@ -85,6 +85,14 @@ test("/now renders approved copy, shared date format, current Readwise book, and
     mainText.includes("Redesigned this site, with a new library of the books I've read."),
     "/now must contain the approved Now line",
   );
+  assert.ok(
+    mainText.includes("where automation saves time and where human judgment has to stay in the loop."),
+    "/now must drop 'genuinely' from 'genuinely saves time'",
+  );
+  assert.ok(
+    !mainText.includes("genuinely saves time"),
+    "/now must not contain 'genuinely saves time'",
+  );
   assert.match(
     mainHtml,
     /<time\b[^>]*datetime=["']\d{4}-\d{2}-\d{2}["'][^>]*>Updated \d{2} [A-Z][a-z]{2} \d{4}<\/time>/,

@@ -121,7 +121,7 @@ export const NOW_PAGE: NowPageData = {
       items: [
         "Building and refining design systems, editorial web interfaces, and frontend architecture.",
         "Redesigned this site, with a new library of the books I've read.",
-        "Experimenting with personal AI agent workflows for coding, research, and daily operations, figuring out where automation genuinely saves time and where human judgment has to stay in the loop.",
+        "Experimenting with personal AI agent workflows for coding, research, and daily operations, figuring out where automation saves time and where human judgment has to stay in the loop.",
       ],
     },
     {
