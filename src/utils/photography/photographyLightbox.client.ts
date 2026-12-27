@@ -1081,16 +1081,37 @@ export function initPhotographyLightbox(
     { signal },
   );
 
-  /* Esc while zoomed resets to 1x first (0ms); otherwise closes immediately (0ms). */
+  let suppressCancelFromEscape = false;
+
+  /* Escape dismiss order (L4):
+     1. Details panel open -> close ONLY the panel and return focus to toggle.
+     2. Zoomed -> reset zoom to 1x (0ms).
+     3. Otherwise -> close the viewer immediately (0ms). */
+  const handleEscapeDismiss = () => {
+    if (isMetadataVisible()) {
+      setMetadataVisibility(false);
+      metadataToggle.focus({ preventScroll: true });
+      return;
+    }
+    if (isZoomed()) {
+      resetZoom({ instant: true });
+      return;
+    }
+    closeInstant();
+  };
+
+  /* Native <dialog> cancel (e.g. Android system Back): zoomed resets to 1x
+     first (0ms); otherwise closes immediately (0ms), with no panel step.
+     A cancel that follows a handled Escape keydown stays suppressed. */
   dialog.addEventListener(
     "cancel",
     (event) => {
+      event.preventDefault();
+      if (suppressCancelFromEscape) return;
       if (isZoomed()) {
-        event.preventDefault();
         resetZoom({ instant: true });
         return;
       }
-      event.preventDefault();
       closeInstant();
     },
     { signal },
@@ -1103,6 +1124,7 @@ export function initPhotographyLightbox(
         ignoredCloseEvents -= 1;
         return;
       }
+      suppressCancelFromEscape = false;
       if (pswp) {
         const active = pswp;
         pswp = null;
@@ -1283,6 +1305,16 @@ export function initPhotographyLightbox(
       }
 
       if (event.key === "Escape") {
+        if (event.shiftKey) return;
+        /* Prevent default on Escape keydown so Chrome's CloseWatcher does not
+           treat consecutive Escapes (e.g. panel -> zoom -> close) as a
+           non-cancelable repeated cancel request. */
+        event.preventDefault();
+        if (event.repeat) return;
+        if (event.isTrusted) {
+          suppressCancelFromEscape = true;
+        }
+        handleEscapeDismiss();
         return;
       }
 
@@ -1315,6 +1347,24 @@ export function initPhotographyLightbox(
         event.preventDefault();
         resetZoom({ instant: true });
       }
+    },
+    { signal },
+  );
+
+  window.addEventListener(
+    "keyup",
+    (event) => {
+      if (event.key === "Escape") {
+        suppressCancelFromEscape = false;
+      }
+    },
+    { signal },
+  );
+
+  window.addEventListener(
+    "blur",
+    () => {
+      suppressCancelFromEscape = false;
     },
     { signal },
   );
