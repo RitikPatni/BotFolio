@@ -41,7 +41,7 @@ const {
   title,
   description = SITE_CONFIG.defaultDescription,
   path = "/",
-  image = "/og/default.png?v=3",
+  image: explicitImage,
   ogType = "website",
   noindex = false,
   footerVariant = "full",
@@ -50,6 +50,21 @@ const {
 const emailSocial = SITE_CONFIG.socials.find((s) => s.icon === "email");
 const footerProfiles = SITE_CONFIG.socials.filter((s) => s.icon !== "email");
 const normalizedPath = path.replace(/\/$/, "") || "/";
+const defaultImageForPath = (routePath: string): string => {
+  if (routePath === "/") return "/og/home.png?v=4";
+  if (routePath === "/library") return "/og/library.png?v=4";
+  if (routePath === "/photography") return "/og/gallery.png?v=4";
+  if (routePath.startsWith("/library/books/")) {
+    const slug = routePath.slice("/library/books/".length);
+    if (slug && !slug.includes("/")) return `/og/library/${slug}.png?v=4`;
+  }
+  if (routePath.startsWith("/newsletter/")) {
+    const slug = routePath.slice("/newsletter/".length);
+    if (slug && !slug.includes("/")) return `/og/newsletter/${slug}.png?v=4`;
+  }
+  return "/og/default.png?v=4";
+};
+const image = explicitImage ?? defaultImageForPath(normalizedPath);
 const isNavLinkActive = (href: string) =>
   href === "/"
     ? normalizedPath === "/"
@@ -286,40 +301,10 @@ const copyrightYear = siteUpdatedDate.getUTCFullYear();
       type="font/woff2"
       crossorigin
     />
-    <link
-      rel="icon"
-      type="image/png"
-      sizes="32x32"
-      href="/favicon-light-32x32.png"
-      media="(prefers-color-scheme: light)"
-    />
-    <link
-      rel="icon"
-      type="image/png"
-      sizes="32x32"
-      href="/favicon-dark-32x32.png"
-      media="(prefers-color-scheme: dark)"
-    />
-    <link
-      rel="icon"
-      type="image/png"
-      sizes="16x16"
-      href="/favicon-light-16x16.png"
-      media="(prefers-color-scheme: light)"
-    />
-    <link
-      rel="icon"
-      type="image/png"
-      sizes="16x16"
-      href="/favicon-dark-16x16.png"
-      media="(prefers-color-scheme: dark)"
-    />
-    <link rel="icon" type="image/x-icon" href="/favicon-light.ico" />
-    <link
-      rel="apple-touch-icon"
-      sizes="180x180"
-      href="/apple-touch-icon-light.png"
-    />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="icon" href="/favicon.ico" sizes="32x32" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <link rel="manifest" href="/site.webmanifest" />
     <title>{title}</title>
     <meta name="description" content={description} />
     {!noindex && <link rel="canonical" href={canonicalUrl} />}

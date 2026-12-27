@@ -1,39 +1,32 @@
-import { Resvg } from "@resvg/resvg-js";
-import fs from "node:fs";
-import path from "node:path";
+import {
+  COLORS,
+  OG_HEIGHT,
+  OG_WIDTH,
+  cornerBracketsSvg,
+  embedVultureSvg,
+  renderOgResponse,
+} from "./_shared";
 
-const FONT_DIR = path.resolve(process.cwd(), "src/assets/og-fonts");
-const FONT_FILES = fs
-  .readdirSync(FONT_DIR)
-  .filter((f) => f.endsWith(".ttf"))
-  .map((f) => path.join(FONT_DIR, f));
-
-/* Ledger identity card — stone paper, ink serif, rust tick */
-const PAPER = "#eeefed"; // --bg
-const INK = "#18191a"; // --text
-const ACCENT = "#a8401e"; // --accent-start
-const ACCENT_DEEP = "#8a3216"; // --accent-end
-const MUTED = "#5b5f62"; // --text-dim
-
-function svg(): string {
-  return `<svg width="1200" height="630" xmlns="http://www.w3.org/2000/svg">
-  <rect width="1200" height="630" fill="${PAPER}"/>
-  <rect x="0" y="0" width="6" height="630" fill="${ACCENT_DEEP}"/>
-  <text x="64" y="96" font-family="Newsreader" font-size="42" font-weight="400" fill="${INK}">The Weekly Read</text>
-  <text x="1136" y="94" font-family="Newsreader" font-style="italic" font-size="24" fill="${MUTED}" text-anchor="end">Field notes</text>
-  <line x1="64" y1="126" x2="1136" y2="126" stroke="${INK}" stroke-width="1.5" opacity="0.75"/>
-  <text x="60" y="330" font-family="Newsreader" font-size="120" font-weight="400" fill="${INK}" letter-spacing="-2">Ritik Patni</text>
-  <text x="64" y="412" font-family="Newsreader" font-size="64" fill="${ACCENT_DEEP}">frontend developer, field photographer.</text>
-  <rect x="64" y="462" width="120" height="5" fill="${ACCENT}"/>
-  <text x="64" y="540" font-family="Newsreader" font-size="27" fill="${MUTED}">Product surfaces and shipping notes\u2003wildlife, birds, and macro studies</text>
-  <text x="64" y="594" font-family="Newsreader" font-style="italic" font-size="23" fill="${MUTED}">ritikpatni.me</text>
-</svg>`;
-}
-
+/* Approved Doop frame F8 10 OG Default Fallback (1200x630): lighter, larger vulture. */
 export async function GET() {
-  const png = new Resvg(svg(), {
-    fitTo: { mode: "width", value: 1200 },
-    font: { loadSystemFonts: false, fontFiles: FONT_FILES, defaultFontFamily: "Newsreader" },
-  }).render().asPng();
-  return new Response(new Uint8Array(png), { headers: { "Content-Type": "image/png", "Cache-Control": "public, max-age=31536000, immutable" } });
+  const vultureW = 348;
+  const vultureX = Math.round((OG_WIDTH - vultureW) / 2);
+  const vultureY = 104;
+
+  const svg = `<svg width="${OG_WIDTH}" height="${OG_HEIGHT}" viewBox="0 0 ${OG_WIDTH} ${OG_HEIGHT}" xmlns="http://www.w3.org/2000/svg">
+  <rect width="${OG_WIDTH}" height="${OG_HEIGHT}" fill="${COLORS.bg}"/>
+  <rect x="24" y="24" width="1152" height="582" fill="none" stroke="${COLORS.border}" stroke-width="1"/>
+  ${cornerBracketsSvg(COLORS.accentStrong, 2, 24)}
+  <line x1="56" y1="216" x2="1144" y2="216" stroke="${COLORS.border}" stroke-width="1"/>
+  <text x="64" y="54" font-family="IBM Plex Mono" font-size="15" font-weight="400" letter-spacing="2.1" fill="${COLORS.textSubtle}">RITIKPATNI.ME</text>
+  <text x="1136" y="54" font-family="IBM Plex Mono" font-size="14" font-weight="400" fill="${COLORS.textMuted}" text-anchor="end">Field notes</text>
+  <rect x="${vultureX - 16}" y="196" width="${vultureW + 32}" height="40" fill="${COLORS.bg}"/>
+  ${embedVultureSvg("vulture-default-lightink-red.svg", { x: vultureX, y: vultureY, width: vultureW })}
+  <text x="600" y="484" font-family="EB Garamond" font-size="74" font-weight="400" letter-spacing="-1.85" fill="${COLORS.text}" text-anchor="middle">Ritik Patni</text>
+  <text x="600" y="520" font-family="Schibsted Grotesk" font-size="21" font-weight="400" fill="${COLORS.textMuted}" text-anchor="middle">frontend developer, field photographer.</text>
+  <line x1="64" y1="562" x2="1136" y2="562" stroke="${COLORS.border}" stroke-width="1"/>
+  <text x="600" y="590" font-family="IBM Plex Mono" font-size="14" font-weight="400" fill="${COLORS.textSubtle}" text-anchor="middle">ritikpatni.me</text>
+</svg>`;
+
+  return renderOgResponse(svg, "public, max-age=31536000, immutable");
 }
