@@ -18,6 +18,8 @@
   color: var(--lb-ink);
   border-inline-start: 1px solid var(--lb-rule-strong);
   overflow-y: auto;
+  overscroll-behavior: contain;
+  touch-action: pan-y pinch-zoom;
   pointer-events: auto;
   z-index: 28;
 
@@ -36,6 +38,8 @@
     position: absolute;
     inset: 0;
     background: rgba(5, 4, 5, 0.65);
+    touch-action: pinch-zoom;
+    overscroll-behavior: none;
     z-index: 26;
     opacity: 0;
     pointer-events: none;

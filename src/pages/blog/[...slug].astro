@@ -128,6 +128,16 @@ const blogPosting = buildBlogPosting({
       <article class="slug-prose" data-pagefind-body>
         {renderedHtml ? <Fragment set:html={renderedHtml} /> : <Content />}
       </article>
+      <script is:inline data-astro-rerun>
+        (() => {
+          const isDark = document.documentElement.getAttribute("data-theme") === "dark";
+          document
+            .querySelectorAll('.slug-prose picture source[srcset*=".dark."]')
+            .forEach((source) => {
+              source.setAttribute("media", isDark ? "all" : "not all");
+            });
+        })();
+      </script>
 
       <nav class="post-end" aria-label="Back to notes">
         <a class="all-notes-link" href="/blog">
@@ -154,99 +164,8 @@ const blogPosting = buildBlogPosting({
   </div>
 </BaseLayout>
 
-<script is:inline data-astro-rerun>
-  (() => {
-    const prose = document.querySelector(".slug-prose");
-    if (!prose) return;
+<script>
+  import { bindBlogPostEnhance } from "../../utils/blog/postEnhance.client";
 
-    window.__rpPostEnhanceAbort?.abort();
-    const controller = new AbortController();
-    window.__rpPostEnhanceAbort = controller;
-    document.addEventListener("astro:before-swap", () => controller.abort(), {
-      once: true,
-      signal: controller.signal,
-    });
-
-    /* Sync diagram <picture><source> with visitor-selected data-theme so light/dark
-       toggling switches diagrams immediately instead of waiting on OS color scheme. */
-    const pictures = [...prose.querySelectorAll("picture")];
-    const syncDiagramTheme = () => {
-      const isDark = document.documentElement.getAttribute("data-theme") === "dark";
-      pictures.forEach((pic) => {
-        const darkSource = pic.querySelector('source[srcset*=".dark."]');
-        if (darkSource) {
-          darkSource.setAttribute("media", isDark ? "all" : "not all");
-        }
-      });
-    };
-
-    if (pictures.length > 0) {
-      syncDiagramTheme();
-      const themeObserver = new MutationObserver(syncDiagramTheme);
-      themeObserver.observe(document.documentElement, {
-        attributes: true,
-        attributeFilter: ["data-theme"],
-      });
-      controller.signal.addEventListener("abort", () => themeObserver.disconnect());
-    }
-
-    /* Mobile tap-to-zoom for diagrams: enhances each <picture> inside prose with
-       a 44px button shown on narrow viewports, opening the shared native <dialog>. */
-    const dialog = document.querySelector("[data-diagram-lightbox]");
-    const dialogImg = dialog?.querySelector("[data-diagram-lightbox-img]");
-    const dialogTitle = dialog?.querySelector("[data-diagram-lightbox-title]");
-    const closeBtn = dialog?.querySelector("[data-diagram-lightbox-close]");
-    let lastTrigger = null;
-
-    const openDiagram = (pic, trigger) => {
-      if (!(dialog instanceof HTMLDialogElement) || !(dialogImg instanceof HTMLImageElement)) return;
-      const img = pic.querySelector("img");
-      if (!img) return;
-      const isDark = document.documentElement.getAttribute("data-theme") === "dark";
-      const darkSource = pic.querySelector('source[srcset*=".dark."]');
-      const src = (isDark && darkSource?.getAttribute("srcset")) || img.currentSrc || img.src;
-      dialogImg.src = src;
-      dialogImg.alt = img.alt || "Diagram";
-      if (dialogTitle) {
-        const shortLabel = (img.alt || "Diagram").split(":")[0].trim();
-        dialogTitle.textContent = shortLabel || "Diagram";
-      }
-      lastTrigger = trigger;
-      if (!dialog.open) dialog.showModal();
-    };
-
-    prose.querySelectorAll("[data-diagram-zoom-trigger]").forEach((btn) => {
-      const pic = btn.closest(".diagram-figure")?.querySelector("picture");
-      if (!pic) return;
-      btn.hidden = false;
-      btn.addEventListener("click", () => openDiagram(pic, btn), {
-        signal: controller.signal,
-      });
-    });
-
-    if (dialog instanceof HTMLDialogElement) {
-      closeBtn?.addEventListener(
-        "click",
-        () => dialog.close(),
-        { signal: controller.signal },
-      );
-      dialog.addEventListener(
-        "click",
-        (event) => {
-          if (event.target === dialog) dialog.close();
-        },
-        { signal: controller.signal },
-      );
-      dialog.addEventListener(
-        "close",
-        () => {
-          if (lastTrigger instanceof HTMLElement && lastTrigger.isConnected) {
-            lastTrigger.focus();
-          }
-          lastTrigger = null;
-        },
-        { signal: controller.signal },
-      );
-    }
-  })();
+  bindBlogPostEnhance();
 </script>

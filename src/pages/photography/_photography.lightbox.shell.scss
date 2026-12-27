@@ -334,7 +334,7 @@
   max-block-size: calc(100% - 16px);
   overflow-y: auto;
   overscroll-behavior: contain;
-  touch-action: pan-y;
+  touch-action: pan-y pinch-zoom;
   pointer-events: auto;
   padding: 1.25rem;
   background: var(--lb-surface);
@@ -503,7 +503,7 @@
     padding: 6px 10px calc(6px + env(safe-area-inset-bottom, 0px));
     overflow-y: auto;
     overscroll-behavior: contain;
-    touch-action: pan-y;
+    touch-action: pan-y pinch-zoom;
   }
 
   .photography__lightbox-caption-meta {

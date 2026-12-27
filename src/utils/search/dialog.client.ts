@@ -1,4 +1,5 @@
 import css from "../../components/search/_dialog.scss?inline";
+import { acquireScrollLock, releaseScrollLock } from "../layout/scrollLock.client";
 import { loadPagefind, searchSite } from "./pagefind.client.ts";
 import { cloneRow, fillSegments } from "./render.client.ts";
 import {
@@ -39,15 +40,8 @@ const sheet = new CSSStyleSheet();
 sheet.replaceSync(css);
 document.adoptedStyleSheets.push(sheet);
 
-const lockScroll = () => {
-  const scrollbar = window.innerWidth - document.documentElement.clientWidth;
-  document.documentElement.style.overflow = "hidden";
-  if (scrollbar > 0) document.body.style.paddingInlineEnd = `${scrollbar}px`;
-};
-const unlockScroll = () => {
-  document.documentElement.style.removeProperty("overflow");
-  document.body.style.removeProperty("padding-inline-end");
-};
+const SEARCH_LOCK_ID = "search-dialog";
+const MOBILE_NAV_CLOSE_EVENT = "rp:close-mobile-nav";
 
 const createDialog = () => {
   const source = document.createElement("template");
@@ -191,11 +185,25 @@ const createDialog = () => {
   /* iOS keeps 100dvh under the keyboard; the visual viewport is what's left. */
   const fitViewport = () =>
     dialog.style.setProperty("--search-viewport", `${window.visualViewport?.height ?? window.innerHeight}px`);
+  const onBackOrRestore = () => {
+    if (dialog.open) leave();
+  };
+  const onPageShow = (event: PageTransitionEvent) => {
+    if (event.persisted && dialog.open) leave();
+  };
+  const onBeforeSwap = () => {
+    if (dialog.open) leave();
+  };
   dialog.addEventListener("close", () => {
     window.visualViewport?.removeEventListener("resize", fitViewport);
-    unlockScroll();
+    window.removeEventListener("resize", fitViewport);
+    window.removeEventListener("popstate", onBackOrRestore);
+    window.removeEventListener("pageshow", onPageShow);
+    document.removeEventListener("astro:before-swap", onBeforeSwap);
+    const shouldRestoreScroll = !navigating;
+    releaseScrollLock(SEARCH_LOCK_ID, { restoreScroll: shouldRestoreScroll });
     if (!navigating && opener?.isConnected) {
-      opener.focus();
+      opener.focus({ preventScroll: true });
     }
     navigating = false;
     opener = null;
@@ -206,8 +214,13 @@ const createDialog = () => {
     navigating = false;
     fitViewport();
     window.visualViewport?.addEventListener("resize", fitViewport);
-    lockScroll();
+    window.addEventListener("resize", fitViewport, { passive: true });
+    window.addEventListener("popstate", onBackOrRestore);
+    window.addEventListener("pageshow", onPageShow);
+    document.addEventListener("astro:before-swap", onBeforeSwap);
     if (!dialog.isConnected) document.querySelector("[data-page-shell]")!.append(dialog);
+    acquireScrollLock(SEARCH_LOCK_ID, { root: dialog });
+    document.dispatchEvent(new CustomEvent(MOBILE_NAV_CLOSE_EVENT));
     dialog.showModal();
     input.select();
     /* Warm the index while the visitor types. */
@@ -219,7 +232,7 @@ let open: (() => void) | undefined;
 
 /* The dialog leaves with the page's <body>; the next page builds its own. */
 document.addEventListener("astro:before-swap", () => {
-  document.querySelector<HTMLDialogElement>(".search-dialog[open]")?.close();
+  releaseScrollLock(SEARCH_LOCK_ID, { restoreScroll: false });
   open = undefined;
 });
 

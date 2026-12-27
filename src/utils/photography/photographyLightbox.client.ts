@@ -1,6 +1,7 @@
 import { navigate } from "astro:transitions/client";
 import PhotoSwipe, { type Bounds, type SlideData } from "photoswipe";
 import photoswipeCss from "photoswipe/style.css?inline";
+import { acquireScrollLock, releaseScrollLock } from "../layout/scrollLock.client";
 import { createLightboxRenderer } from "./photographyLightbox.render";
 import {
   resolveElements,
@@ -142,6 +143,7 @@ export function initPhotographyLightbox(
   let lastTrigger: HTMLElement | null = null;
   let ownsHistoryEntry = false;
   let returnToReferrer = false;
+  let skipHistoryOnClose = false;
   let pendingBack = false;
   let pendingHashAfterBack: number | null = null;
 
@@ -277,20 +279,20 @@ export function initPhotographyLightbox(
 
   /* ─── Scroll lock ──────────────────────────────────────────────── */
 
+  const LIGHTBOX_LOCK_ID = "photography-lightbox";
+  const MOBILE_NAV_CLOSE_EVENT = "rp:close-mobile-nav";
+
   const lockScroll = () => {
-    const html = document.documentElement;
-    const scrollbarWidth = window.innerWidth - html.clientWidth;
-    html.style.overflow = "hidden";
-    html.style.overscrollBehaviorY = "none";
-    if (scrollbarWidth > 0) {
-      document.body.style.paddingInlineEnd = `${scrollbarWidth}px`;
-    }
+    acquireScrollLock(LIGHTBOX_LOCK_ID, {
+      root: dialog,
+      allowNativeTouchSelector: ".pswp",
+      preserveOnPageShow: true,
+    });
+    document.dispatchEvent(new CustomEvent(MOBILE_NAV_CLOSE_EVENT));
   };
 
-  const unlockScroll = () => {
-    document.documentElement.style.removeProperty("overflow");
-    document.documentElement.style.removeProperty("overscroll-behavior-y");
-    document.body.style.removeProperty("padding-inline-end");
+  const unlockScroll = (restoreScroll = true) => {
+    releaseScrollLock(LIGHTBOX_LOCK_ID, { restoreScroll });
   };
 
   /* ─── Chrome + metadata drawer ─────────────────────────────────── */
@@ -312,6 +314,9 @@ export function initPhotographyLightbox(
 
   const setMetadataVisibility = (isVisible: boolean) => {
     const changed = isMetadataVisible() !== isVisible;
+    if (!isVisible && metadataElement.contains(document.activeElement)) {
+      metadataToggle.focus({ preventScroll: true });
+    }
     metadataElement.hidden = !isVisible;
     metadataElement.inert = !isVisible;
     metadataElement.classList.toggle("is-visible", isVisible);
@@ -595,6 +600,15 @@ export function initPhotographyLightbox(
     if (dialog.open) {
       dialog.close();
     }
+  };
+
+  const closeWithoutHistory = () => {
+    skipHistoryOnClose = true;
+    ownsHistoryEntry = false;
+    returnToReferrer = false;
+    pendingBack = false;
+    pendingHashAfterBack = null;
+    closeInstant();
   };
 
   const requestClose = (options: { instant?: boolean } = {}) => {
@@ -1102,15 +1116,17 @@ export function initPhotographyLightbox(
       errorElement.hidden = true;
       setChromeVisibility(true);
       setMetadataVisibility(false);
-      unlockScroll();
+      const leavingPage = returnToReferrer;
+      const skipHistory = skipHistoryOnClose;
+      skipHistoryOnClose = false;
+      unlockScroll(!leavingPage && !skipHistory);
 
       if (isFullscreenActive()) {
         void document.exitFullscreen();
       }
 
-      const leavingPage = returnToReferrer;
       const focusTarget = triggerFor(state.activeIndex) ?? lastTrigger;
-      const steppedBack = clearFrameHash();
+      const steppedBack = skipHistory ? false : clearFrameHash();
 
       if (leavingPage) return;
 
@@ -1120,7 +1136,7 @@ export function initPhotographyLightbox(
           () =>
             requestAnimationFrame(() => {
               if (!dialog.open) {
-                focusTarget?.focus();
+                focusTarget?.focus({ preventScroll: true });
               }
             }),
           { once: true, signal },
@@ -1128,7 +1144,7 @@ export function initPhotographyLightbox(
         return;
       }
 
-      focusTarget?.focus();
+      focusTarget?.focus({ preventScroll: true });
     },
     { signal },
   );
@@ -1184,6 +1200,29 @@ export function initPhotographyLightbox(
       clearChromeHeightCache();
       if (pswp && pswp.opener.isOpen) {
         pswp.updateSize(true);
+      }
+    },
+    { signal },
+  );
+
+  window.addEventListener(
+    "pageshow",
+    (event) => {
+      if (!event.persisted) return;
+      if (dialog.open) {
+        if (isClosingAnimated) {
+          closeWithoutHistory();
+          return;
+        }
+        // Keep the photo viewer open and locked on bfcache restore without
+        // mutating browser history (never call history.back()).
+        lockScroll();
+        clearChromeHeightCache();
+        if (pswp && pswp.opener.isOpen) {
+          pswp.updateSize(true);
+        }
+      } else {
+        unlockScroll(false);
       }
     },
     { signal },
@@ -1308,7 +1347,7 @@ export function initPhotographyLightbox(
     ownsHistoryEntry = false;
     returnToReferrer = false;
     closeInstant();
-    unlockScroll();
+    unlockScroll(false);
     delete root.dataset.galleryReady;
   };
 
