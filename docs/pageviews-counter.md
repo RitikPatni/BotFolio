@@ -27,16 +27,19 @@ Server-side (function):
 - `UMAMI_WEBSITE_ID` — website id in the self-hosted instance
 - `UMAMI_API_TOKEN` — API key (`x-umami-api-key`) or JWT; both headers are sent
 
-Build-time (tracker cutover; unset = current Umami Cloud values):
+Build-time (tracker cutover; unset = defaults in `BaseLayout.astro`):
 
 - `PUBLIC_UMAMI_SRC` — e.g. `https://analytics.ritikpatni.me/script.js`
 - `PUBLIC_UMAMI_WEBSITE_ID` — the new website id
+- `PUBLIC_UMAMI_DOMAINS` — optional comma-separated `data-domains` host list for the tracker (defaults to `ritikpatni.me,www.ritikpatni.me`; if set, it replaces the host list)
 
 ## Cutover order
 
 1. Self-hosted Umami live behind the tunnel; cloud CSV history imported
    (or the gap flagged) — see umami-infra.
-2. Set the two `PUBLIC_UMAMI_*` vars in Pages and redeploy → tracker flips.
+2. Set `PUBLIC_UMAMI_SRC` and `PUBLIC_UMAMI_WEBSITE_ID` (and optionally
+   `PUBLIC_UMAMI_DOMAINS` to replace the default host list) in Pages and
+   redeploy → tracker flips.
 3. Set the three server-side vars → footer count goes live.
 4. Verify: two page loads in a private window show "PAGE VIEWS · N"; the
    Umami dashboard for the new website records both loads.

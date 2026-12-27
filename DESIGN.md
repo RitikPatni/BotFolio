@@ -228,10 +228,11 @@ Full motion specification lives in `docs/redesign/motion.md`; implementation liv
   - Mobile menu: `160ms` open / `120ms` close (`opacity` + `translateY(-6px)`).
   - Search dialog: `0ms` instant open, close, and keyboard selection.
   - Gallery lightbox (PhotoSwipe v5): `200ms` open/close zoom (`--ease-sheet`), instant on keyboard, reduced motion, zoomed state, or error state.
-- **Safety rules enforced by CSS and tests (`scripts/shell.test.mjs`):**
-  - Animate `transform` and `opacity` only; never use `transition: all`.
+- **Safety rules (guidance and `scripts/shell.test.mjs` checks):**
+  - `scripts/shell.test.mjs` checks three CSS rules on built output: no `transition: all`, no blanket `animation-duration: 0.01ms` reduced-motion override, and every `:active` `transform: scale(...)` rule gated inside `@media (prefers-reduced-motion: no-preference)`. The remaining items below are styling guidance, not automated test assertions.
+  - Keep motion on compositor-friendly properties (`transform` and `opacity`) alongside explicit colour, `border-color`, and `background-color` state transitions; never use `transition: all`.
   - No blanket `* { animation-duration: 0.01ms !important }`; every animated component declares per-region `@media (prefers-reduced-motion: reduce)`.
-  - All `:active` press scale rules (`scale(0.96)`–`scale(0.99)`) are gated inside `@media (prefers-reduced-motion: no-preference)` (and `:root:not([data-input-modality="keyboard"])` on pointer controls) so keyboard activation and reduced motion never scale.
+  - All `:active` press scale rules (`scale(0.96)`–`scale(0.99)`) are gated inside `@media (prefers-reduced-motion: no-preference)` so reduced motion never scales. Most controls also gate on `:root:not([data-input-modality="keyboard"])`, except the floating like button (`src/pages/blog/_floating-like.scss`) and `.primitive-button` (`src/styles/primitives.scss`), which have only the reduced-motion gate and still scale on keyboard activation.
   - Hover motion is gated to `@media (hover: hover) and (pointer: fine)`.
   - Keyboard navigations and browser edge-swipe Back/Forward (`hasUAVisualTransition`) set `html[data-motion-instant]` so transitions stay `0ms`.
 
@@ -242,3 +243,4 @@ Baseline measurements and methodology live in `docs/redesign/baseline.md` and `s
 - **LCP:** `<= 2500 ms`
 - **CLS:** `<= 0.1`
 - **Weight and JS:** no more than `+10%` over the recorded baseline without owner sign-off.
+- **Blocking time (TBT, owner rule, 26 Dec 2026):** passes on the shared measurement host if no more than `+10%` above live when measured back to back in the same session (a new page type compares against the closest existing one); the strict `<= 200 ms` target is checked after launch at the latest (`docs/redesign/baseline.md`).
