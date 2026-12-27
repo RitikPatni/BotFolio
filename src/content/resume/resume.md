@@ -34,7 +34,7 @@ experience:
     bullets:
       - "Led the Angular-to-Next.js migration of ASBL's production web properties into a central monorepo serving the corporate and project sites, including [Loft](https://asbl.in/loft) and [Legacy](https://asbl.in/legacy) (both built in Next.js), with Playwright end-to-end coverage on critical flows."
       - "Rolled out Angular SSR across 6 production apps so search crawlers get server-rendered HTML, as an interim SEO fix ahead of the Next.js migration."
-      - "Set up PostHog analytics, Sentry error monitoring, and a staging pipeline across the ASBL and Loft sites; noise cleanup contributed substantially to a drop in daily unique Sentry issues from 100–200 to 1–2."
+      - "Set up PostHog analytics, Sentry error monitoring, and a staging pipeline across the ASBL and Loft sites; noise cleanup helped cut daily unique Sentry issues from 100–200 to 1–2."
       - "Built an agent that used Sentry and Linear MCPs to gather context on Linear tickets triggered by Sentry issues and raise fix PRs for human review."
   - company: Spenmo
     href: https://www.ycombinator.com/companies/spenmo
@@ -53,7 +53,7 @@ experience:
     end: 2022
     location: Remote, India
     bullets:
-      - "Worked with React and Next.js; owned the platform's custom rich-text Markdown editor and built event-creation and role-based access flows."
+      - "Owned the platform's custom rich-text Markdown editor and built event-creation and role-based access flows in React and Next.js."
   - company: ePayLater
     qualifier: fintech
     role: Frontend Developer
@@ -68,7 +68,7 @@ earlier:
     role: Frontend Developer
     start: 2018
     end: 2019
-    location: Gurgaon
+    location: Gurgaon, India
     description: "PWA for an ML-based feedback-analysis platform and hybrid learning platforms."
 projects:
   - "[Front-End-Web-Development-Resources](https://github.com/RitikPatni/Front-End-Web-Development-Resources): creator; 5.1k+ GitHub stars, 700+ forks, 100+ contributors."
