@@ -31,6 +31,16 @@ const lightboxMetadata = (
   exposure: exposureParts.length > 0 ? exposureParts.join(" ") : undefined,
 });
 
+export function getLightboxImage(asset: ImageMetadata) {
+  return getImage({
+    src: asset,
+    widths: [960, 1440, 1920],
+    sizes: "92vw",
+    format: "webp",
+    quality: 78,
+  });
+}
+
 export async function toLightboxItem(
   image: GalleryImage,
   categoryLabel: string,
@@ -38,13 +48,7 @@ export async function toLightboxItem(
   index: number,
 ): Promise<GalleryDialogImage> {
   const [lightboxImage, relatedThumb] = await Promise.all([
-    getImage({
-      src: asset,
-      widths: [960, 1440, 1920],
-      sizes: "92vw",
-      format: "webp",
-      quality: 78,
-    }),
+    getLightboxImage(asset),
     getImage({
       src: asset,
       width: 240,

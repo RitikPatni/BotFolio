@@ -6,10 +6,11 @@ import {
   resolveElements,
   type GalleryDialogImage,
 } from "./photographyLightbox.types";
+import { galleryPrefetcher } from "./photographyPrefetch";
 
 /* Proposed motion timings from docs/redesign/motion.md section 6. */
 const EASE_SHEET = "cubic-bezier(0.32, 0.72, 0, 1)";
-const OPEN_ZOOM_MS = 280;
+const OPEN_ZOOM_MS = 200;
 const CLOSE_ZOOM_MS = 200;
 const ZOOM_ANIM_MS = 220;
 const SECONDARY_ZOOM_FACTOR = 2.5;
@@ -744,6 +745,55 @@ export function initPhotographyLightbox(
       const empty = document.createElement("span");
       empty.hidden = true;
       return empty;
+    });
+
+    /* Reuse any matching prefetched HTMLImageElement directly so the browser
+       never issues a second request for the same photograph on open. */
+    instance.on("contentLoad", (event) => {
+      const { content } = event;
+      if (content.type !== "image" || retryUrls.has(content.index)) return;
+      const prefetched = galleryPrefetcher.get(content.data.src);
+      if (!prefetched || prefetched.img.parentNode) return;
+      const vw = lightboxShell.clientWidth || window.innerWidth;
+      if (prefetched.viewportWidth !== vw) return;
+
+      event.preventDefault();
+      const img = prefetched.img;
+      img.className = "pswp__img";
+      img.alt = content.data.alt ?? "";
+      content.element = img;
+    });
+
+    instance.on("contentLoadImage", (event) => {
+      const { content } = event;
+      const prefetched = galleryPrefetcher.get(content.data.src);
+      if (!prefetched || content.element !== prefetched.img) return;
+
+      event.preventDefault();
+      const img = prefetched.img;
+      const currentLargest = Number.parseInt(img.dataset.largestUsedSize ?? "0", 10) || 0;
+      img.dataset.largestUsedSize = String(
+        Math.max(currentLargest, prefetched.sizesWidth, content.displayedImageWidth),
+      );
+
+      if (img.complete) {
+        if (img.naturalWidth > 0) {
+          content.onLoaded();
+        } else {
+          galleryPrefetcher.clear(content.data.src);
+          content.onError();
+        }
+        return;
+      }
+
+      content.state = "loading";
+      img.onload = () => {
+        content.onLoaded();
+      };
+      img.onerror = () => {
+        galleryPrefetcher.clear(content.data.src);
+        content.onError();
+      };
     });
 
     /* Under reduced motion, skip horizontal slide springs and snap settle

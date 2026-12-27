@@ -458,4 +458,352 @@ test("gallery client clears failed request timers, wires PhotoSwipe with real di
     /photoswipe/i,
     "Blog page HTML must not load PhotoSwipe assets",
   );
+  assert.match(
+    lightboxClient,
+    /const\s+OPEN_ZOOM_MS\s*=\s*200\b/,
+    "Lightbox open zoom duration must be 200ms",
+  );
+  assert.match(
+    lightboxClient,
+    /contentLoadImage/,
+    "Lightbox must adopt prefetched image element to avoid duplicate fetches",
+  );
+
+  const motionDoc = await readFile(join(rootDir, "docs/redesign/motion.md"), "utf8");
+  assert.match(
+    motionDoc,
+    /Open:\s*`200ms`\s+zoom/,
+    "motion.md must document 200ms lightbox open zoom",
+  );
+  assert.doesNotMatch(
+    motionDoc,
+    /Gallery tile to lightbox[\s\S]*?280ms/,
+    "motion.md must not leave stale 280ms gallery open zoom references",
+  );
+
+  // Every gallery trigger in photography.html must expose exact lightbox image attributes matching manifest.json
+  const photoHtml = await readFile(join(distDir, "photography.html"), "utf8");
+  const triggerMatches = [...photoHtml.matchAll(/<button\b([^>]*data-gallery-trigger[^>]*)>/gi)];
+  assert.equal(triggerMatches.length, manifest.length, "Expected one gallery trigger per manifest item");
+  const attr = (tag, name) => {
+    const m = tag.match(new RegExp(`\\b${name}=["']([^"']*)["']`, "i"));
+    return m ? m[1].replace(/&amp;/g, "&") : null;
+  };
+  for (const match of triggerMatches) {
+    const attrs = match[1];
+    const index = Number(attr(attrs, "data-gallery-index"));
+    const item = manifest[index];
+    assert.ok(item, `Missing manifest item for trigger index ${index}`);
+    assert.equal(attr(attrs, "data-gallery-src"), item.src, `Trigger ${index} src must match manifest`);
+    assert.equal(attr(attrs, "data-gallery-srcset"), item.srcSet, `Trigger ${index} srcset must match manifest`);
+    assert.equal(Number(attr(attrs, "data-gallery-width")), item.width, `Trigger ${index} width must match manifest`);
+    assert.equal(Number(attr(attrs, "data-gallery-height")), item.height, `Trigger ${index} height must match manifest`);
+  }
+});
+
+test("gallery pointer prefetch fires on press, cancels on scroll gestures, deduplicates requests, and respects Save-Data", async () => {
+  const {
+    TOUCH_PREFETCH_DELAY_MS,
+    TOUCH_MOVE_THRESHOLD_PX,
+    bindGalleryPointerPrefetch,
+    createGalleryPrefetcher,
+    estimateLightboxSizesWidth,
+  } = await import("../src/utils/photography/photographyPrefetch.ts");
+
+  assert.ok(
+    TOUCH_PREFETCH_DELAY_MS >= 80 && TOUCH_PREFETCH_DELAY_MS <= 100,
+    `Expected touch delay in 80-100ms, got ${TOUCH_PREFETCH_DELAY_MS}`,
+  );
+  assert.equal(TOUCH_MOVE_THRESHOLD_PX, 10);
+
+  const sampleA = {
+    src: "/_astro/flamingo-flight_full.webp",
+    srcSet:
+      "/_astro/flamingo-flight_960.webp 960w, /_astro/flamingo-flight_1440.webp 1440w, /_astro/flamingo-flight_1920.webp 1920w",
+    width: 5764,
+    height: 3242,
+  };
+  const sampleB = {
+    src: "/_astro/kingfisher_full.webp",
+    srcSet:
+      "/_astro/kingfisher_960.webp 960w, /_astro/kingfisher_1440.webp 1440w, /_astro/kingfisher_1920.webp 1920w",
+    width: 2752,
+    height: 4128,
+  };
+
+  // Fake image factory that records property assignment order
+  const makeHarness = ({ saveData = false } = {}) => {
+    const createdImages = [];
+    const createImage = () => {
+      const order = [];
+      const listeners = new Map();
+      const img = {
+        dataset: {},
+        decoding: "",
+        complete: false,
+        naturalWidth: 0,
+        parentNode: null,
+        _sizes: "",
+        _srcset: "",
+        _src: "",
+        get sizes() {
+          return this._sizes;
+        },
+        set sizes(v) {
+          order.push("sizes");
+          this._sizes = v;
+        },
+        get srcset() {
+          return this._srcset;
+        },
+        set srcset(v) {
+          order.push("srcset");
+          this._srcset = v;
+        },
+        get src() {
+          return this._src;
+        },
+        set src(v) {
+          order.push("src");
+          this._src = v;
+        },
+        addEventListener(type, fn) {
+          listeners.set(type, fn);
+        },
+        emit(type) {
+          listeners.get(type)?.();
+        },
+        _order: order,
+      };
+      createdImages.push(img);
+      return img;
+    };
+
+    const metrics = {
+      innerWidth: 390,
+      innerHeight: 844,
+      isDesktop: false,
+      rootFontPx: 16,
+    };
+
+    const prefetcher = createGalleryPrefetcher({
+      createImage,
+      getViewportMetrics: () => metrics,
+      getNavigator: () => ({ connection: { saveData } }),
+    });
+
+    const root = new EventTarget();
+    const win = new EventTarget();
+    const controller = new AbortController();
+    let warmCount = 0;
+
+    // Fake timers for deterministic delay testing
+    let nextTimerId = 1;
+    const timers = new Map();
+    const setTimer = (fn, ms) => {
+      const id = nextTimerId++;
+      timers.set(id, { fn, ms });
+      return id;
+    };
+    const clearTimer = (id) => {
+      timers.delete(id);
+    };
+    const flushTimers = () => {
+      for (const [id, entry] of [...timers.entries()]) {
+        timers.delete(id);
+        entry.fn();
+      }
+    };
+
+    const triggerMap = new Map();
+    const makeTrigger = (descriptor) => {
+      const target = { __descriptor: descriptor };
+      triggerMap.set(target, target);
+      return target;
+    };
+
+    bindGalleryPointerPrefetch({
+      root,
+      win,
+      signal: controller.signal,
+      resolveTrigger: (target) => triggerMap.get(target) ?? null,
+      readDescriptor: (trigger) => trigger.__descriptor ?? null,
+      prefetcher,
+      onWarmViewer: () => {
+        warmCount += 1;
+      },
+      isSaveData: () => saveData,
+      setTimer,
+      clearTimer,
+    });
+
+    const dispatch = (emitter, type, props) => {
+      const { target, ...rest } = props;
+      const ev = new Event(type);
+      Object.assign(ev, rest);
+      if (target !== undefined) {
+        Object.defineProperty(ev, "target", { value: target, configurable: true });
+      }
+      emitter.dispatchEvent(ev);
+    };
+
+    return {
+      createdImages,
+      prefetcher,
+      root,
+      win,
+      controller,
+      makeTrigger,
+      dispatch,
+      timers,
+      flushTimers,
+      getWarmCount: () => warmCount,
+      metrics,
+    };
+  };
+
+  // 1. Mouse pointerdown starts immediately with sizes -> srcset -> src order, and deduplicates repeat presses
+  {
+    const h = makeHarness();
+    const triggerA = h.makeTrigger(sampleA);
+    h.dispatch(h.root, "pointerdown", {
+      target: triggerA,
+      isPrimary: true,
+      pointerType: "mouse",
+      button: 0,
+      pointerId: 1,
+      clientX: 100,
+      clientY: 200,
+    });
+    assert.equal(h.createdImages.length, 1, "Mouse pointerdown must prefetch immediately");
+    assert.equal(h.getWarmCount(), 1, "Mouse pointerdown must warm viewer code");
+    assert.deepEqual(
+      h.createdImages[0]._order,
+      ["sizes", "srcset", "src"],
+      "Must assign sizes before srcset before src so browser picks exact responsive candidate",
+    );
+    const expectedWidth = estimateLightboxSizesWidth(sampleA.width, sampleA.height, h.metrics);
+    assert.equal(h.createdImages[0].sizes, `${expectedWidth}px`);
+    assert.equal(h.createdImages[0].srcset, sampleA.srcSet);
+    assert.equal(h.createdImages[0].src, sampleA.src);
+    assert.equal(h.prefetcher.get(sampleA.src)?.img, h.createdImages[0]);
+
+    // Repeat pointerdown on same photo must not trigger a second image request
+    h.dispatch(h.root, "pointerdown", {
+      target: triggerA,
+      isPrimary: true,
+      pointerType: "mouse",
+      button: 0,
+      pointerId: 2,
+      clientX: 100,
+      clientY: 200,
+    });
+    assert.equal(h.createdImages.length, 1, "Second pointerdown on same photo must not duplicate request");
+
+    // Non-primary mouse button (right-click) must not prefetch
+    const triggerB = h.makeTrigger(sampleB);
+    h.dispatch(h.root, "pointerdown", {
+      target: triggerB,
+      isPrimary: true,
+      pointerType: "mouse",
+      button: 2,
+      pointerId: 3,
+      clientX: 100,
+      clientY: 200,
+    });
+    assert.equal(h.createdImages.length, 1, "Right-click must not trigger prefetch");
+
+    // Error evicts failed prefetch so a later retry/press can fetch again
+    h.createdImages[0].emit("error");
+    assert.equal(h.prefetcher.get(sampleA.src), undefined, "Failed prefetch must be evicted");
+    h.controller.abort();
+  }
+
+  // 2. Touch pointerdown waits 80-100ms, tolerates <=10px jitter, then prefetches
+  {
+    const h = makeHarness();
+    const triggerA = h.makeTrigger(sampleA);
+    h.dispatch(h.root, "pointerdown", {
+      target: triggerA,
+      isPrimary: true,
+      pointerType: "touch",
+      button: 0,
+      pointerId: 10,
+      clientX: 150,
+      clientY: 300,
+    });
+    assert.equal(h.createdImages.length, 0, "Touch pointerdown must wait before prefetching");
+    assert.equal(h.getWarmCount(), 0, "Touch pointerdown must not warm viewer before delay");
+    assert.equal(h.timers.size, 1);
+
+    // Small jitter (6px) must NOT cancel prefetch
+    h.dispatch(h.win, "pointermove", { pointerId: 10, clientX: 154, clientY: 304 });
+    assert.equal(h.timers.size, 1, "Small movement <=10px must keep touch prefetch scheduled");
+
+    h.flushTimers();
+    assert.equal(h.createdImages.length, 1, "Stationary touch hold must prefetch after delay");
+    assert.equal(h.getWarmCount(), 1, "Stationary touch hold must warm viewer after delay");
+    h.controller.abort();
+  }
+
+  // 3. Touch scroll gestures (>10px move, pointercancel, quick pointerup, scroll) cancel prefetch cleanly
+  for (const cancelScenario of ["move", "pointercancel", "pointerup", "scroll"]) {
+    const h = makeHarness();
+    const triggerA = h.makeTrigger(sampleA);
+    h.dispatch(h.root, "pointerdown", {
+      target: triggerA,
+      isPrimary: true,
+      pointerType: "touch",
+      button: 0,
+      pointerId: 20,
+      clientX: 150,
+      clientY: 300,
+    });
+    assert.equal(h.timers.size, 1);
+
+    if (cancelScenario === "move") {
+      h.dispatch(h.win, "pointermove", { pointerId: 20, clientX: 150, clientY: 315 });
+    } else if (cancelScenario === "pointercancel") {
+      h.dispatch(h.win, "pointercancel", { pointerId: 20 });
+    } else if (cancelScenario === "pointerup") {
+      h.dispatch(h.win, "pointerup", { pointerId: 20 });
+    } else {
+      h.dispatch(h.win, "scroll", {});
+    }
+
+    assert.equal(h.timers.size, 0, `Touch ${cancelScenario} must cancel pending prefetch timer`);
+    h.flushTimers();
+    assert.equal(h.createdImages.length, 0, `Touch ${cancelScenario} must not prefetch image`);
+    assert.equal(h.getWarmCount(), 0, `Touch ${cancelScenario} must not warm viewer`);
+    h.controller.abort();
+  }
+
+  // 4. Save-Data suppresses both mouse and touch prefetching completely
+  {
+    const h = makeHarness({ saveData: true });
+    const triggerA = h.makeTrigger(sampleA);
+    h.dispatch(h.root, "pointerdown", {
+      target: triggerA,
+      isPrimary: true,
+      pointerType: "mouse",
+      button: 0,
+      pointerId: 30,
+      clientX: 100,
+      clientY: 200,
+    });
+    h.dispatch(h.root, "pointerdown", {
+      target: triggerA,
+      isPrimary: true,
+      pointerType: "touch",
+      button: 0,
+      pointerId: 31,
+      clientX: 100,
+      clientY: 200,
+    });
+    h.flushTimers();
+    assert.equal(h.createdImages.length, 0, "Save-Data must prevent image prefetch");
+    assert.equal(h.getWarmCount(), 0, "Save-Data must prevent viewer pre-warm");
+    assert.equal(h.prefetcher.prefetch(sampleA), null, "Direct prefetch must respect Save-Data");
+    h.controller.abort();
+  }
 });
