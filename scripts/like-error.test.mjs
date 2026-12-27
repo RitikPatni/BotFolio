@@ -48,22 +48,31 @@ function createHarness() {
   const storage = new Map();
   const timers = new Map();
   let nextTimerId = 0;
+  let nowMs = 1_800_000_000_000;
   const docTarget = new EventTarget();
   const winTarget = new EventTarget();
   const buttonListeners = new Map();
   const pendingRequests = [];
   let failNextNetwork = false;
+  let currentButtons = [];
 
   const makeLikeFixture = (slug, { floating = true } = {}) => {
+    const hintTarget = new EventTarget();
     const hintClasses = floating
       ? ["floating-like__status", "visually-hidden"]
       : ["visually-hidden"];
-    const hint = {
+    const hint = Object.assign(hintTarget, {
       textContent: "",
       dataset: {},
       classList: makeClassList(hintClasses),
       isConnected: true,
-    };
+      scrollHeight: 40,
+      clientHeight: 40,
+      rect: { left: 100, top: 200, right: 280, bottom: 260, width: 180, height: 60 },
+      getBoundingClientRect() {
+        return this.rect;
+      },
+    });
     const button = {
       dataset: { likeSlug: slug },
       style: { setProperty() {} },
@@ -85,16 +94,15 @@ function createHarness() {
     return { button, hint };
   };
 
-  const floating = makeLikeFixture("post-floating", { floating: true });
-  const inline = makeLikeFixture("post-inline", { floating: false });
-  const buttons = [floating.button, inline.button];
-
   const prev = {
     fetch: Object.getOwnPropertyDescriptor(globalThis, "fetch"),
     document: Object.getOwnPropertyDescriptor(globalThis, "document"),
     window: Object.getOwnPropertyDescriptor(globalThis, "window"),
     localStorage: Object.getOwnPropertyDescriptor(globalThis, "localStorage"),
+    dateNow: Date.now,
   };
+
+  Date.now = () => nowMs;
 
   Object.defineProperty(globalThis, "localStorage", {
     configurable: true,
@@ -123,7 +131,7 @@ function createHarness() {
     value: Object.assign(docTarget, {
       hidden: false,
       querySelector: () => null,
-      querySelectorAll: (sel) => (sel === "[data-like-button]" ? buttons : []),
+      querySelectorAll: (sel) => (sel === "[data-like-button]" ? currentButtons : []),
     }),
   });
 
@@ -161,20 +169,37 @@ function createHarness() {
     );
   };
 
+  const reset = () => {
+    docTarget.dispatchEvent(new Event("astro:before-swap"));
+    storage.clear();
+    timers.clear();
+    pendingRequests.length = 0;
+    buttonListeners.clear();
+    failNextNetwork = false;
+    const floating = makeLikeFixture("post-floating", { floating: true });
+    const inline = makeLikeFixture("post-inline", { floating: false });
+    currentButtons = [floating.button, inline.button];
+    return { floating, inline };
+  };
+
   const restore = () => {
+    docTarget.dispatchEvent(new Event("astro:before-swap"));
+    Date.now = prev.dateNow;
     for (const [key, desc] of Object.entries(prev)) {
+      if (key === "dateNow") continue;
       if (desc) Object.defineProperty(globalThis, key, desc);
       else delete globalThis[key];
     }
   };
 
   return {
-    floating,
-    inline,
     timers,
     docTarget,
     winTarget,
     pendingRequests,
+    advanceNow: (ms) => {
+      nowMs += ms;
+    },
     setFailNextNetwork: (v) => {
       failNextNetwork = v;
     },
@@ -182,119 +207,218 @@ function createHarness() {
     click,
     reply,
     waitForRequests,
+    reset,
     restore,
   };
 }
 
-test("like failure reveals exact existing message visibly, auto-dismisses, dismisses on success and Astro navigation without leaking timers", async () => {
+function makePointerEvent(type, props = {}) {
+  const event = new Event(type);
+  Object.assign(event, props);
+  return event;
+}
+
+test("like failure visibility, 10s auto-dismiss, hover pause, scrollable gating, and Astro cleanup", async (t) => {
   const h = createHarness();
-  try {
+  t.after(() => h.restore());
+
+  await t.test("reveals exact message, schedules ~10s dismiss, survives focus refresh, dismisses on timer/success/navigation", async () => {
+    const { floating, inline } = h.reset();
     await initLikeButtons();
 
     // 1. 404 on floating like button reveals exact message visibly
-    h.click(h.floating.button);
+    h.click(floating.button);
     await h.waitForRequests(1);
     h.reply(h.pendingRequests[0], 404, {});
     await h.flush();
 
-    assert.equal(h.floating.hint.textContent, MSG_REJECTED);
+    assert.equal(floating.hint.textContent, MSG_REJECTED);
     assert.equal(
-      h.floating.hint.classList.contains("visually-hidden"),
+      floating.hint.classList.contains("visually-hidden"),
       false,
       "failure message must remove visually-hidden so sighted visitors see it",
     );
     assert.equal(
-      h.floating.hint.classList.contains("floating-like__status--error"),
+      floating.hint.classList.contains("floating-like__status--error"),
       true,
       "floating like button failure must apply floating-like__status--error",
     );
-    assert.equal(h.floating.hint.dataset.likeErrorVisible, "true");
+    assert.equal(floating.hint.dataset.likeErrorVisible, "true");
+    assert.equal(
+      floating.hint.classList.contains("floating-like__status--scrollable"),
+      false,
+      "non-overflowing message must not enable pointer-events scrollable class",
+    );
 
-    // Must schedule an auto-dismiss timer (a few seconds: 3s-8s)
+    // Must schedule an auto-dismiss timer around 10s (8s-12s)
     const dismissTimers = [...h.timers.entries()].filter(
-      ([, t]) => t.delay >= 3000 && t.delay <= 8000,
+      ([, entry]) => entry.delay >= 8000 && entry.delay <= 12000,
     );
     assert.equal(
       dismissTimers.length,
       1,
-      `expected 1 auto-dismiss timer between 3s and 8s, got ${dismissTimers.length}`,
+      `expected 1 auto-dismiss timer between 8s and 12s, got ${dismissTimers.length}`,
     );
 
     // Focus refresh while error is visible must NOT prematurely wipe or leave an empty visible box
     h.winTarget.dispatchEvent(new Event("focus"));
-    assert.equal(h.floating.hint.textContent, MSG_REJECTED);
-    assert.equal(h.floating.hint.classList.contains("visually-hidden"), false);
+    assert.equal(floating.hint.textContent, MSG_REJECTED);
+    assert.equal(floating.hint.classList.contains("visually-hidden"), false);
 
     // 2. Firing the auto-dismiss timer hides the message and clears text & timer
     const [firstTimerId, firstTimer] = dismissTimers[0];
     h.timers.delete(firstTimerId);
     firstTimer.cb();
-    assert.equal(h.floating.hint.classList.contains("visually-hidden"), true);
-    assert.equal(h.floating.hint.classList.contains("floating-like__status--error"), false);
-    assert.equal(h.floating.hint.dataset.likeErrorVisible, undefined);
-    assert.equal(h.floating.hint.textContent, "");
+    assert.equal(floating.hint.classList.contains("visually-hidden"), true);
+    assert.equal(floating.hint.classList.contains("floating-like__status--error"), false);
+    assert.equal(floating.hint.dataset.likeErrorVisible, undefined);
+    assert.equal(floating.hint.textContent, "");
     assert.equal(h.timers.size, 0, "no leaked timers after auto-dismiss");
 
     // 3. 429 rate-limit shows exact busy text, then next successful like dismisses immediately and clears timer
-    h.click(h.floating.button);
+    h.click(floating.button);
     await h.waitForRequests(2);
     h.reply(h.pendingRequests[1], 429, { error: "rate-limited" });
     await h.flush();
-    assert.equal(h.floating.hint.textContent, MSG_BUSY);
-    assert.equal(h.floating.hint.classList.contains("visually-hidden"), false);
+    assert.equal(floating.hint.textContent, MSG_BUSY);
+    assert.equal(floating.hint.classList.contains("visually-hidden"), false);
     assert.equal(h.timers.size, 1);
 
-    h.click(h.floating.button);
+    h.click(floating.button);
     await h.waitForRequests(3);
     h.reply(h.pendingRequests[2], 200, { slug: "post-floating", count: 1 });
     await h.flush();
-    assert.equal(h.floating.hint.classList.contains("visually-hidden"), true);
-    assert.equal(h.floating.hint.classList.contains("floating-like__status--error"), false);
-    assert.equal(h.floating.hint.textContent, "");
+    assert.equal(floating.hint.classList.contains("visually-hidden"), true);
+    assert.equal(floating.hint.classList.contains("floating-like__status--error"), false);
+    assert.equal(floating.hint.textContent, "");
     assert.equal(h.timers.size, 0, "successful like must cancel pending dismiss timer");
 
     // 4. Works for any other (non-floating) like button too, without forcing floating-like positioning class
     h.setFailNextNetwork(true);
-    h.click(h.inline.button);
+    h.click(inline.button);
     await h.flush();
-    assert.equal(h.inline.hint.textContent, MSG_UNCONFIRMED);
-    assert.equal(h.inline.hint.classList.contains("visually-hidden"), false);
+    assert.equal(inline.hint.textContent, MSG_UNCONFIRMED);
+    assert.equal(inline.hint.classList.contains("visually-hidden"), false);
     assert.equal(
-      h.inline.hint.classList.contains("floating-like__status--error"),
+      inline.hint.classList.contains("floating-like__status--error"),
       false,
       "non-floating like button must not get floating-like fixed/absolute class",
     );
-    assert.equal(h.inline.hint.dataset.likeErrorVisible, "true");
+    assert.equal(inline.hint.dataset.likeErrorVisible, "true");
     assert.equal(h.timers.size, 1);
 
     // 5. Repeated failure replaces timer rather than leaking a second timer
-    h.click(h.inline.button);
+    h.click(inline.button);
     await h.waitForRequests(4);
     h.reply(h.pendingRequests[3], 500, {});
     await h.flush();
-    assert.equal(h.inline.hint.textContent, MSG_UNCONFIRMED);
+    assert.equal(inline.hint.textContent, MSG_UNCONFIRMED);
     assert.equal(h.timers.size, 1, "repeated failure must replace existing timer, not leak");
 
     // 6. Astro navigation (astro:before-swap) dismisses visible failure and clears all timers
     h.docTarget.dispatchEvent(new Event("astro:before-swap"));
-    assert.equal(h.inline.hint.classList.contains("visually-hidden"), true);
-    assert.equal(h.inline.hint.dataset.likeErrorVisible, undefined);
-    assert.equal(h.inline.hint.textContent, "");
+    assert.equal(inline.hint.classList.contains("visually-hidden"), true);
+    assert.equal(inline.hint.dataset.likeErrorVisible, undefined);
+    assert.equal(inline.hint.textContent, "");
     assert.equal(h.timers.size, 0, "astro:before-swap must clear all pending failure timers");
 
     // 7. Disconnected button (e.g. fetch resolves after navigation) must not schedule a leaked timer
-    h.click(h.floating.button);
+    h.click(floating.button);
     await h.waitForRequests(5);
-    h.floating.button.isConnected = false;
+    floating.button.isConnected = false;
     h.reply(h.pendingRequests[4], 404, {});
     await h.flush();
     assert.equal(h.timers.size, 0, "disconnected button failure must not schedule a leaked timer");
-  } finally {
-    h.restore();
-  }
+  });
+
+  await t.test("pauses auto-dismiss while hovered (direct mouse/pointer and non-scrollable pointermove) and resumes remaining time", async () => {
+    const { floating } = h.reset();
+    await initLikeButtons();
+
+    h.click(floating.button);
+    await h.waitForRequests(1);
+    h.reply(h.pendingRequests[0], 500, {});
+    await h.flush();
+
+    assert.equal(h.timers.size, 1);
+    const initialDelay = [...h.timers.values()][0].delay;
+    assert.ok(initialDelay >= 8000 && initialDelay <= 12000);
+
+    // 4s elapse, then mouse hovers the message -> timer pauses
+    h.advanceNow(4000);
+    floating.hint.dispatchEvent(new Event("mouseenter"));
+    assert.equal(h.timers.size, 0, "hovering message must pause auto-dismiss timer");
+
+    // Focus refresh while paused must not wipe the visible message
+    h.winTarget.dispatchEvent(new Event("focus"));
+    assert.equal(floating.hint.textContent, MSG_UNCONFIRMED);
+    assert.equal(floating.hint.classList.contains("visually-hidden"), false);
+
+    // Time passing while hovered does not consume remaining time
+    h.advanceNow(15000);
+    assert.equal(h.timers.size, 0);
+
+    // Moving pointer off resumes with remaining ~6s
+    floating.hint.dispatchEvent(new Event("mouseleave"));
+    assert.equal(h.timers.size, 1, "leaving message must resume auto-dismiss timer");
+    const resumedDelay = [...h.timers.values()][0].delay;
+    assert.equal(resumedDelay, initialDelay - 4000, "resumed timer must use remaining duration");
+
+    // Pointer move inside hint rect also pauses when pointer-events: none
+    h.advanceNow(2000);
+    h.docTarget.dispatchEvent(makePointerEvent("pointermove", { pointerType: "mouse", clientX: 150, clientY: 220 }));
+    assert.equal(h.timers.size, 0, "pointermove inside hint rect must pause dismiss");
+
+    // Pointer leaving document resumes with remaining time
+    h.advanceNow(10000);
+    h.docTarget.dispatchEvent(new Event("pointerleave"));
+    assert.equal(h.timers.size, 1, "pointerleave on document must resume dismiss");
+    const finalDelay = [...h.timers.values()][0].delay;
+    assert.equal(finalDelay, initialDelay - 6000);
+
+    // Touch pointerenter must NOT pause auto-dismiss
+    floating.hint.dispatchEvent(makePointerEvent("pointerenter", { pointerType: "touch" }));
+    floating.hint.dispatchEvent(new Event("mouseenter"));
+    assert.equal(h.timers.size, 1, "touch pointerenter and immediate synthetic mouseenter must not pause dismiss");
+
+    // Firing resumed timer dismisses cleanly
+    const [timerId, timer] = [...h.timers.entries()][0];
+    h.timers.delete(timerId);
+    timer.cb();
+    assert.equal(floating.hint.classList.contains("visually-hidden"), true);
+    assert.equal(floating.hint.textContent, "");
+    assert.equal(h.timers.size, 0);
+  });
+
+  await t.test("enables scrollable pointer-events class only when message actually overflows, and updates on resize", async () => {
+    const { floating } = h.reset();
+    await initLikeButtons();
+
+    floating.hint.scrollHeight = 140;
+    floating.hint.clientHeight = 80;
+    h.click(floating.button);
+    await h.waitForRequests(1);
+    h.reply(h.pendingRequests[0], 500, {});
+    await h.flush();
+
+    assert.equal(floating.hint.classList.contains("floating-like__status--scrollable"), true);
+    assert.equal(floating.hint.dataset.likeErrorScrollable, "true");
+
+    // Resize where it no longer needs to scroll removes scrollable class
+    floating.hint.scrollHeight = 80;
+    floating.hint.clientHeight = 80;
+    h.winTarget.dispatchEvent(new Event("resize"));
+    assert.equal(floating.hint.classList.contains("floating-like__status--scrollable"), false);
+    assert.equal(floating.hint.dataset.likeErrorScrollable, undefined);
+
+    // Dismiss clears state cleanly
+    h.docTarget.dispatchEvent(new Event("astro:before-swap"));
+    assert.equal(floating.hint.classList.contains("floating-like__status--scrollable"), false);
+    assert.equal(h.timers.size, 0);
+  });
 });
 
-test("FloatingLikeButton announces failure once (single live region) and _floating-like.scss styles visible error cleanly", async () => {
+test("FloatingLikeButton announces failure once (single live region) and _floating-like.scss enforces strict error rules", async () => {
   const [component, scss] = await Promise.all([
     readFile(join(rootDir, "src/components/FloatingLikeButton.astro"), "utf8"),
     readFile(join(rootDir, "src/pages/blog/_floating-like.scss"), "utf8"),
@@ -312,20 +436,46 @@ test("FloatingLikeButton announces failure once (single live region) and _floati
     "FloatingLikeButton must keep initial visually-hidden status element",
   );
 
-  assert.match(scss, /\.floating-like__status--error\b/, "SCSS must style .floating-like__status--error");
-  assert.match(
-    scss,
-    /\.floating-like__status--error[\s\S]*?position:\s*absolute\b/,
-    "visible failure message must be position: absolute for zero layout shift",
+  // Strict single-block extraction (never crosses braces)
+  const errorBlockMatch = scss.match(/(?:^|\n)\.floating-like__status--error\s*\{([^{}]*)\}/);
+  assert.ok(errorBlockMatch, "SCSS must define a .floating-like__status--error rule block");
+  const errorDecls = errorBlockMatch[1];
+  assert.match(errorDecls, /\bposition\s*:\s*absolute\s*;/, "error message must be position: absolute");
+  assert.match(errorDecls, /\bpointer-events\s*:\s*none\s*;/, "non-scrolling error message must not block taps underneath");
+
+  const fontSizeMatch = errorDecls.match(/\bfont-size\s*:\s*([0-9.]+)rem\s*;/);
+  assert.ok(fontSizeMatch, "error message must declare font-size in rem");
+  assert.ok(
+    Number(fontSizeMatch[1]) >= 0.875,
+    `error message font-size must be at least 0.875rem, got ${fontSizeMatch[1]}rem`,
   );
-  assert.match(
-    scss,
-    /\.floating-like__status--error[\s\S]*?max-inline-size:\s*min\([\s\S]*?100vw/,
-    "visible failure message must clamp max-inline-size to viewport width for 320px and 200% text",
+
+  const scrollableBlockMatch = scss.match(
+    /(?:^|\n)\.floating-like__status--error\.floating-like__status--scrollable\s*\{([^{}]*)\}/,
   );
+  assert.ok(scrollableBlockMatch, "SCSS must define .floating-like__status--error.floating-like__status--scrollable");
   assert.match(
-    scss,
-    /@media\s*\(\s*prefers-reduced-motion:\s*reduce\s*\)[\s\S]*?\.floating-like__status--error/,
-    "prefers-reduced-motion: reduce must disable animation on .floating-like__status--error",
+    scrollableBlockMatch[1],
+    /\bpointer-events\s*:\s*auto\s*;/,
+    "scrollable error message must re-enable pointer-events: auto",
+  );
+
+  const reduceBlocks = [
+    ...scss.matchAll(/@media\s*\(\s*prefers-reduced-motion\s*:\s*reduce\s*\)\s*\{((?:[^{}]|\{[^{}]*\})*)\}/g),
+  ].map((m) => m[1]);
+  assert.ok(reduceBlocks.length > 0, "SCSS must include a prefers-reduced-motion: reduce block");
+
+  const reducedErrorRules = [];
+  for (const block of reduceBlocks) {
+    for (const rule of block.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
+      const selectors = rule[1].split(",").map((s) => s.trim());
+      if (selectors.includes(".floating-like__status--error")) {
+        reducedErrorRules.push(rule[2]);
+      }
+    }
+  }
+  assert.ok(
+    reducedErrorRules.some((decls) => /\banimation\s*:\s*none\s*;/.test(decls)),
+    "prefers-reduced-motion: reduce must explicitly set animation: none on .floating-like__status--error",
   );
 });

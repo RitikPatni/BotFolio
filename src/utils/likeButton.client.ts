@@ -9,7 +9,7 @@ const ACTION_RETENTION_MS = 30 * 24 * 60 * 60_000;
 const MAX_TIMER_DELAY_MS = 2_147_000_000;
 const HOLD_START_DELAY_MS = 400; // hold this long before repeats begin
 const HOLD_REPEAT_MS = 300;      // cadence between repeated likes
-const FAILURE_DISMISS_MS = 5000;
+const FAILURE_DISMISS_MS = 10_000;
 const storageKey = (slug: string) => `botfolio:likes:${slug}`;
 const VISITOR_STORAGE_KEY = "botfolio:like-visitor";
 const VISITOR_TOKEN_PATTERN = /^[0-9a-f]{64}$/;
@@ -25,11 +25,22 @@ type LikeQueue = {
   confirmedMine: number;
   lastAcceptedAt: number;
 };
+type FailureState = {
+  button: HTMLButtonElement;
+  hint: HTMLElement;
+  timer: number | null;
+  remainingMs: number;
+  startedAt: number;
+  paused: boolean;
+  lastTouchAt: number;
+  cleanup: () => void;
+};
 const EMPTY_PERSONAL_STATE: PersonalState = { count: 0, lastAcceptedAt: 0 };
 const fallbackMine = new Map<string, PersonalState>();
 const resetTimers = new WeakMap<HTMLButtonElement, number>();
-const failureTimers = new Map<HTMLButtonElement, number>();
+const failureStates = new Map<HTMLButtonElement, FailureState>();
 const likeQueues = new WeakMap<HTMLButtonElement, LikeQueue>();
+let failureGlobalListenersAttached = false;
 
 function createVisitorToken(): string {
   const bytes = crypto.getRandomValues(new Uint8Array(32));
@@ -198,7 +209,7 @@ export function renderPersonalState(button: HTMLButtonElement, slug: string, ani
     if (maxed) {
       dismissLikeFailure(button);
       hint.textContent = "You’ve reached your 10-like limit for this post.";
-    } else if (!failureTimers.has(button)) {
+    } else if (!failureStates.has(button)) {
       hint.textContent = "";
     }
   }
@@ -227,21 +238,122 @@ async function sendLike(slug: string): Promise<{ ok: boolean; status: number; da
   }
 }
 
+function syncFailureScrollable(hint: HTMLElement): void {
+  const isFloating = Boolean(hint.classList?.contains("floating-like__status"));
+  const scrollable = isFloating
+    && typeof hint.scrollHeight === "number"
+    && typeof hint.clientHeight === "number"
+    && hint.scrollHeight > hint.clientHeight + 1;
+  hint.classList?.toggle("floating-like__status--scrollable", scrollable);
+  if (hint.dataset) {
+    if (scrollable) hint.dataset.likeErrorScrollable = "true";
+    else delete hint.dataset.likeErrorScrollable;
+  }
+}
+
+function startFailureTimer(state: FailureState): void {
+  if (state.timer !== null) {
+    window.clearTimeout(state.timer);
+    state.timer = null;
+  }
+  if (state.remainingMs <= 0) {
+    dismissLikeFailure(state.button);
+    return;
+  }
+  state.startedAt = Date.now();
+  state.timer = window.setTimeout(() => {
+    state.timer = null;
+    dismissLikeFailure(state.button);
+  }, state.remainingMs);
+}
+
+function pauseLikeFailure(state: FailureState): void {
+  if (state.paused) return;
+  state.paused = true;
+  if (state.timer !== null) {
+    window.clearTimeout(state.timer);
+    state.timer = null;
+  }
+  const elapsed = Math.max(0, Date.now() - state.startedAt);
+  state.remainingMs = Math.max(0, state.remainingMs - elapsed);
+}
+
+function resumeLikeFailure(state: FailureState): void {
+  if (!state.paused) return;
+  state.paused = false;
+  startFailureTimer(state);
+}
+
+function resumeAllLikeFailures(): void {
+  for (const state of Array.from(failureStates.values())) {
+    resumeLikeFailure(state);
+  }
+}
+
+function syncAllFailureScrollable(): void {
+  for (const state of failureStates.values()) {
+    syncFailureScrollable(state.hint);
+  }
+}
+
+function onFailurePointerMove(event: Event): void {
+  const pointerEvent = event as PointerEvent;
+  if (pointerEvent.pointerType === "touch") return;
+  const { clientX, clientY } = pointerEvent;
+  if (typeof clientX !== "number" || typeof clientY !== "number") return;
+  for (const state of Array.from(failureStates.values())) {
+    const rect = state.hint.getBoundingClientRect?.();
+    if (!rect || rect.width <= 0 || rect.height <= 0) continue;
+    const inside = clientX >= rect.left
+      && clientX <= rect.right
+      && clientY >= rect.top
+      && clientY <= rect.bottom;
+    if (inside) pauseLikeFailure(state);
+    else resumeLikeFailure(state);
+  }
+}
+
+function attachFailureGlobalListeners(): void {
+  if (failureGlobalListenersAttached) return;
+  document.addEventListener?.("pointermove", onFailurePointerMove);
+  document.addEventListener?.("pointerleave", resumeAllLikeFailures);
+  window.addEventListener?.("blur", resumeAllLikeFailures);
+  window.addEventListener?.("resize", syncAllFailureScrollable);
+  failureGlobalListenersAttached = true;
+}
+
+function detachFailureGlobalListeners(): void {
+  if (!failureGlobalListenersAttached) return;
+  document.removeEventListener?.("pointermove", onFailurePointerMove);
+  document.removeEventListener?.("pointerleave", resumeAllLikeFailures);
+  window.removeEventListener?.("blur", resumeAllLikeFailures);
+  window.removeEventListener?.("resize", syncAllFailureScrollable);
+  failureGlobalListenersAttached = false;
+}
+
 function dismissLikeFailure(button: HTMLButtonElement): void {
-  const existing = failureTimers.get(button);
+  const existing = failureStates.get(button);
   const hadActiveFailure = existing !== undefined;
-  if (existing !== undefined) {
-    window.clearTimeout(existing);
-    failureTimers.delete(button);
+  if (existing) {
+    if (existing.timer !== null) {
+      window.clearTimeout(existing.timer);
+      existing.timer = null;
+    }
+    existing.cleanup();
+    failureStates.delete(button);
+    if (failureStates.size === 0) detachFailureGlobalListeners();
   }
   const hint = button.parentElement?.querySelector<HTMLElement>("[data-like-hint]");
   if (!hint) return;
   const wasVisible = hadActiveFailure
     || hint.dataset?.likeErrorVisible === "true"
     || Boolean(hint.classList?.contains("floating-like__status--error"));
-  hint.classList?.remove("floating-like__status--error");
+  hint.classList?.remove("floating-like__status--error", "floating-like__status--scrollable");
   hint.classList?.add("visually-hidden");
-  if (hint.dataset) delete hint.dataset.likeErrorVisible;
+  if (hint.dataset) {
+    delete hint.dataset.likeErrorVisible;
+    delete hint.dataset.likeErrorScrollable;
+  }
   if (wasVisible) {
     const maxed = button.disabled && Number(button.dataset.likeMine) >= MAX_MINE;
     hint.textContent = maxed ? "You’ve reached your 10-like limit for this post." : "";
@@ -249,7 +361,7 @@ function dismissLikeFailure(button: HTMLButtonElement): void {
 }
 
 function dismissAllLikeFailures(): void {
-  for (const button of Array.from(failureTimers.keys())) {
+  for (const button of Array.from(failureStates.keys())) {
     dismissLikeFailure(button);
   }
 }
@@ -260,10 +372,14 @@ function showLikeFailure(queue: LikeQueue, message: string): void {
     dismissLikeFailure(queue.button);
     return;
   }
-  const existing = failureTimers.get(queue.button);
-  if (existing !== undefined) {
-    window.clearTimeout(existing);
-    failureTimers.delete(queue.button);
+  const existing = failureStates.get(queue.button);
+  if (existing) {
+    if (existing.timer !== null) {
+      window.clearTimeout(existing.timer);
+      existing.timer = null;
+    }
+    existing.cleanup();
+    failureStates.delete(queue.button);
   }
   const hint = queue.button.parentElement?.querySelector<HTMLElement>("[data-like-hint]");
   if (hint) {
@@ -273,10 +389,53 @@ function showLikeFailure(queue: LikeQueue, message: string): void {
       hint.classList.add("floating-like__status--error");
     }
     if (hint.dataset) hint.dataset.likeErrorVisible = "true";
-    const timer = window.setTimeout(() => {
-      dismissLikeFailure(queue.button);
-    }, FAILURE_DISMISS_MS);
-    failureTimers.set(queue.button, timer);
+    syncFailureScrollable(hint);
+
+    const onPointerEnter = (event: Event) => {
+      const pointerEvent = event as PointerEvent;
+      if (pointerEvent.pointerType === "touch") {
+        state.lastTouchAt = Date.now();
+        return;
+      }
+      pauseLikeFailure(state);
+    };
+    const onPointerLeave = (event: Event) => {
+      const pointerEvent = event as PointerEvent;
+      if (pointerEvent.pointerType === "touch") return;
+      resumeLikeFailure(state);
+    };
+    const onMouseEnter = () => {
+      if (Date.now() - state.lastTouchAt < 1000) return;
+      pauseLikeFailure(state);
+    };
+    const onMouseLeave = () => {
+      resumeLikeFailure(state);
+    };
+    hint.addEventListener?.("pointerenter", onPointerEnter);
+    hint.addEventListener?.("pointerleave", onPointerLeave);
+    hint.addEventListener?.("mouseenter", onMouseEnter);
+    hint.addEventListener?.("mouseleave", onMouseLeave);
+
+    const state: FailureState = {
+      button: queue.button,
+      hint,
+      timer: null,
+      remainingMs: FAILURE_DISMISS_MS,
+      startedAt: Date.now(),
+      paused: false,
+      lastTouchAt: -Infinity,
+      cleanup: () => {
+        hint.removeEventListener?.("pointerenter", onPointerEnter);
+        hint.removeEventListener?.("pointerleave", onPointerLeave);
+        hint.removeEventListener?.("mouseenter", onMouseEnter);
+        hint.removeEventListener?.("mouseleave", onMouseLeave);
+      },
+    };
+    failureStates.set(queue.button, state);
+    attachFailureGlobalListeners();
+    startFailureTimer(state);
+  } else if (failureStates.size === 0) {
+    detachFailureGlobalListeners();
   }
   shake(queue.button);
 }
@@ -371,16 +530,16 @@ function refreshPersonalStates(): void {
   });
 }
 
-let listenersDoc: Document | null = null;
+let capResetListenersInstalled = false;
 
 export async function initLikeButtons(): Promise<void> {
-  if (listenersDoc !== document) {
+  if (!capResetListenersInstalled) {
     window.addEventListener("focus", refreshPersonalStates);
     document.addEventListener("visibilitychange", () => {
       if (!document.hidden) refreshPersonalStates();
     });
     document.addEventListener("astro:before-swap", dismissAllLikeFailures);
-    listenersDoc = document;
+    capResetListenersInstalled = true;
   }
 
   document.querySelectorAll<HTMLButtonElement>("[data-like-button]").forEach((button) => {

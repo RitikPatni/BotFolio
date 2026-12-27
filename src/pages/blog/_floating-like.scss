@@ -163,6 +163,7 @@
   position: absolute;
   inset-inline-end: 0;
   inset-block-end: calc(100% + min(var(--size-2), 2.5vw));
+  box-sizing: border-box;
   inline-size: max-content;
   max-inline-size: min(
     var(--size-14),
@@ -179,12 +180,16 @@
     0 2px 6px var(--color-shadow-near),
     0 8px 20px var(--color-shadow-far);
   font-family: var(--font-sans);
-  font-size: 0.8125rem;
+  font-size: 0.875rem;
   line-height: 1.35;
   text-align: start;
   text-wrap: pretty;
-  pointer-events: auto;
+  pointer-events: none;
   animation: floating-like-status-in var(--dur-base) var(--ease-out);
+}
+
+.floating-like__status--error.floating-like__status--scrollable {
+  pointer-events: auto;
 }
 
 @media (prefers-reduced-motion: reduce) {
