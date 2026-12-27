@@ -10,6 +10,7 @@ const MAX_TIMER_DELAY_MS = 2_147_000_000;
 const HOLD_START_DELAY_MS = 400; // hold this long before repeats begin
 const HOLD_REPEAT_MS = 300;      // cadence between repeated likes
 const FAILURE_DISMISS_MS = 10_000;
+const PHONE_BREAKPOINT_QUERY = "(max-width: 44rem)";
 const storageKey = (slug: string) => `botfolio:likes:${slug}`;
 const VISITOR_STORAGE_KEY = "botfolio:like-visitor";
 const VISITOR_TOKEN_PATTERN = /^[0-9a-f]{64}$/;
@@ -38,6 +39,7 @@ const fallbackMine = new Map<string, PersonalState>();
 const resetTimers = new WeakMap<HTMLButtonElement, number>();
 const failureStates = new Map<HTMLButtonElement, FailureState>();
 const likeQueues = new WeakMap<HTMLButtonElement, LikeQueue>();
+const pageCleanups = new Set<() => void>();
 let failureGlobalListenersAttached = false;
 
 function createVisitorToken(): string {
@@ -236,6 +238,40 @@ async function sendLike(slug: string): Promise<{ ok: boolean; status: number; da
   }
 }
 
+function syncFailurePlacement(button: HTMLButtonElement, hint: HTMLElement): void {
+  const dock = button.closest?.<HTMLElement>("[data-floating-like]");
+  const isInlineFlow = Boolean(
+    dock
+    && typeof window.getComputedStyle === "function"
+    && window.getComputedStyle(dock).position !== "fixed"
+  );
+  if (!isInlineFlow) {
+    hint.classList?.remove("floating-like__status--below");
+    hint.style?.removeProperty("--like-error-max-block");
+    return;
+  }
+
+  const buttonRect = button.getBoundingClientRect?.();
+  const viewportHeight = window.innerHeight || document.documentElement?.clientHeight || 0;
+  if (!buttonRect || viewportHeight <= 0) {
+    hint.classList?.remove("floating-like__status--below");
+    hint.style?.removeProperty("--like-error-max-block");
+    return;
+  }
+
+  const header = document.querySelector<HTMLElement>(".base-layout__header");
+  const headerBottom = header ? Math.max(0, header.getBoundingClientRect?.().bottom ?? 0) : 0;
+  const gap = 8;
+  const margin = 12;
+  const spaceAbove = Math.max(0, buttonRect.top - headerBottom - gap - margin);
+  const spaceBelow = Math.max(0, viewportHeight - buttonRect.bottom - gap - margin);
+  const openBelow = spaceBelow > spaceAbove;
+  const available = Math.max(48, Math.floor(openBelow ? spaceBelow : spaceAbove));
+
+  hint.classList?.toggle("floating-like__status--below", openBelow);
+  hint.style?.setProperty("--like-error-max-block", `${available}px`);
+}
+
 function syncFailureScrollable(hint: HTMLElement): void {
   const isFloating = Boolean(hint.classList?.contains("floating-like__status"));
   const scrollable = isFloating
@@ -290,6 +326,7 @@ function resumeAllLikeFailures(): void {
 
 function syncAllFailureScrollable(): void {
   for (const state of failureStates.values()) {
+    syncFailurePlacement(state.button, state.hint);
     syncFailureScrollable(state.hint);
   }
 }
@@ -349,7 +386,12 @@ function dismissLikeFailure(button: HTMLButtonElement): void {
   const wasVisible = hadActiveFailure
     || hint.dataset?.likeErrorVisible === "true"
     || Boolean(hint.classList?.contains("floating-like__status--error"));
-  hint.classList?.remove("floating-like__status--error", "floating-like__status--scrollable");
+  hint.classList?.remove(
+    "floating-like__status--error",
+    "floating-like__status--scrollable",
+    "floating-like__status--below",
+  );
+  hint.style?.removeProperty("--like-error-max-block");
   hint.classList?.add("visually-hidden");
   if (hint.dataset) {
     delete hint.dataset.likeErrorVisible;
@@ -389,6 +431,7 @@ function showLikeFailure(queue: LikeQueue, message: string): void {
       hint.classList.add("floating-like__status--error");
     }
     if (hint.dataset) hint.dataset.likeErrorVisible = "true";
+    syncFailurePlacement(queue.button, hint);
     syncFailureScrollable(hint);
 
     const state: FailureState = {
@@ -500,13 +543,21 @@ function refreshPersonalStates(): void {
 
 let capResetListenersInstalled = false;
 
+function cleanupLikePage(): void {
+  dismissAllLikeFailures();
+  for (const cleanup of Array.from(pageCleanups)) {
+    cleanup();
+  }
+  pageCleanups.clear();
+}
+
 export async function initLikeButtons(): Promise<void> {
   if (!capResetListenersInstalled) {
     window.addEventListener("focus", refreshPersonalStates);
     document.addEventListener("visibilitychange", () => {
       if (!document.hidden) refreshPersonalStates();
     });
-    document.addEventListener("astro:before-swap", dismissAllLikeFailures);
+    document.addEventListener("astro:before-swap", cleanupLikePage);
     capResetListenersInstalled = true;
   }
 
@@ -520,14 +571,59 @@ export async function initLikeButtons(): Promise<void> {
     renderPersonalState(button, slug);
 
     const dock = button.closest<HTMLElement>("[data-floating-like]");
-    const article = document.querySelector(".slug-prose");
-    if (dock && article && "IntersectionObserver" in window) {
-      const observer = new IntersectionObserver(([entry]) => {
-        dock.hidden = !entry.isIntersecting;
-      }, { threshold: 0.01 });
-      observer.observe(article);
-    } else if (dock) {
-      dock.hidden = false;
+    const article = document.querySelector<HTMLElement>(".slug-prose");
+    if (dock) {
+      const phoneQuery = typeof window.matchMedia === "function"
+        ? window.matchMedia(PHONE_BREAKPOINT_QUERY)
+        : null;
+      let isPhone = phoneQuery?.matches ?? false;
+      let articleIntersecting = false;
+      let observer: IntersectionObserver | null = null;
+
+      const isArticleInViewport = (): boolean => {
+        if (!article) return true;
+        const rect = article.getBoundingClientRect?.();
+        if (!rect) return articleIntersecting;
+        const viewportHeight = window.innerHeight || document.documentElement?.clientHeight || 0;
+        const viewportWidth = window.innerWidth || document.documentElement?.clientWidth || 0;
+        return rect.bottom > 0 && rect.top < viewportHeight && rect.right > 0 && rect.left < viewportWidth;
+      };
+
+      const syncDockVisibility = (): void => {
+        if (dock.isConnected === false) return;
+        if (isPhone || !article || !observer) {
+          dock.hidden = false;
+          return;
+        }
+        dock.hidden = !articleIntersecting;
+      };
+
+      if (article && "IntersectionObserver" in window) {
+        observer = new IntersectionObserver(([entry]) => {
+          articleIntersecting = Boolean(entry?.isIntersecting);
+          syncDockVisibility();
+        }, { threshold: 0.01 });
+        observer.observe(article);
+      }
+
+      if (isPhone || !article || !observer) {
+        syncDockVisibility();
+      }
+
+      const onPhoneQueryChange = (event: MediaQueryListEvent): void => {
+        isPhone = event.matches;
+        if (!isPhone) {
+          articleIntersecting = isArticleInViewport();
+        }
+        syncDockVisibility();
+        syncAllFailureScrollable();
+      };
+      phoneQuery?.addEventListener?.("change", onPhoneQueryChange);
+
+      pageCleanups.add(() => {
+        observer?.disconnect();
+        phoneQuery?.removeEventListener?.("change", onPhoneQueryChange);
+      });
     }
 
     // Hold-to-repeat queues each action at the configured cadence. A separate
@@ -574,6 +670,12 @@ export async function initLikeButtons(): Promise<void> {
     window.addEventListener("pointerup", stopHold);
     window.addEventListener("pointercancel", stopHold);
     window.addEventListener("blur", stopHold);
+    pageCleanups.add(() => {
+      stopHold();
+      window.removeEventListener?.("pointerup", stopHold);
+      window.removeEventListener?.("pointercancel", stopHold);
+      window.removeEventListener?.("blur", stopHold);
+    });
     // Touch long-press must not open the browser context menu here.
     button.addEventListener("contextmenu", (event) => event.preventDefault());
 
