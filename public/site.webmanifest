@@ -1,0 +1,29 @@
+{
+  "name": "Ritik Patni",
+  "short_name": "Ritik Patni",
+  "description": "Frontend developer and wildlife photographer.",
+  "start_url": "/",
+  "display": "standalone",
+  "theme_color": "#11150F",
+  "background_color": "#11150F",
+  "icons": [
+    {
+      "src": "/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icon-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}
