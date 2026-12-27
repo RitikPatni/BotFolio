@@ -515,9 +515,17 @@
 }
 
 .book-thumb-link {
+  position: relative;
   display: block;
   inline-size: 32px;
   block-size: 48px;
+
+  &::after {
+    content: "";
+    position: absolute;
+    inset-block: 0;
+    inset-inline: -6px;
+  }
 }
 
 .book-thumb {

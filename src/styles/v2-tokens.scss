@@ -7,6 +7,8 @@
    ========================================================================== */
 
 @mixin theme-light-colors {
+  color-scheme: light;
+
   --color-bg: #f5efe8;
   --color-bg-deep: #ede3d8;
   --color-bg-mat: #eae0d5;
@@ -64,6 +66,8 @@
 }
 
 @mixin theme-dark-colors {
+  color-scheme: dark;
+
   --color-bg: #11150f;
   --color-bg-deep: #0c100b;
   --color-bg-mat: #050405;

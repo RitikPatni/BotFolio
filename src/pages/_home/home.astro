@@ -324,24 +324,34 @@ const indexBooks = homeBooks
               </div>
             </div>
 
-            <img
-              src="/artwork/vulture-dark-red.svg"
-              alt="Engraved line study of a Red-Headed Vulture with symmetrical outstretched feathered wings"
-              width="1000"
-              height="894"
-              loading="eager"
-              decoding="async"
-              class="home-hero__vulture-svg home-hero__vulture-svg--dark"
-            />
-            <img
-              src="/artwork/vulture-light-red.svg"
-              alt="Engraved line study of a Red-Headed Vulture with symmetrical outstretched feathered wings"
-              width="1000"
-              height="894"
-              loading="eager"
-              decoding="async"
-              class="home-hero__vulture-svg home-hero__vulture-svg--light"
-            />
+            <picture class="home-hero__vulture-picture">
+              <source
+                srcset="/artwork/vulture-dark-red.svg"
+                media="(prefers-color-scheme: dark)"
+                type="image/svg+xml"
+                data-theme-dark-source
+              />
+              <img
+                src="/artwork/vulture-light-red.svg"
+                alt="Engraved line study of a Red-Headed Vulture with symmetrical outstretched feathered wings"
+                width="1000"
+                height="894"
+                loading="eager"
+                decoding="async"
+                class="home-hero__vulture-svg"
+              />
+            </picture>
+            <script is:inline data-astro-rerun>
+              (() => {
+                const isDark =
+                  document.documentElement.getAttribute("data-theme") === "dark";
+                document
+                  .querySelectorAll("picture source[data-theme-dark-source]")
+                  .forEach((source) => {
+                    source.setAttribute("media", isDark ? "all" : "not all");
+                  });
+              })();
+            </script>
           </div>
         </div>
 

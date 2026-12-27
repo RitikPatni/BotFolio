@@ -410,6 +410,10 @@
   aspect-ratio: 1000 / 894;
 }
 
+.home-hero__vulture-picture {
+  display: contents;
+}
+
 .home-hero__vulture-svg {
   position: absolute;
   inset: 0;
@@ -418,16 +422,6 @@
   max-inline-size: none;
   z-index: 3;
   pointer-events: none;
-}
-
-/* Theme-switched vulture artwork: light shows dark-ink wings + matted strip;
-   dark shows light-ink wings directly over darkened photographic strip. */
-.home-hero__vulture-svg--dark {
-  display: none;
-}
-
-.home-hero__vulture-svg--light {
-  display: block;
 }
 
 .home-hero__photo-mat {
@@ -476,14 +470,6 @@
 }
 
 @mixin hero-dark-vulture {
-  .home-hero__vulture-svg--dark {
-    display: block;
-  }
-
-  .home-hero__vulture-svg--light {
-    display: none;
-  }
-
   .home-hero__photo-mat {
     inset-inline-start: 37%;
     inset-block-start: 2.24%;

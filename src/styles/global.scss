@@ -2,7 +2,6 @@
 @use "./primitives.scss";
 @use "./v2-tokens.scss";
 @use "./v2-typography.scss";
-@use "./page-hero.scss";
 @use "./v2-transitions.scss";
 @use "./field-notes.scss";
 
@@ -29,6 +28,10 @@ html {
 @media (prefers-reduced-motion: no-preference) {
   html {
     scroll-behavior: smooth;
+  }
+
+  html[data-input-modality="keyboard"] {
+    scroll-behavior: auto;
   }
 }
 
@@ -122,4 +125,10 @@ a {
 
 .slug-prose pre code {
   white-space: pre;
+}
+
+.broken-img-fallback {
+  display: block;
+  margin: 1.5rem 0;
+  color: var(--color-text-muted);
 }

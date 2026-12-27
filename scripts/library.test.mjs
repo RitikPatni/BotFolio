@@ -280,3 +280,48 @@ test("M4: Library language pills ignore clicks when active and allow modified/mi
     "Highlights filter pill is a toggle and must still turn off when active",
   );
 });
+
+test("L11: Library filter logic is shared between library/index.astro and bookCoverGlide.client.ts", async () => {
+  const { readLibraryFilterState, buildLibraryFilterUrl } = await import(
+    "../src/utils/library/libraryFilter.js"
+  );
+  assert.deepEqual(
+    readLibraryFilterState(new URL("https://ritikpatni.me/library?lang=hi&highlights=1&notes=all")),
+    { lang: "hi", highlights: true, notesAll: true },
+  );
+  assert.deepEqual(
+    readLibraryFilterState(new URL("https://ritikpatni.me/library?lang=invalid")),
+    { lang: "all", highlights: false, notesAll: false },
+  );
+  assert.equal(
+    buildLibraryFilterUrl({ lang: "en", highlights: true, notesAll: false }, "https://ritikpatni.me"),
+    "/library?lang=en&highlights=1",
+  );
+
+  const [glideSrc, libraryPageSrc] = await Promise.all([
+    readFile(join(rootDir, "src/utils/layout/bookCoverGlide.client.ts"), "utf8"),
+    readFile(join(rootDir, "src/pages/library/index.astro"), "utf8"),
+  ]);
+  assert.match(
+    glideSrc,
+    /from\s+["']\.\.\/library\/libraryFilter(?:\.js)?["']/,
+    "L11: bookCoverGlide.client.ts must import shared libraryFilter helper",
+  );
+  assert.match(
+    libraryPageSrc,
+    /library\/libraryFilter\.js\?raw/,
+    "L11: library/index.astro must inline the shared libraryFilter helper instead of duplicating it",
+  );
+});
+
+test("B6: .book-thumb-link extends its horizontal tap target to 44px via a pseudo-element", async () => {
+  const libScss = await readFile(join(rootDir, "src/pages/library/_library.scss"), "utf8");
+  const thumbRule = libScss.match(/\.book-thumb-link\s*\{([\s\S]*?)\n\}/)?.[1] ?? "";
+  assert.ok(thumbRule, "Expected .book-thumb-link rule in _library.scss");
+  assert.match(thumbRule, /\bposition\s*:\s*relative\b/, "B6: .book-thumb-link must be position: relative");
+  assert.match(
+    thumbRule,
+    /&::after\s*\{[\s\S]*?inset-inline\s*:\s*-6px/,
+    "B6: .book-thumb-link::after must extend tap target horizontally by -6px (32 + 12 = 44px)",
+  );
+});

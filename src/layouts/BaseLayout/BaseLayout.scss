@@ -251,6 +251,12 @@ html[data-theme-switching] *::after {
   }
 }
 
+@media (scripting: none) {
+  .base-layout__theme-toggle {
+    display: none;
+  }
+}
+
 /* Pointer-only press scale on tactile header controls; keyboard and reduced motion stay instant. */
 @media (prefers-reduced-motion: no-preference) {
   :root:not([data-input-modality="keyboard"]) {
