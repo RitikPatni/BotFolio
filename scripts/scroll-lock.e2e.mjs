@@ -951,7 +951,7 @@ test("Scroll-lock E2E across all overlays in Chromium (touch + desktop)", async 
     await ctx.close();
   });
 
-  await t.test("6. Zoom is never blocked (computed touch-action, ctrl+wheel, multi-touch, visualViewport.scale > 1)", async () => {
+  await t.test("6. Zoom is never blocked (computed touch-action, ctrl+wheel, multi-touch, visualViewport.scale > 1.01)", async () => {
     const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
     const page = await ctx.newPage();
     await page.goto(`${baseUrl}/`, { waitUntil: "networkidle" });
@@ -988,8 +988,22 @@ test("Scroll-lock E2E across all overlays in Chromium (touch + desktop)", async 
       });
       scrim.dispatchEvent(pinchMove);
 
-      // Simulate visualViewport.scale > 1 (pinch-zoomed page) -> single-finger pan must pass through
+      // Simulate visualViewport.scale <= 1.01 (fractional rounding) -> touch and wheel remain locked
       const origVV = window.visualViewport;
+      Object.defineProperty(window, "visualViewport", {
+        configurable: true,
+        value: { scale: 1.005, height: 840, width: 388 },
+      });
+      const nearOneStart = new Event("touchstart", { bubbles: true, cancelable: true });
+      Object.defineProperty(nearOneStart, "touches", { value: [{ clientX: 150, clientY: 600 }] });
+      scrim.dispatchEvent(nearOneStart);
+      const nearOneMove = new Event("touchmove", { bubbles: true, cancelable: true });
+      Object.defineProperty(nearOneMove, "touches", { value: [{ clientX: 150, clientY: 500 }] });
+      scrim.dispatchEvent(nearOneMove);
+      const nearOneWheel = new WheelEvent("wheel", { deltaY: 120, ctrlKey: false, bubbles: true, cancelable: true });
+      scrim.dispatchEvent(nearOneWheel);
+
+      // Simulate visualViewport.scale > 1.01 (pinch-zoomed page) -> single-finger pan and wheel must pass through
       Object.defineProperty(window, "visualViewport", {
         configurable: true,
         value: { scale: 1.8, height: 470, width: 216 },
@@ -1000,21 +1014,29 @@ test("Scroll-lock E2E across all overlays in Chromium (touch + desktop)", async 
       const zoomedMove = new Event("touchmove", { bubbles: true, cancelable: true });
       Object.defineProperty(zoomedMove, "touches", { value: [{ clientX: 150, clientY: 500 }] });
       scrim.dispatchEvent(zoomedMove);
+      const zoomedWheel = new WheelEvent("wheel", { deltaY: 120, ctrlKey: false, bubbles: true, cancelable: true });
+      scrim.dispatchEvent(zoomedWheel);
       Object.defineProperty(window, "visualViewport", { configurable: true, value: origVV });
 
       return {
         regularWheelPrevented: regularWheel.defaultPrevented,
         ctrlWheelPrevented: ctrlWheel.defaultPrevented,
         pinchMovePrevented: pinchMove.defaultPrevented,
+        nearOneMovePrevented: nearOneMove.defaultPrevented,
+        nearOneWheelPrevented: nearOneWheel.defaultPrevented,
         zoomedMovePrevented: zoomedMove.defaultPrevented,
+        zoomedWheelPrevented: zoomedWheel.defaultPrevented,
       };
     });
     assert.equal(zoomChecks.regularWheelPrevented, true, "regular wheel on scrim must still be locked");
     assert.equal(zoomChecks.ctrlWheelPrevented, false, "ctrl+wheel zoom on scrim must NEVER be blocked");
     assert.equal(zoomChecks.pinchMovePrevented, false, "multi-touch pinch on scrim must NEVER be blocked");
-    assert.equal(zoomChecks.zoomedMovePrevented, false, "single-touch pan when visualViewport.scale > 1 must NEVER be blocked");
+    assert.equal(zoomChecks.nearOneMovePrevented, true, "single-touch move at visualViewport.scale <= 1.01 must stay locked");
+    assert.equal(zoomChecks.nearOneWheelPrevented, true, "wheel at visualViewport.scale <= 1.01 must stay locked");
+    assert.equal(zoomChecks.zoomedMovePrevented, false, "single-touch pan when visualViewport.scale > 1.01 must NEVER be blocked");
+    assert.equal(zoomChecks.zoomedWheelPrevented, false, "wheel when visualViewport.scale > 1.01 must NEVER be blocked");
 
-    // Real CDP pinch gesture on mobile nav scrim must zoom visualViewport.scale > 1
+    // Real CDP pinch gesture on mobile nav scrim must zoom visualViewport.scale > 1.01 and allow wheel panning
     const cdp = await ctx.newCDPSession(page);
     await cdp.send("Input.synthesizePinchGesture", {
       x: 195,
@@ -1023,8 +1045,17 @@ test("Scroll-lock E2E across all overlays in Chromium (touch + desktop)", async 
       relativeSpeed: 400,
     });
     await page.waitForTimeout(250);
-    const scaleAfterPinch = await page.evaluate(() => window.visualViewport?.scale ?? 1);
-    assert.ok(scaleAfterPinch > 1.05, `CDP pinch-to-zoom on nav scrim must zoom page (got scale=${scaleAfterPinch})`);
+    const afterRealPinch = await page.evaluate(() => {
+      const scrim = document.querySelector(".base-layout__nav-scrim");
+      const wheel = new WheelEvent("wheel", { deltaY: 120, ctrlKey: false, bubbles: true, cancelable: true });
+      scrim.dispatchEvent(wheel);
+      return {
+        scale: window.visualViewport?.scale ?? 1,
+        wheelPrevented: wheel.defaultPrevented,
+      };
+    });
+    assert.ok(afterRealPinch.scale > 1.05, `CDP pinch-to-zoom on nav scrim must zoom page (got scale=${afterRealPinch.scale})`);
+    assert.equal(afterRealPinch.wheelPrevented, false, "wheel while really pinch-zoomed (visualViewport.scale > 1.01) must NEVER be blocked");
     await cdp.detach();
     await page.close();
 

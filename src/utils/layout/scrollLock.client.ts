@@ -62,6 +62,11 @@ const NON_TEXT_INPUT_TYPES = new Set([
 const isScrollableOverflow = (value: string): boolean =>
   value === "auto" || value === "scroll" || value === "overlay";
 
+const isVisualViewportZoomed = (win: Window): boolean => {
+  const viewportScale = win.visualViewport?.scale;
+  return typeof viewportScale === "number" && viewportScale > 1.01;
+};
+
 const asElement = (target: EventTarget | null): Element | null => {
   if (!target || typeof target !== "object") return null;
   if ("nodeType" in target && (target as Node).nodeType === 3) {
@@ -268,8 +273,7 @@ export function createScrollLockManager(env?: Partial<ScrollLockEnv>) {
           lockedTouchAxis = null;
           return;
         }
-        const viewportScale = win.visualViewport?.scale;
-        if (typeof viewportScale === "number" && viewportScale > 1) {
+        if (isVisualViewportZoomed(win)) {
           return;
         }
 
@@ -339,8 +343,8 @@ export function createScrollLockManager(env?: Partial<ScrollLockEnv>) {
       "wheel",
       (event: Event) => {
         const wheelEvent = event as WheelEvent;
-        // Never block browser Ctrl+wheel zoom or trackpad pinch-to-zoom.
-        if (wheelEvent.ctrlKey) {
+        // Never block browser Ctrl+wheel zoom, trackpad pinch-to-zoom, or panning while zoomed in.
+        if (wheelEvent.ctrlKey || isVisualViewportZoomed(win)) {
           return;
         }
 

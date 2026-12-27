@@ -237,7 +237,7 @@ test("overlay CSS touch-action never blocks pinch-zoom (uses pan-y pinch-zoom / 
   }
 });
 
-test("scrollLock never blocks zoom (ctrl+wheel, multi-touch, visualViewport.scale > 1), handles touch axis & text inputs, and skips stale scrollY after rotation", async () => {
+test("scrollLock never blocks zoom (ctrl+wheel, multi-touch, visualViewport.scale > 1.01), handles touch axis & text inputs, and skips stale scrollY after rotation", async () => {
   const { createScrollLockManager } = await import("../src/utils/layout/scrollLock.client.ts");
 
   const makeStyle = () => {
@@ -384,11 +384,21 @@ test("scrollLock never blocks zoom (ctrl+wheel, multi-touch, visualViewport.scal
   ]);
   assert.equal(pinchMove.defaultPrevented, false, "multi-touch touchmove must never be prevented");
 
-  // 1c. When visualViewport.scale > 1, single-finger panning is never blocked
+  // 1c. When visualViewport.scale > 1.01, single-finger touch and wheel panning are never blocked;
+  // fractional noise <= 1.01 (e.g. 1.005) still stays locked.
+  viewportScale = 1.005;
+  dispatchTouch("touchstart", nonScrollChild, [{ clientX: 100, clientY: 300 }]);
+  const nearOneTouch = dispatchTouch("touchmove", nonScrollChild, [{ clientX: 100, clientY: 220 }]);
+  assert.equal(nearOneTouch.defaultPrevented, true, "touchmove at visualViewport.scale <= 1.01 must stay locked");
+  const nearOneWheel = dispatchWheel(nonScrollChild, { deltaY: 120, ctrlKey: false });
+  assert.equal(nearOneWheel.defaultPrevented, true, "wheel at visualViewport.scale <= 1.01 must stay locked");
+
   viewportScale = 1.5;
   dispatchTouch("touchstart", nonScrollChild, [{ clientX: 100, clientY: 300 }]);
   const zoomedPan = dispatchTouch("touchmove", nonScrollChild, [{ clientX: 100, clientY: 220 }]);
-  assert.equal(zoomedPan.defaultPrevented, false, "touchmove while visualViewport.scale > 1 must never be prevented");
+  assert.equal(zoomedPan.defaultPrevented, false, "touchmove while visualViewport.scale > 1.01 must never be prevented");
+  const zoomedWheel = dispatchWheel(nonScrollChild, { deltaY: 120, ctrlKey: false });
+  assert.equal(zoomedWheel.defaultPrevented, false, "wheel while visualViewport.scale > 1.01 must never be prevented");
   viewportScale = 1;
 
   // 2a. Zero movement is ignored (must not preventDefault)
