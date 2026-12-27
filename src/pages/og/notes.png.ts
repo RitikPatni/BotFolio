@@ -12,6 +12,6 @@ export async function GET() {
     showAccentBar: true,
   });
 
-  /* Not immutable: the URL has no version, so a lead change must reach caches. */
+  /* Versioned via ?v=4 in rendered HTML; keep a modest max-age for direct hits. */
   return renderOgResponse(svg, "public, max-age=86400");
 }

@@ -1,8 +1,13 @@
 import assert from "node:assert/strict";
+import { execFile } from "node:child_process";
 import { existsSync } from "node:fs";
 import { readdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
+import process from "node:process";
 import test from "node:test";
+import { promisify } from "node:util";
+
+const execFileAsync = promisify(execFile);
 
 const rootDir = process.cwd();
 const distDir = join(rootDir, "dist");
@@ -173,8 +178,11 @@ test("BaseLayout head links approved icons, manifest, theme-color, and route OG 
     const pageHtml = await readFile(join(distDir, htmlRel), "utf8");
     const ogMatch = pageHtml.match(/<meta\b[^>]*property=["']og:image["'][^>]*content=["']([^"']+)["']/i);
     assert.ok(ogMatch, `${htmlRel} missing og:image`);
-    const ogPath = new URL(ogMatch[1]).pathname;
-    assert.equal(ogPath, expectedOgPrefix, `${htmlRel} expected og:image ${expectedOgPrefix}, got ${ogPath}`);
+    const ogUrl = new URL(ogMatch[1]);
+    assert.equal(ogUrl.pathname, expectedOgPrefix, `${htmlRel} expected og:image ${expectedOgPrefix}, got ${ogUrl.pathname}`);
+    if (htmlRel === "blog.html") {
+      assert.equal(ogUrl.search, "?v=4", "blog.html must bust live /og/notes.png?v=3 cache with ?v=4");
+    }
   }
 });
 
@@ -250,4 +258,45 @@ test("share card source and manifest copy obey privacy and punctuation rules", a
     assert.ok(!content.includes("\u2014"), `Forbidden em dash in ${file}`);
     assert.ok(!phonePattern.test(content), `Forbidden phone pattern in ${file}`);
   }
+});
+
+test("Devanagari OG text renderer loads bundled Tiro font instead of falling back to system sans", async () => {
+  const sample = "चौरासी/84 बाग़ी बलिया";
+  const tiroScript = `
+    import { renderDevaBlock } from "./src/pages/og/_shared.ts";
+    const res = await renderDevaBlock({ text: process.argv[1], fontSize: 48, color: "#11150F", maxWidth: 600 });
+    process.stdout.write(JSON.stringify(res));
+  `;
+  const fallbackScript = `
+    process.env.PANGOCAIRO_BACKEND = "fontconfig";
+    import sharp from "sharp";
+    const markup = \`<span foreground="#11150F" font="UnknownMissingTestFont 36">\${process.argv[1]}</span>\`;
+    const { data, info } = await sharp({ text: { text: markup, width: 600, rgba: true, dpi: 96, spacing: 13 } })
+      .png()
+      .toBuffer({ resolveWithObject: true });
+    process.stdout.write(JSON.stringify({ width: info.width, height: info.height, dataUri: "data:image/png;base64," + data.toString("base64") }));
+  `;
+
+  const cleanEnv = { ...process.env };
+  delete cleanEnv.PANGOCAIRO_BACKEND;
+
+  const [tiroOut, fallbackOut] = await Promise.all([
+    execFileAsync(process.execPath, ["--input-type=module", "-e", tiroScript, sample], {
+      cwd: rootDir,
+      env: cleanEnv,
+    }),
+    execFileAsync(process.execPath, ["--input-type=module", "-e", fallbackScript, sample], {
+      cwd: rootDir,
+      env: cleanEnv,
+    }),
+  ]);
+
+  const tiroRes = JSON.parse(tiroOut.stdout);
+  const fallbackRes = JSON.parse(fallbackOut.stdout);
+  assert.ok(tiroRes && tiroRes.width > 0 && tiroRes.height > 0, "renderDevaBlock returned empty image");
+  assert.notEqual(
+    tiroRes.dataUri,
+    fallbackRes.dataUri,
+    "renderDevaBlock matched unknown-font fallback; bundled Tiro fontfile was ignored",
+  );
 });

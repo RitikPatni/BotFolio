@@ -34,7 +34,14 @@ export async function GET({ props }: { props: { book: LibraryBook } }) {
   const coverUri = book.cover
     ? await rasterImageDataUri(
         path.resolve(process.cwd(), "public", book.cover.replace(/^\//, "")),
-        { width: 352, height: 524, format: "jpeg", quality: 86 },
+        {
+          width: 352,
+          height: 524,
+          containWider: true,
+          background: COLORS.paperSoft,
+          format: "jpeg",
+          quality: 86,
+        },
       )
     : null;
 
@@ -72,7 +79,7 @@ export async function GET({ props }: { props: { book: LibraryBook } }) {
       fontSize: secondary.length > 20 ? 44 : 58,
       color: COLORS.paperBody,
       maxWidth: colW,
-      maxHeight: 140,
+      maxHeight: 160,
     });
     if (secDeva) {
       blocks.push({
@@ -88,7 +95,7 @@ export async function GET({ props }: { props: { book: LibraryBook } }) {
       fontSize: devaSize,
       color: COLORS.paperText,
       maxWidth: colW,
-      maxHeight: rawQuote ? 170 : 280,
+      maxHeight: rawQuote ? 190 : 300,
     });
     if (devaTitle) {
       blocks.push({
@@ -129,7 +136,7 @@ export async function GET({ props }: { props: { book: LibraryBook } }) {
         fontSize: 19,
         color: COLORS.paperMuted,
         maxWidth: colW,
-        maxHeight: 112,
+        maxHeight: 124,
         lineSpacingRatio: 0.36,
       });
       if (devaQuote) {
@@ -177,7 +184,7 @@ export async function GET({ props }: { props: { book: LibraryBook } }) {
         fontSize: 18,
         color: COLORS.paperMuted,
         maxWidth: 460,
-        maxHeight: 32,
+        maxHeight: 40,
       });
       if (devaAuthor) {
         authorMarkup = `<image href="${devaAuthor.dataUri}" x="68" y="${Math.round(552 - devaAuthor.height / 2)}" width="${devaAuthor.width}" height="${devaAuthor.height}"/>`;

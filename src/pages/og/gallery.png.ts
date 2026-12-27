@@ -40,10 +40,10 @@ export async function GET() {
   <rect width="${OG_WIDTH}" height="${OG_HEIGHT}" fill="${COLORS.lightboxBg}"/>
   ${photoUri ? `<image href="${photoUri}" x="0" y="0" width="${OG_WIDTH}" height="570"/>` : ""}
   <rect x="0" y="0" width="${OG_WIDTH}" height="570" fill="url(#gallery-scrim)"/>
-  <text x="600" y="48" font-family="IBM Plex Mono" font-size="14" font-weight="400" letter-spacing="1.68" fill="${COLORS.accent}" text-anchor="middle">RITIK PATNI / GALLERY</text>
-  <text x="600" y="108" font-family="EB Garamond" font-size="62" font-weight="400" letter-spacing="-1.24" fill="${COLORS.lightboxText}" text-anchor="middle">Gallery</text>
-  <text x="600" y="138" font-family="Schibsted Grotesk" font-size="17" font-weight="400" fill="${COLORS.paper}" text-anchor="middle">Field notes in frames. Wildlife, birds, and</text>
-  <text x="600" y="161" font-family="Schibsted Grotesk" font-size="17" font-weight="400" fill="${COLORS.paper}" text-anchor="middle">macro studies from recent sessions.</text>
+  <text x="600" y="44" font-family="IBM Plex Mono" font-size="14" font-weight="400" letter-spacing="1.68" fill="${COLORS.accent}" text-anchor="middle">RITIK PATNI / GALLERY</text>
+  <text x="600" y="102" font-family="EB Garamond" font-size="62" font-weight="400" letter-spacing="-1.24" fill="${COLORS.lightboxText}" text-anchor="middle">Gallery</text>
+  <text x="600" y="142" font-family="Schibsted Grotesk" font-size="17" font-weight="400" fill="${COLORS.paper}" text-anchor="middle">Field notes in frames. Wildlife, birds, and</text>
+  <text x="600" y="165" font-family="Schibsted Grotesk" font-size="17" font-weight="400" fill="${COLORS.paper}" text-anchor="middle">macro studies from recent sessions.</text>
   <rect x="0" y="570" width="${OG_WIDTH}" height="60" fill="${COLORS.lightboxBg}"/>
   <line x1="0" y1="570" x2="${OG_WIDTH}" y2="570" stroke="${COLORS.border}" stroke-width="1"/>
   <text x="64" y="600" font-family="IBM Plex Mono" font-size="14" font-weight="400" fill="${COLORS.paper}">ritikpatni.me/photography</text>

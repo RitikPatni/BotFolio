@@ -64,7 +64,10 @@ const defaultImageForPath = (routePath: string): string => {
   }
   return "/og/default.png?v=4";
 };
-const image = explicitImage ?? defaultImageForPath(normalizedPath);
+const resolvedImage = explicitImage ?? defaultImageForPath(normalizedPath);
+/* Bust live /og/notes.png?v=3 link-preview caches without changing blog index scope. */
+const image =
+  resolvedImage === "/og/notes.png?v=3" ? "/og/notes.png?v=4" : resolvedImage;
 const isNavLinkActive = (href: string) =>
   href === "/"
     ? normalizedPath === "/"

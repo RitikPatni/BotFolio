@@ -3,6 +3,9 @@ import sharp from "sharp";
 import fs from "node:fs";
 import path from "node:path";
 
+/* Force fontconfig so sharp's PangoCairo honors fontfile on macOS instead of falling back to CoreText. */
+process.env.PANGOCAIRO_BACKEND = "fontconfig";
+
 export const OG_WIDTH = 1200;
 export const OG_HEIGHT = 630;
 
@@ -203,6 +206,8 @@ export async function rasterImageDataUri(
     width: number;
     height: number;
     position?: string;
+    containWider?: boolean;
+    background?: string;
     brightness?: number;
     contrast?: number;
     format?: "jpeg" | "png";
@@ -210,9 +215,21 @@ export async function rasterImageDataUri(
   },
 ): Promise<string | null> {
   if (!fs.existsSync(absPath)) return null;
+  let useContain = false;
+  if (opts.containWider) {
+    const meta = await sharp(absPath).metadata();
+    if (meta.width && meta.height) {
+      const srcRatio = meta.width / meta.height;
+      const dstRatio = opts.width / opts.height;
+      if (srcRatio > dstRatio * 1.1) {
+        useContain = true;
+      }
+    }
+  }
   let pipeline = sharp(absPath).resize(opts.width, opts.height, {
-    fit: "cover",
+    fit: useContain ? "contain" : "cover",
     position: opts.position ?? "centre",
+    ...(useContain ? { background: opts.background ?? COLORS.paperSoft } : {}),
   });
   if (opts.brightness !== undefined) {
     pipeline = pipeline.modulate({ brightness: opts.brightness });

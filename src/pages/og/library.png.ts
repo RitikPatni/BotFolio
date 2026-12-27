@@ -51,7 +51,14 @@ export async function GET() {
   const coverUri = featured.cover
     ? await rasterImageDataUri(
         path.resolve(process.cwd(), "public", featured.cover.replace(/^\//, "")),
-        { width: 388, height: 600, format: "jpeg", quality: 86 },
+        {
+          width: 388,
+          height: 600,
+          containWider: true,
+          background: COLORS.paperSoft,
+          format: "jpeg",
+          quality: 86,
+        },
       )
     : null;
 
@@ -63,7 +70,7 @@ export async function GET() {
       fontSize: 19,
       color: COLORS.paperText,
       maxWidth: 300,
-      maxHeight: 34,
+      maxHeight: 44,
     });
     if (devaTitle) {
       const y = Math.round(555 - devaTitle.height / 2);
