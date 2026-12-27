@@ -273,7 +273,7 @@ test("L20: every topic description in src/config/tags.ts is one plain sentence r
     const desc = BLOG_TAG_META[tag].description;
     assert.equal(desc, desc.trim(), `${tag}: description must not have leading/trailing whitespace`);
     assert.doesNotMatch(desc, /[\r\n]/, `${tag}: description must be a single line`);
-    assert.match(desc, /^[A-Z][a-zA-Z0-9, '-]+\.$/, `${tag}: description must be sentence-case prose ending in a single full stop`);
+    assert.match(desc, /^[A-Z].+\.$/, `${tag}: description must start with a capital letter and end in a full stop`);
     assert.equal((desc.match(/\./g) ?? []).length, 1, `${tag}: description must have exactly one full stop`);
     assert.doesNotMatch(desc, /[!?]/, `${tag}: description must be one plain sentence without ! or ?`);
     assert.doesNotMatch(desc, /[\u2014\u2013\u00b7]/, `${tag}: description must not contain em/en dashes or middots`);

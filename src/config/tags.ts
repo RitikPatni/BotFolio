@@ -21,31 +21,31 @@ export const BLOG_TAG_META = {
   reading: {
     label: "Reading",
     description:
-      "Weekly posts gather articles and links I saved while reading about the web, writing, and nature.",
+      "Weekly lists of links I read, mostly about the web, AI, writing, photography, and nature.",
   },
   devtools: {
     label: "Devtools",
     description:
-      "Setup guides and quick tips cover release pipelines, npm packaging, review loops, and shortcuts.",
+      "Short notes on release tools, npm keywords, browser shortcuts, and reviewing AI-written code.",
   },
   obsidian: {
     label: "Obsidian",
     description:
-      "Tweaks for Obsidian span Templater scripts, custom CSS fixes, Publish domains, and hiding text.",
+      "How to customize Obsidian with Templater scripts and CSS, hide text, and use a custom domain.",
   },
   notes: {
     label: "Notes",
     description:
-      "Small discoveries outside software live here, from chemistry and tally marks to USB-C cables.",
+      "Things I learned outside of code, like how tally marks vary by region and what mercury does to gold.",
   },
   ai: {
     label: "AI",
     description:
-      "Practical workflows show how to pair AI coding agents with review loops before code ships.",
+      "How to use separate AI agents to write, review, and approve code before it ships.",
   },
   photography: {
     label: "Photography",
     description:
-      "Camera notes from wildlife, bird, and macro walks focus on framing details in the field.",
+      "Notes from macro walks on how small observations change the way I frame details.",
   },
 } satisfies Record<BlogTag, { label: string; description: string }>;
