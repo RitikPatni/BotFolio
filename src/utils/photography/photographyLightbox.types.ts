@@ -54,7 +54,6 @@ export type GalleryElements = {
   closeButton: HTMLButtonElement;
   previousButton: HTMLButtonElement;
   nextButton: HTMLButtonElement;
-  frameElement: HTMLElement;
 };
 
 export function resolveElements(root: HTMLElement): GalleryElements | null {
@@ -85,7 +84,6 @@ export function resolveElements(root: HTMLElement): GalleryElements | null {
   const closeButton = root.querySelector("[data-gallery-close]");
   const previousButton = root.querySelector("[data-gallery-prev]");
   const nextButton = root.querySelector("[data-gallery-next]");
-  const frameElement = root.querySelector("[data-gallery-frame]");
 
   if (
     !(dialog instanceof HTMLDialogElement) ||
@@ -113,8 +111,7 @@ export function resolveElements(root: HTMLElement): GalleryElements | null {
     !(fullscreenToggle instanceof HTMLButtonElement) ||
     !(closeButton instanceof HTMLButtonElement) ||
     !(previousButton instanceof HTMLButtonElement) ||
-    !(nextButton instanceof HTMLButtonElement) ||
-    !(frameElement instanceof HTMLElement)
+    !(nextButton instanceof HTMLButtonElement)
   ) {
     return null;
   }
@@ -147,6 +144,5 @@ export function resolveElements(root: HTMLElement): GalleryElements | null {
     closeButton,
     previousButton,
     nextButton,
-    frameElement,
   };
 }

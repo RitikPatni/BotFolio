@@ -420,6 +420,26 @@ test("gallery client clears failed request timers, wires PhotoSwipe with real di
   );
   assert.match(
     lightboxClient,
+    /paddingFn:\s*\([^)]*slideIndex\)\s*=>\s*computePadding\(slideIndex\)/,
+    "PhotoSwipe must compute topbar and caption padding per slide index",
+  );
+  assert.match(
+    lightboxClient,
+    /instance\.options\.showHideAnimationType\s*=\s*["']zoom["']/,
+    "PhotoSwipe must restore zoom close animation after an instant open when motion is allowed",
+  );
+  assert.match(
+    lightboxClient,
+    /holder\.el\.setAttribute\(["']aria-hidden["'],\s*String\(i\s*!==\s*1\)\)/,
+    "Off-screen PhotoSwipe slides must stay aria-hidden for screen readers",
+  );
+  assert.match(
+    lightboxClient,
+    /focusable\.includes\(active\)/,
+    "Tab trap must handle focus landing on non-focusable dialog containers such as .pswp",
+  );
+  assert.match(
+    lightboxClient,
     /captionElement\.scrollHeight\s*>\s*captionElement\.clientHeight/,
     "Lightbox must toggle tabindex on overflowing captions so keyboard users can scroll them",
   );

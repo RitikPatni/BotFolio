@@ -335,15 +335,109 @@ export function initPhotographyLightbox(
     return isRectVisible(rect) ? rect : null;
   };
 
-  const computePadding = () => {
+  let chromeCacheKey = "";
+  const chromeHeightCache = new Map<number, { topH: number; captionH: number }>();
+
+  const clearChromeHeightCache = () => {
+    chromeCacheKey = "";
+    chromeHeightCache.clear();
+  };
+
+  /* Measure each slide's own topbar and caption height (cached per viewport/font
+     size) so neighbour slides sized ahead of time never extend behind a taller
+     caption or wrapped topbar hash when swiped into view. */
+  const measureChromeForSlide = (
+    index: number,
+  ): { topH: number; captionH: number } => {
     const vw = lightboxShell.clientWidth || window.innerWidth;
     const vh = lightboxShell.clientHeight || window.innerHeight;
-    const topH = topbarElement.offsetHeight;
-    const captionH = captionElement.offsetHeight;
+    const rootFontPx =
+      Number.parseFloat(window.getComputedStyle(document.documentElement).fontSize) || 16;
+    const key = `${vw}x${vh}:${rootFontPx}:${isMetadataVisible() ? 1 : 0}`;
+    if (key !== chromeCacheKey) {
+      chromeCacheKey = key;
+      chromeHeightCache.clear();
+    }
+
+    const cached = chromeHeightCache.get(index);
+    if (cached) return cached;
+
+    if (index === state.activeIndex) {
+      const measured = {
+        topH: Math.ceil(topbarElement.getBoundingClientRect().height),
+        captionH: Math.ceil(captionElement.getBoundingClientRect().height),
+      };
+      chromeHeightCache.set(index, measured);
+      return measured;
+    }
+
+    const image = images[index];
+    if (!image) {
+      return {
+        topH: Math.ceil(topbarElement.getBoundingClientRect().height),
+        captionH: Math.ceil(captionElement.getBoundingClientRect().height),
+      };
+    }
+
+    const makeProbe = (el: HTMLElement) => {
+      const clone = el.cloneNode(true) as HTMLElement;
+      clone.removeAttribute("id");
+      clone.setAttribute("aria-hidden", "true");
+      clone.setAttribute("inert", "");
+      clone.style.position = "absolute";
+      clone.style.insetInline = "0";
+      clone.style.insetBlockStart = "0";
+      clone.style.visibility = "hidden";
+      clone.style.pointerEvents = "none";
+      for (const node of clone.querySelectorAll("[id]")) {
+        node.removeAttribute("id");
+      }
+      return clone;
+    };
+
+    const topProbe = makeProbe(topbarElement);
+    const counterProbe = topProbe.querySelector<HTMLElement>("[data-gallery-counter]");
+    const hashProbe = topProbe.querySelector<HTMLElement>("[data-gallery-hash]");
+    if (counterProbe) counterProbe.textContent = `${index + 1} / ${images.length}`;
+    if (hashProbe) hashProbe.textContent = `#${image.slug}`;
+
+    const captionProbe = makeProbe(captionElement);
+    const titleProbe = captionProbe.querySelector<HTMLElement>("[data-gallery-title]");
+    const metaProbe = captionProbe.querySelector<HTMLElement>("[data-gallery-caption-meta]");
+    if (titleProbe) titleProbe.textContent = image.title;
+    if (metaProbe) {
+      const parts = [image.dateDisplay || undefined, ...image.exposureParts].filter(
+        (part): part is string => Boolean(part),
+      );
+      metaProbe.replaceChildren(
+        ...parts.map((text) => {
+          const span = document.createElement("span");
+          span.textContent = text;
+          return span;
+        }),
+      );
+    }
+
+    lightboxShell.append(topProbe, captionProbe);
+    const measured = {
+      topH: Math.ceil(topProbe.getBoundingClientRect().height),
+      captionH: Math.ceil(captionProbe.getBoundingClientRect().height),
+    };
+    topProbe.remove();
+    captionProbe.remove();
+
+    chromeHeightCache.set(index, measured);
+    return measured;
+  };
+
+  const computePadding = (index: number) => {
+    const vw = lightboxShell.clientWidth || window.innerWidth;
+    const vh = lightboxShell.clientHeight || window.innerHeight;
+    const { topH, captionH } = measureChromeForSlide(index);
     const isDesktop = window.matchMedia("(min-width: 48rem)").matches;
     const isDockedMeta =
       isMetadataVisible() && window.matchMedia("(min-width: 64rem)").matches;
-    const metaW = isDockedMeta ? metadataElement.offsetWidth : 0;
+    const metaW = isDockedMeta ? Math.ceil(metadataElement.getBoundingClientRect().width) : 0;
     const rootFontPx =
       Number.parseFloat(window.getComputedStyle(document.documentElement).fontSize) || 16;
     const isShort = vh <= 28 * rootFontPx;
@@ -358,6 +452,12 @@ export function initPhotographyLightbox(
       left: Math.min(sideX, Math.max(0, Math.floor((vw - metaW - 48) / 2))),
       right: Math.min(sideX + metaW, Math.max(0, vw - 48)),
     };
+  };
+
+  const syncSlideAriaHidden = (instance: PhotoSwipe) => {
+    instance.mainScroll.itemHolders.forEach((holder, i) => {
+      holder.el.setAttribute("aria-hidden", String(i !== 1));
+    });
   };
 
   const isZoomed = () => {
@@ -568,7 +668,7 @@ export function initPhotographyLightbox(
         x: lightboxShell.clientWidth || window.innerWidth,
         y: lightboxShell.clientHeight || window.innerHeight,
       }),
-      paddingFn: () => computePadding(),
+      paddingFn: (_viewportSize, _itemData, slideIndex) => computePadding(slideIndex),
       bgOpacity: 1,
       loop: false,
       wheelToZoom: true,
@@ -603,14 +703,35 @@ export function initPhotographyLightbox(
           requestClose();
         }
       },
-      tapAction: () => {
+      tapAction: (_point, originalEvent) => {
         if (isMetadataVisible()) {
           setMetadataVisibility(false);
-        } else {
+          return;
+        }
+        const onPhoto =
+          originalEvent.target instanceof Element &&
+          originalEvent.target.classList.contains("pswp__img");
+        if (onPhoto || isZoomed()) {
           setChromeVisibility(lightboxShell.dataset.uiVisible === "false");
+        } else {
+          requestClose();
         }
       },
       doubleTapAction: "zoom",
+    });
+
+    instance.on("imageClickAction", (event) => {
+      if (isMetadataVisible()) {
+        event.preventDefault();
+        setMetadataVisibility(false);
+      }
+    });
+
+    instance.on("doubleTapAction", (event) => {
+      if (isMetadataVisible()) {
+        event.preventDefault();
+        setMetadataVisibility(false);
+      }
     });
 
     instance.addFilter("itemData", (_data, i) => getSlideData(i));
@@ -662,9 +783,22 @@ export function initPhotographyLightbox(
     instance.on("change", () => {
       if (pswp !== instance) return;
       renderChrome(instance.currIndex);
+      syncSlideAriaHidden(instance);
       captionElement.scrollTop = 0;
       scheduleCaptionSync();
       syncSlideLoadState();
+      const cached = chromeHeightCache.get(instance.currIndex);
+      const liveTopH = Math.ceil(topbarElement.getBoundingClientRect().height);
+      const liveCaptionH = Math.ceil(captionElement.getBoundingClientRect().height);
+      if (
+        cached &&
+        (Math.abs(cached.topH - liveTopH) > 1 || Math.abs(cached.captionH - liveCaptionH) > 1)
+      ) {
+        chromeHeightCache.set(instance.currIndex, { topH: liveTopH, captionH: liveCaptionH });
+        if (instance.opener.isOpen && !isClosingAnimated) {
+          instance.updateSize(true);
+        }
+      }
       if (initialized) {
         writeFrameHash(instance.currIndex, "replace");
       }
@@ -684,6 +818,11 @@ export function initPhotographyLightbox(
     });
     instance.on("openingAnimationEnd", () => {
       if (pswp !== instance) return;
+      if (!prefersReducedMotion()) {
+        instance.options.showHideAnimationType = "zoom";
+        instance.options.hideAnimationDuration = CLOSE_ZOOM_MS;
+      }
+      syncSlideAriaHidden(instance);
       instance.updateSize(true);
       syncSlideLoadState();
     });
@@ -717,9 +856,11 @@ export function initPhotographyLightbox(
     });
 
     pswp = instance;
+    clearChromeHeightCache();
     instance.init();
     /* Outer <dialog> is the single dialog landmark; avoid nested role="dialog". */
     instance.element?.removeAttribute("role");
+    syncSlideAriaHidden(instance);
     initialized = true;
     syncSlideLoadState();
 
@@ -894,6 +1035,7 @@ export function initPhotographyLightbox(
       isClosingAnimated = false;
       dialog.classList.remove("is-closing");
       clearDragChromeOpacity();
+      clearChromeHeightCache();
       loadingElement.hidden = true;
       errorElement.hidden = true;
       setChromeVisibility(true);
@@ -977,6 +1119,7 @@ export function initPhotographyLightbox(
     "fullscreenchange",
     () => {
       updateFullscreenButton();
+      clearChromeHeightCache();
       if (pswp && pswp.opener.isOpen) {
         pswp.updateSize(true);
       }
@@ -988,6 +1131,7 @@ export function initPhotographyLightbox(
     "resize",
     () => {
       scheduleCaptionSync();
+      clearChromeHeightCache();
       if (pswp && pswp.opener.isOpen && !isClosingAnimated) {
         pswp.updateSize(true);
       }
@@ -1023,13 +1167,14 @@ export function initPhotographyLightbox(
         const first = focusable[0];
         const last = focusable[focusable.length - 1];
         const active = document.activeElement as HTMLElement | null;
+        const inFocusable = active !== null && focusable.includes(active);
 
         if (event.shiftKey) {
-          if (!active || active === first || !dialog.contains(active)) {
+          if (!inFocusable || active === first) {
             event.preventDefault();
             last.focus();
           }
-        } else if (!active || active === last || !dialog.contains(active)) {
+        } else if (!inFocusable || active === last) {
           event.preventDefault();
           first.focus();
         }
