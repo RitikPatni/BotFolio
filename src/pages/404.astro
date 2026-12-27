@@ -1,6 +1,13 @@
 ---
 import BaseLayout from "../layouts/BaseLayout/BaseLayout.astro";
+import "../styles/_small-pages.scss";
 import "./_404.scss";
+
+const DOORS = [
+  { href: "/", name: "Home", detail: "Start over" },
+  { href: "/blog", name: "Notes", detail: "Posts and newsletter" },
+  { href: "/photography", name: "Gallery", detail: "Wildlife photography" },
+] as const;
 ---
 
 <BaseLayout
@@ -8,31 +15,70 @@ import "./_404.scss";
   description="This page doesn't exist. Head back to the notes, the gallery or the home page."
   path="/404"
   noindex
+  footerVariant="compact"
 >
-  <div class="not-found">
-    <section class="not-found__hero page-hero page-hero--standard">
-      <div class="page-hero__inner">
-        <h1 class="not-found__title page-hero__title">Page not found</h1>
-        <p class="not-found__lead page-hero__lead">
-          Nothing lives at this address. It may have moved, or the link had a
-          typo.
+  <div class="small-page small-page--not-found">
+    <div class="small-inner">
+      <header class="page-head">
+        <h1 class="page-title">Page not found</h1>
+        <p class="page-lead">
+          Nothing lives at this address. It may have moved, or the link had a typo.
         </p>
-      </div>
-    </section>
+      </header>
 
-    <nav class="not-found__links" aria-label="Places to go instead">
-      <a class="not-found__link" href="/">
-        <span class="not-found__link-title">Home</span>
-        <span class="not-found__link-meta">Start over</span>
-      </a>
-      <a class="not-found__link" href="/blog">
-        <span class="not-found__link-title">Notes</span>
-        <span class="not-found__link-meta">Posts and newsletter</span>
-      </a>
-      <a class="not-found__link" href="/photography">
-        <span class="not-found__link-title">Gallery</span>
-        <span class="not-found__link-meta">Wildlife photography</span>
-      </a>
-    </nav>
+      <div class="sp-sections">
+        <div class="sp-section sp-section--not-found">
+          <div class="sp-drawing-col" aria-hidden="true">
+            <div class="sp-drawing-frame">
+              <img
+                class="sp-drawing-img sp-drawing-img--dark"
+                src="/artwork/vulture-dark-red.svg"
+                width="1000"
+                height="894"
+                alt=""
+                decoding="async"
+              />
+              <img
+                class="sp-drawing-img sp-drawing-img--light"
+                src="/artwork/vulture-light-red.svg"
+                width="1000"
+                height="894"
+                alt=""
+                decoding="async"
+              />
+            </div>
+          </div>
+
+          <nav class="sp-section-body" aria-label="Places to go instead">
+            <ul class="sp-link-list sp-link-list--bordered">
+              {DOORS.map((door) => (
+                <li class="sp-link-li">
+                  <a class="sp-link-row" href={door.href}>
+                    <span class="sp-link-name">{door.name}</span>
+                    <span class="sp-link-detail">{door.detail}</span>
+                    <svg
+                      class="sp-row-arrow"
+                      width="18"
+                      height="18"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      stroke-width="1.75"
+                      stroke-linecap="round"
+                      stroke-linejoin="round"
+                      aria-hidden="true"
+                      focusable="false"
+                    >
+                      <path d="M5 12h14" />
+                      <path d="m13 6 6 6-6 6" />
+                    </svg>
+                  </a>
+                </li>
+              ))}
+            </ul>
+          </nav>
+        </div>
+      </div>
+    </div>
   </div>
 </BaseLayout>

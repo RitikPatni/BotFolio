@@ -1,3 +1,5 @@
+import type { CurrentBook } from "../utils/library.ts";
+
 export type NowSegment =
   | string
   | {
@@ -23,46 +25,84 @@ export type NowSection = {
 export type NowPageData = {
   title: string;
   lead: string;
-  /** ISO 8601 year-month (YYYY-MM) or date (YYYY-MM-DD). */
+  /** ISO 8601 date (YYYY-MM-DD). */
   updatedAt: string;
   sections: readonly NowSection[];
   footnote: readonly NowSegment[];
 };
 
-const UPDATED_AT_PATTERN = /^(\d{4})-(\d{2})(?:-(\d{2}))?$/;
+const DEVANAGARI_RE = /[\u0900-\u097F]/;
 
-const MONTH_YEAR_FORMATTER = new Intl.DateTimeFormat("en-US", {
-  month: "long",
-  year: "numeric",
-  timeZone: "UTC",
-});
+const READING_DISPLAY_OVERRIDES: Record<
+  string,
+  { transliteration?: string; authorLatin?: string }
+> = {
+  "deewar-mein-ek-khidki-rehti-thi": {
+    transliteration: "Deewar Mein Ek Khidki Rehti Thi",
+    authorLatin: "Vinod Kumar Shukla",
+  },
+};
 
-export function formatNowUpdated(updatedAt: string): string {
-  const match = UPDATED_AT_PATTERN.exec(updatedAt);
-  if (!match) {
-    throw new Error(
-      `Invalid now updatedAt value (expected YYYY-MM or YYYY-MM-DD): ${updatedAt}`,
+export const buildNowReadingItem = (
+  currentBook: CurrentBook | null,
+  fallback: NowItem,
+): NowItem => {
+  if (!currentBook) {
+    return fallback;
+  }
+
+  const override = READING_DISPLAY_OVERRIDES[currentBook.slug];
+  const isHindiTitle = DEVANAGARI_RE.test(currentBook.title);
+  const segments: NowSegment[] = [
+    "Currently reading ",
+    isHindiTitle
+      ? {
+          type: "cite",
+          text: currentBook.title,
+          lang: "hi",
+          script: "devanagari",
+        }
+      : {
+          type: "cite",
+          text: currentBook.title,
+          script: "latin",
+        },
+  ];
+
+  if (override?.transliteration) {
+    segments.push(
+      " (",
+      {
+        type: "cite",
+        text: override.transliteration,
+        script: "latin",
+      },
+      ")",
     );
   }
-  const year = Number(match[1]);
-  const month = Number(match[2]);
-  if (month < 1 || month > 12) {
-    throw new Error(`Invalid now updatedAt month: ${updatedAt}`);
-  }
-  if (match[3] !== undefined) {
-    const day = Number(match[3]);
-    const check = new Date(Date.UTC(year, month - 1, day));
-    if (
-      check.getUTCFullYear() !== year ||
-      check.getUTCMonth() !== month - 1 ||
-      check.getUTCDate() !== day
-    ) {
-      throw new Error(`Invalid now updatedAt day: ${updatedAt}`);
+
+  const author = override?.authorLatin ?? currentBook.author;
+  if (author) {
+    if (DEVANAGARI_RE.test(author)) {
+      segments.push(
+        " by ",
+        {
+          type: "cite",
+          text: author,
+          lang: "hi",
+          script: "devanagari",
+        },
+        ".",
+      );
+    } else {
+      segments.push(` by ${author}.`);
     }
+  } else {
+    segments.push(".");
   }
-  const date = new Date(Date.UTC(year, month - 1, 1));
-  return `Updated ${MONTH_YEAR_FORMATTER.format(date)}`;
-}
+
+  return segments;
+};
 
 /**
  * Single source of truth for /now.
@@ -78,7 +118,7 @@ export const NOW_PAGE: NowPageData = {
       title: "Work & craft",
       items: [
         "Building and refining design systems, editorial web interfaces, and frontend architecture.",
-        "Polishing this site in public: recently shipped full-text search, a cleaner archive, structured data, and a quieter contact ledger, with a few more small craft improvements queued.",
+        "Redesigned this site, with a new library of the books I've read.",
         "Experimenting with personal AI agent workflows for coding, research, and daily operations, figuring out where automation genuinely saves time and where human judgment has to stay in the loop.",
       ],
     },

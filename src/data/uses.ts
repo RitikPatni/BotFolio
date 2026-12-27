@@ -6,30 +6,28 @@ export type UsesItem = {
 };
 
 export type UsesCard = {
-  /** Small uppercase badge shown above the card title (e.g. "Computers"). */
-  badge: string;
-  /** Card heading. */
+  /** Subgroup heading. */
   title: string;
-  /** List of items inside the card. */
+  /** List of items inside the subgroup. */
   items: UsesItem[];
-  /** When true the card spans the full grid width. */
-  wide?: boolean;
-  /** When true the item list renders in a multi-column auto-fill grid. */
+  /** When true the item list renders in two columns on tablet/desktop. */
   columns?: boolean;
 };
 
 export type UsesSection = {
-  /** Section heading rendered as an h2 divider row. */
+  /** Stable anchor id for aria-labelledby. */
+  id: string;
+  /** Section heading rendered in the left rail. */
   label: string;
-  /** Cards within this section. */
+  /** Subgroups within this section. */
   cards: UsesCard[];
 };
 
 const HARDWARE: UsesSection = {
+  id: "uses-hardware",
   label: "Hardware",
   cards: [
     {
-      badge: "Computers",
       title: "MacBooks",
       items: [
         { label: "Personal", text: "MacBook Pro (2021), M1 Pro, 32 GB" },
@@ -37,7 +35,6 @@ const HARDWARE: UsesSection = {
       ],
     },
     {
-      badge: "Peripherals",
       title: "Desk setup",
       items: [
         { text: "Tofu65 keyboard" },
@@ -50,12 +47,11 @@ const HARDWARE: UsesSection = {
 };
 
 const SOFTWARE: UsesSection = {
+  id: "uses-software",
   label: "Software",
   cards: [
     {
-      badge: "Apps",
       title: "Daily drivers",
-      wide: true,
       columns: true,
       items: [
         { text: "Adobe Lightroom Classic" },
@@ -63,22 +59,24 @@ const SOFTWARE: UsesSection = {
         { text: "Cursor" },
         { text: "Hermes Agent" },
         { text: "Hyper" },
-        { text: "MonoLisa" },
       ],
+    },
+    {
+      title: "Font",
+      items: [{ text: "MonoLisa" }],
     },
   ],
 };
 
 const PHOTOGRAPHY: UsesSection = {
+  id: "uses-photography",
   label: "Photography",
   cards: [
     {
-      badge: "Bodies",
       title: "Camera bodies",
       items: [{ text: "Sony A6700" }, { text: "Fujifilm X-T200" }],
     },
     {
-      badge: "Glass",
       title: "Lenses",
       items: [
         { text: "Sony FE 200–600mm F5.6–6.3 G OSS" },
@@ -89,7 +87,6 @@ const PHOTOGRAPHY: UsesSection = {
       ],
     },
     {
-      badge: "Carry",
       title: "Bags",
       items: [{ text: "Peak Design Travel Backpack 30L" }],
     },
