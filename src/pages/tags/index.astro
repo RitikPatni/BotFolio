@@ -1,28 +1,55 @@
 ---
+import { getCollection } from "astro:content";
 import BaseLayout from "../../layouts/BaseLayout/BaseLayout.astro";
-import BackLink from "../../components/BackLink.astro";
-import LedgerRow from "../../components/LedgerRow.astro";
 import { getTagPages, postCount } from "../../utils/tagPages";
+import "../../styles/_listing.scss";
 import "./_tags.scss";
 
-const lead = "Notes grouped by topic.";
+const lead =
+  "Notes grouped by topic. A topic gets a page once it holds at least three published notes.";
 const topics = await getTagPages();
+const publishedNotes = (await getCollection("blog", ({ data }) => !data.draft)).length;
 ---
-<BaseLayout title="Topics" description={lead} path="/tags">
-  <div class="tags-page">
-    <section class="page-hero page-hero--standard">
-      <div class="page-hero__inner">
-        <h1 class="page-hero__title">Topics</h1>
-        <p class="page-hero__lead">{lead}</p>
-      </div>
+
+<BaseLayout
+  title="Topics"
+  description={lead}
+  path="/tags"
+  footerVariant="compact"
+>
+  <div class="listing-page tags-page">
+    <section class="listing-head">
+      <h1 class="listing-title">Topics</h1>
+      <p class="listing-lead">{lead}</p>
+      <p class="listing-meta-strip">
+        <span>{topics.length} {topics.length === 1 ? "topic" : "topics"}</span>
+        <span>
+          {publishedNotes} published {publishedNotes === 1 ? "note" : "notes"}
+        </span>
+      </p>
     </section>
-    <section class="tags-index" aria-label="Topics">
-      <ul class="tags-list">
+
+    <section aria-label="All topics">
+      <ul class="listing-ledger">
         {topics.map(({ tag, label, description, posts }) => (
-          <LedgerRow href={`/tags/${tag}`} label={label} description={description} meta={postCount(posts.length)} />
+          <li class="topic-row">
+            <a class="topic-row__link" href={`/tags/${tag}`}>
+              <span class="topic-row__name">{label}</span>
+              <span class="topic-row__desc">{description}</span>
+              <span class="topic-row__count">{postCount(posts.length)}</span>
+            </a>
+          </li>
         ))}
       </ul>
-      <p class="tags-foot"><BackLink href="/blog" label="All notes" /></p>
     </section>
+
+    <div class="listing-foot">
+      <a class="listing-back" href="/blog">
+        <span aria-hidden="true">&larr;</span>&nbsp;All notes
+      </a>
+      <a class="listing-back" href="/archive">
+        Archive&nbsp;<span aria-hidden="true">&rarr;</span>
+      </a>
+    </div>
   </div>
 </BaseLayout>

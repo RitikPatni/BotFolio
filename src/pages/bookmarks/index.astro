@@ -1,0 +1,43 @@
+---
+import BaseLayout from "../../layouts/BaseLayout/BaseLayout.astro";
+import "../../styles/_listing.scss";
+
+const lead = "Links worth keeping.";
+---
+
+<BaseLayout
+  title="Bookmarks"
+  description={lead}
+  path="/bookmarks"
+  footerVariant="compact"
+>
+  <div class="listing-page">
+    <section class="listing-head">
+      <h1 class="listing-title">Bookmarks</h1>
+      <p class="listing-lead">{lead}</p>
+    </section>
+
+    <section class="listing-empty-plate" aria-labelledby="bm-empty-title">
+      <h2 id="bm-empty-title" class="listing-empty-plate__title">
+        Nothing shared here yet.
+      </h2>
+      <div class="listing-empty-plate__links">
+        <a class="listing-inline-action" href="/tags/reading">
+          Browse weekly reading lists&nbsp;<span aria-hidden="true">&rarr;</span>
+        </a>
+        <a class="listing-inline-action" href="/resources/koboyo-icons-original">
+          Earlier resource: Koboyo Icons (Original)&nbsp;<span aria-hidden="true">&rarr;</span>
+        </a>
+      </div>
+    </section>
+
+    <div class="listing-foot">
+      <a class="listing-back" href="/archive">
+        <span aria-hidden="true">&larr;</span>&nbsp;Archive
+      </a>
+      <a class="listing-back" href="/subscribe">
+        Feeds&nbsp;<span aria-hidden="true">&rarr;</span>
+      </a>
+    </div>
+  </div>
+</BaseLayout>

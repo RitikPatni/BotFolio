@@ -5,7 +5,7 @@ export const ARCHIVE_FILTERS = ["all", "blog", "newsletter", "library"] as const
 export type ArchiveFilter = (typeof ARCHIVE_FILTERS)[number];
 export const ARCHIVE_FILTER_LABELS: Record<ArchiveFilter, string> = {
   all: "All",
-  blog: "Blog",
+  blog: "Notes",
   newsletter: "Newsletter",
   library: "Library",
 };

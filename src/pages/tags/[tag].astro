@@ -1,17 +1,18 @@
 ---
 import BaseLayout from "../../layouts/BaseLayout/BaseLayout.astro";
-import BackLink from "../../components/BackLink.astro";
 import { excerpt } from "../../utils/excerpt";
-import { formatDayMonth, isoDate, toDate } from "../../utils/date";
+import { formatDisplayDate, isoDate, toDate } from "../../utils/date";
 import { readingTimeMinutes } from "../../utils/readingTime";
 import { blogRowDescription } from "../../utils/readingList";
 import { slugOf } from "../../utils/slug";
 import { getTagPages, postCount, type TagPage } from "../../utils/tagPages";
-import "../blog/_blog.scss";
-import "./_tags.scss";
+import "../../styles/_listing.scss";
 
 export async function getStaticPaths() {
-  return (await getTagPages()).map((page) => ({ params: { tag: page.tag }, props: page }));
+  return (await getTagPages()).map((page) => ({
+    params: { tag: page.tag },
+    props: page,
+  }));
 }
 
 const { tag, label, description, posts } = Astro.props as TagPage;
@@ -27,29 +28,63 @@ const rowsByYear = years.map((year) => ({
   year,
   rows: rows.filter((row) => toDate(row.date).getUTCFullYear() === year),
 }));
+const firstYear = years.at(-1);
+const lastYear = years[0];
+const yearSpan =
+  firstYear && lastYear && firstYear !== lastYear
+    ? `${firstYear} to ${lastYear}`
+    : String(lastYear ?? "");
 ---
-<BaseLayout title={`${label} | Topics`} description={description} path={`/tags/${tag}`}>
-  <div class="tags-page">
-    <section class="page-hero page-hero--standard tags-hero">
-      <div class="page-hero__inner">
-        <p class="tags-hero__back"><BackLink href="/tags" label="All topics" /></p>
-        <h1 class="page-hero__title">{label}</h1>
-        <p class="page-hero__lead">{description}</p>
-        <p class="tags-hero__count">{postCount(posts.length)}</p>
-      </div>
+
+<BaseLayout
+  title={`${label} | Topics`}
+  description={description}
+  path={`/tags/${tag}`}
+  footerVariant="compact"
+>
+  <div class="listing-page">
+    <section class="listing-head">
+      <a class="listing-back" href="/tags">
+        <span aria-hidden="true">&larr;</span>&nbsp;All topics
+      </a>
+      <p class="listing-eyebrow">Topic</p>
+      <h1 class="listing-title">{label}</h1>
+      <p class="listing-lead">{description}</p>
+      <p class="listing-meta-strip">
+        <span>{postCount(posts.length)}</span>
+        {yearSpan && <span>{yearSpan}</span>}
+      </p>
     </section>
-    <section class="blog-posts" aria-label="Posts">
+
+    <section aria-label="Posts">
       {rowsByYear.map(({ year, rows: yearRows }) => (
-        <section class="blog-year" aria-labelledby={`blog-year-${year}`}>
-          <h2 class="blog-year__title" id={`blog-year-${year}`}>{year}</h2>
-          <div class="blog-list">
+        <section
+          class="listing-year-group"
+          aria-labelledby={`topic-year-${year}`}
+        >
+          <div class="listing-year-head">
+            <h2 class="listing-year-heading" id={`topic-year-${year}`}>
+              {year}
+            </h2>
+            <span class="listing-year-count">{postCount(yearRows.length)}</span>
+          </div>
+          <div>
             {yearRows.map((row) => (
-              <article class="blog-card blog-row card-link">
-                <time class="blog-card-date" datetime={isoDate(row.date)}>{formatDayMonth(row.date)}</time>
-                <div class="blog-row__body">
-                  <h3 class="blog-card-title"><a class="card-link__target" href={row.slug}>{row.title}</a></h3>
-                  {row.description && <p class="blog-card-desc">{row.description}</p>}
-                  <p class="blog-card-meta">{row.readingTime} min read</p>
+              <article class="listing-note-row">
+                <time class="listing-note-date" datetime={isoDate(row.date)}>
+                  {formatDisplayDate(row.date)}
+                </time>
+                <div class="listing-note-body">
+                  <h3 class="listing-note-title">
+                    <a href={row.slug}>{row.title}</a>
+                  </h3>
+                  {row.description && (
+                    <p class="listing-note-desc">{row.description}</p>
+                  )}
+                  <p class="listing-note-meta">
+                    <span>{label}</span>
+                    <span>{row.readingTime} min read</span>
+                  </p>
                 </div>
               </article>
             ))}
@@ -57,5 +92,14 @@ const rowsByYear = years.map((year) => ({
         </section>
       ))}
     </section>
+
+    <div class="listing-foot">
+      <a class="listing-back" href="/tags">
+        <span aria-hidden="true">&larr;</span>&nbsp;All topics
+      </a>
+      <a class="listing-back" href="/blog">
+        All notes&nbsp;<span aria-hidden="true">&rarr;</span>
+      </a>
+    </div>
   </div>
 </BaseLayout>

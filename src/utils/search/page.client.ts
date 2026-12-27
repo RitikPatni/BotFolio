@@ -32,8 +32,10 @@ const initSearchPage = () => {
   const input = find<HTMLInputElement>("[data-search-input]");
   const clear = find<HTMLButtonElement>("[data-search-clear]");
   const status = find<HTMLElement>("[data-search-status]");
+  const resultsRegion = find<HTMLElement>("[data-search-results]");
   const list = find<HTMLElement>("[data-search-list]");
   const row = find<HTMLTemplateElement>("[data-search-row]");
+  const reloadBtn = root.querySelector<HTMLButtonElement>("[data-search-reload]");
   const pills = [...root.querySelectorAll<HTMLAnchorElement>("[data-search-type]")];
   let { query, type } = parseSearchParams(new URLSearchParams(location.search));
   let timer = 0;
@@ -62,9 +64,14 @@ const initSearchPage = () => {
     window.scrollTo({ top: target, behavior: "instant" });
   };
 
-  const setState = (state: "empty" | "results" | "zero" | "error", message: string) => {
+  const setState = (state: "empty" | "loading" | "results" | "zero" | "error", message: string) => {
     root.dataset.state = state;
     status.textContent = message;
+    if (state === "loading") {
+      resultsRegion.setAttribute("aria-busy", "true");
+    } else {
+      resultsRegion.removeAttribute("aria-busy");
+    }
   };
 
   const run = async () => {
@@ -74,8 +81,20 @@ const initSearchPage = () => {
       setState("empty", "");
       return;
     }
+    setState("loading", "");
     try {
       const found = await searchSite(query, type);
+      if (ticket !== latest) return;
+      if (!found.total) {
+        list.replaceChildren();
+        cancelRestore();
+        const scope =
+          type === "all"
+            ? ""
+            : ` in ${pills.find((pill) => pill.dataset.searchType === type)?.textContent?.trim()}`;
+        setState("zero", `No results for “${query}”${scope}`);
+        return;
+      }
       /* The first batch replaces the old rows in one go; the rest append below. */
       for (let from = 0; from === 0 || from < found.total; from += BATCH) {
         const hits = await found.load(from, from + BATCH);
@@ -88,8 +107,8 @@ const initSearchPage = () => {
           const link = element.querySelector("a")!;
           link.href = hit.href;
           fillSegments(link, hit.title);
-          fillSegments(element.querySelector(".blog-card-desc")!, hit.excerpt);
-          element.querySelector(".blog-card-meta")!.textContent = hit.meta.label;
+          fillSegments(element.querySelector(".listing-note-desc")!, hit.excerpt);
+          element.querySelector(".listing-note-meta")!.textContent = hit.meta.label;
           return element;
         });
         if (from > 0) {
@@ -98,17 +117,18 @@ const initSearchPage = () => {
           continue;
         }
         list.replaceChildren(...rows);
-        const scope = type === "all" ? "" : ` in ${pills.find((pill) => pill.dataset.searchType === type)?.textContent?.trim()}`;
-        if (found.total) {
-          setState("results", `${resultCount(found.total)} for “${query}”${scope}`);
-          maybeRestoreScroll(from + BATCH >= found.total);
-        } else {
-          cancelRestore();
-          setState("zero", `No results for “${query}”${scope}`);
-        }
+        const scope =
+          type === "all"
+            ? ""
+            : ` in ${pills.find((pill) => pill.dataset.searchType === type)?.textContent?.trim()}`;
+        setState("results", `${resultCount(found.total)} for “${query}”${scope}`);
+        maybeRestoreScroll(from + BATCH >= found.total);
       }
     } catch {
-      if (ticket === latest) setState("error", "Search could not load");
+      if (ticket === latest) {
+        list.replaceChildren();
+        setState("error", "");
+      }
     }
   };
 
@@ -160,6 +180,9 @@ const initSearchPage = () => {
     commitInput();
     input.focus();
   });
+  reloadBtn?.addEventListener("click", () => {
+    window.location.reload();
+  });
   for (const pill of pills) {
     pill.addEventListener("click", (event) => {
       if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
@@ -175,6 +198,7 @@ const initSearchPage = () => {
     () => {
       window.clearTimeout(timer);
       latest += 1;
+      resultsRegion.removeAttribute("aria-busy");
       cancelRestore();
       restoreSignals.abort();
     },

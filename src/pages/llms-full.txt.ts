@@ -73,7 +73,7 @@ export async function GET(context: APIContext) {
 
   const header = `# Everything on ritikpatni.me
 
-This file contains the full text of all published notes, blog posts, newsletters, book entries, and highlights from ritikpatni.me. For a curated overview, see /llms.txt.
+This file contains the full text of all published notes, newsletter issues, book entries, highlights, and archived resources from ritikpatni.me. For a curated overview, see /llms.txt.
 
 `;
 

@@ -1,0 +1,311 @@
+---
+import { getCollection } from "astro:content";
+import BaseLayout from "../../layouts/BaseLayout/BaseLayout.astro";
+import { dateTimestamp, formatDisplayDate, isoDate } from "../../utils/date";
+import { slugOf } from "../../utils/slug";
+import { PUBLICATION_URI, STANDARD_SITE_DID } from "../../utils/standardSite.mjs";
+import "../../styles/_listing.scss";
+import "./_subscribe.scss";
+
+const siteOrigin = (Astro.site ?? new URL("https://ritikpatni.me")).origin;
+const rssUrl = `${siteOrigin}/rss.xml`;
+const recordsUrl = `https://bsky.social/xrpc/com.atproto.repo.listRecords?repo=${STANDARD_SITE_DID}&collection=site.standard.document`;
+
+const blogItems = (await getCollection("blog", ({ data }) => !data.draft)).map(
+  (entry) => ({
+    title: entry.data.title,
+    href: `/blog/${slugOf(entry)}`,
+    date: entry.data.date,
+    label: entry.data.tags.includes("reading") ? "Reading list" : "Blog",
+  }),
+);
+
+const newsletterItems = (
+  await getCollection("newsletter", ({ data }) => !data.draft)
+).map((entry) => ({
+  title: entry.data.title,
+  href: `/newsletter/${slugOf(entry)}`,
+  date: entry.data.date,
+  label: "Newsletter",
+}));
+
+const feedItems = [...blogItems, ...newsletterItems].sort(
+  (a, b) => dateTimestamp(b.date) - dateTimestamp(a.date),
+);
+const recentItems = feedItems.slice(0, 6);
+const lead = "Two ways to follow new writing. Pick either.";
+---
+
+<BaseLayout
+  title="Subscribe"
+  description={lead}
+  path="/subscribe"
+  footerVariant="compact"
+>
+  <div class="listing-page subscribe-page" data-subscribe-page>
+    <section class="listing-head">
+      <p class="listing-eyebrow">Feeds</p>
+      <h1 class="listing-title">Subscribe</h1>
+      <p class="listing-lead">{lead}</p>
+    </section>
+
+    <section class="subscribe-paper" aria-labelledby="rss-what">
+      <p class="subscribe-paper__eyebrow">RSS feed</p>
+      <h2 id="rss-what" class="subscribe-paper__heading">
+        Copy into any feed reader
+      </h2>
+      <p class="subscribe-paper__body">
+        A web feed lets apps like NetNewsWire, Feedbin, or Miniflux check this
+        site for new notes and reading lists automatically. Paste this address
+        into your reader:
+      </p>
+      <div class="subscribe-url-box">
+        <code class="subscribe-url-code">{rssUrl}</code>
+        <button
+          type="button"
+          class="listing-btn listing-btn--paper"
+          data-copy-btn
+          data-copy-value={rssUrl}
+          data-copy-label="Copy feed URL"
+        >
+          <svg
+            class="subscribe-copy-icon subscribe-copy-icon--copy"
+            width="16"
+            height="16"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-hidden="true"
+            focusable="false"
+          >
+            <rect x="9" y="9" width="13" height="13" rx="2"></rect>
+            <path
+              d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"
+            ></path>
+          </svg>
+          <svg
+            class="subscribe-copy-icon subscribe-copy-icon--check"
+            width="16"
+            height="16"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2.2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-hidden="true"
+            focusable="false"
+          >
+            <path d="M20 6 9 17l-5-5"></path>
+          </svg>
+          <span data-copy-text>Copy feed URL</span>
+        </button>
+      </div>
+      <div class="subscribe-actions subscribe-actions--spaced">
+        <a class="listing-inline-action listing-inline-action--paper" href="/rss.xml">
+          <svg
+            width="16"
+            height="16"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-hidden="true"
+            focusable="false"
+          >
+            <path d="M4 11a9 9 0 0 1 9 9"></path>
+            <path d="M4 4a16 16 0 0 1 16 16"></path>
+            <circle cx="5" cy="19" r="1"></circle>
+          </svg>
+          <span>Open raw RSS XML&nbsp;<span aria-hidden="true">&#8599;</span></span>
+        </a>
+        <a class="listing-inline-action listing-inline-action--paper" href="/bookmarks">
+          Browse Bookmarks&nbsp;<span aria-hidden="true">&rarr;</span>
+        </a>
+      </div>
+      <p class="subscribe-paper__note">
+        The XML file at /rss.xml is plain RSS 2.0 for feed readers.
+      </p>
+    </section>
+
+    <section class="subscribe-section subscribe-section--first" aria-labelledby="atproto-h">
+      <h2 id="atproto-h" class="subscribe-section__heading">
+        AT Protocol (Standard.site)
+      </h2>
+      <p class="subscribe-section__copy">
+        Every post on Notes is published as a{" "}
+        <span>site.<wbr />standard.<wbr />document</span> record. An AT Protocol
+        reader can subscribe directly and receive new posts without polling this
+        site.
+      </p>
+      <div class="subscribe-url-box">
+        <code class="subscribe-url-code subscribe-url-code--dark">
+          {PUBLICATION_URI}
+        </code>
+        <button
+          type="button"
+          class="listing-btn"
+          data-copy-btn
+          data-copy-value={PUBLICATION_URI}
+          data-copy-label="Copy AT-URI"
+        >
+          <svg
+            class="subscribe-copy-icon subscribe-copy-icon--copy"
+            width="16"
+            height="16"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-hidden="true"
+            focusable="false"
+          >
+            <rect x="9" y="9" width="13" height="13" rx="2"></rect>
+            <path
+              d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"
+            ></path>
+          </svg>
+          <svg
+            class="subscribe-copy-icon subscribe-copy-icon--check"
+            width="16"
+            height="16"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2.2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-hidden="true"
+            focusable="false"
+          >
+            <path d="M20 6 9 17l-5-5"></path>
+          </svg>
+          <span data-copy-text>Copy AT-URI</span>
+        </button>
+      </div>
+      <div class="subscribe-actions">
+        <a
+          class="listing-inline-action"
+          href={recordsUrl}
+          rel="noopener noreferrer"
+        >
+          View published records&nbsp;<span aria-hidden="true">&#8599;</span>
+        </a>
+      </div>
+    </section>
+
+    <section class="subscribe-section" aria-labelledby="recent-feed-h">
+      <div class="listing-year-head subscribe-recent-head">
+        <h2 id="recent-feed-h" class="listing-year-heading">
+          Recent items in the feed
+        </h2>
+        <span class="listing-year-count">
+          Latest {recentItems.length} of {feedItems.length}
+        </span>
+      </div>
+      <ul class="listing-ledger">
+        {recentItems.map((item) => (
+          <li class="listing-compact-row">
+            <a class="listing-compact-link" href={item.href}>
+              <time class="listing-compact-date" datetime={isoDate(item.date)}>
+                {formatDisplayDate(item.date)}
+              </time>
+              <span class="listing-compact-title">{item.title}</span>
+              <span class="listing-compact-type">{item.label}</span>
+            </a>
+          </li>
+        ))}
+      </ul>
+    </section>
+
+    <p
+      class="visually-hidden"
+      role="status"
+      aria-live="polite"
+      data-copy-status
+    ></p>
+
+    <div class="listing-foot">
+      <a class="listing-back" href="/">
+        <span aria-hidden="true">&larr;</span>&nbsp;Back to ritikpatni.me
+      </a>
+      <a class="listing-back" href="/archive">
+        Full archive&nbsp;<span aria-hidden="true">&rarr;</span>
+      </a>
+    </div>
+  </div>
+</BaseLayout>
+
+<script is:inline data-astro-rerun>
+  (() => {
+    const root = document.querySelector("[data-subscribe-page]");
+    if (!root) return;
+    const status = root.querySelector("[data-copy-status]");
+    const buttons = [...root.querySelectorAll("[data-copy-btn]")];
+    const timers = new Map();
+
+    window.__rpSubscribeAbort?.abort();
+    const controller = new AbortController();
+    window.__rpSubscribeAbort = controller;
+    document.addEventListener(
+      "astro:before-swap",
+      () => {
+        timers.forEach((id) => window.clearTimeout(id));
+        timers.clear();
+        controller.abort();
+      },
+      { once: true, signal: controller.signal },
+    );
+
+    const setCopiedState = (btn, copied) => {
+      const label = btn.querySelector("[data-copy-text]");
+      if (label) {
+        label.textContent = copied ? "Copied" : (btn.dataset.copyLabel ?? "Copy");
+      }
+      btn.toggleAttribute("data-copied", copied);
+    };
+
+    const copyText = async (value) => {
+      if (!navigator.clipboard || typeof navigator.clipboard.writeText !== "function") {
+        throw new Error("Clipboard unavailable");
+      }
+      await navigator.clipboard.writeText(value);
+    };
+
+    buttons.forEach((btn) => {
+      btn.addEventListener(
+        "click",
+        async () => {
+          const value = btn.dataset.copyValue ?? "";
+          if (!value) return;
+          const prev = timers.get(btn);
+          if (prev) window.clearTimeout(prev);
+          try {
+            await copyText(value);
+            setCopiedState(btn, true);
+            if (status) status.textContent = "Copied to clipboard.";
+            const id = window.setTimeout(() => {
+              setCopiedState(btn, false);
+              timers.delete(btn);
+            }, 1500);
+            timers.set(btn, id);
+          } catch {
+            setCopiedState(btn, false);
+            if (status) {
+              status.textContent =
+                "Could not copy automatically. Select the address text to copy.";
+            }
+          }
+        },
+        { signal: controller.signal },
+      );
+    });
+  })();
+</script>
