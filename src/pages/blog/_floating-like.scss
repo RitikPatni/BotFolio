@@ -5,10 +5,12 @@
 }
 
 .floating-like {
+  --floating-like-inline-end: max(var(--gutter), env(safe-area-inset-right, 0px));
+  --floating-like-block-end: max(1.5rem, calc(env(safe-area-inset-bottom, 0px) + 1rem));
   position: fixed;
   z-index: calc(var(--z-sticky) + 1);
-  inset-inline-end: max(var(--gutter), env(safe-area-inset-right, 0px));
-  inset-block-end: max(1.5rem, calc(env(safe-area-inset-bottom, 0px) + 1rem));
+  inset-inline-end: var(--floating-like-inline-end);
+  inset-block-end: var(--floating-like-block-end);
   display: grid;
   justify-items: end;
   gap: 0.45rem;
@@ -145,6 +147,46 @@
   border-color: var(--color-accent);
 }
 
+@keyframes floating-like-status-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.floating-like__status--error {
+  position: absolute;
+  inset-inline-end: 0;
+  inset-block-end: calc(100% + min(var(--size-2), 2.5vw));
+  inline-size: max-content;
+  max-inline-size: min(
+    var(--size-14),
+    calc(100vw - var(--floating-like-inline-end) - max(min(var(--size-3), 4vw), env(safe-area-inset-left, 0px)))
+  );
+  max-block-size: calc(100dvh - 100% - var(--floating-like-block-end) - var(--size-2) - var(--size-3));
+  overflow-y: auto;
+  padding: min(var(--size-2), 3vw) min(0.75rem, 4vw);
+  border: 1px solid var(--color-accent-strong);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface);
+  color: var(--color-text);
+  box-shadow:
+    0 2px 6px var(--color-shadow-near),
+    0 8px 20px var(--color-shadow-far);
+  font-family: var(--font-sans);
+  font-size: 0.8125rem;
+  line-height: 1.35;
+  text-align: start;
+  text-wrap: pretty;
+  pointer-events: auto;
+  animation: floating-like-status-in var(--dur-base) var(--ease-out);
+}
+
 @media (prefers-reduced-motion: reduce) {
   .floating-like__button,
   .floating-like__heart,
@@ -152,7 +194,8 @@
   .floating-like__heart--complete,
   .floating-like__fill-window,
   .floating-like__button[data-like-progress-animate="true"] .floating-like__fill-window,
-  .floating-like__button--error {
+  .floating-like__button--error,
+  .floating-like__status--error {
     animation: none;
     transition: none;
   }
@@ -161,15 +204,16 @@
   .floating-like__heart,
   .floating-like__heart--pop,
   .floating-like__heart--complete,
-  .floating-like__button--error {
+  .floating-like__button--error,
+  .floating-like__status--error {
     transform: none;
   }
 }
 
 @media (max-width: 48rem) {
   .floating-like {
-    inset-inline-end: max(1rem, env(safe-area-inset-right, 0px));
-    inset-block-end: max(1rem, calc(env(safe-area-inset-bottom, 0px) + 0.5rem));
+    --floating-like-inline-end: max(1rem, env(safe-area-inset-right, 0px));
+    --floating-like-block-end: max(1rem, calc(env(safe-area-inset-bottom, 0px) + 0.5rem));
   }
 
   .floating-like__button {

@@ -9,6 +9,7 @@ const ACTION_RETENTION_MS = 30 * 24 * 60 * 60_000;
 const MAX_TIMER_DELAY_MS = 2_147_000_000;
 const HOLD_START_DELAY_MS = 400; // hold this long before repeats begin
 const HOLD_REPEAT_MS = 300;      // cadence between repeated likes
+const FAILURE_DISMISS_MS = 5000;
 const storageKey = (slug: string) => `botfolio:likes:${slug}`;
 const VISITOR_STORAGE_KEY = "botfolio:like-visitor";
 const VISITOR_TOKEN_PATTERN = /^[0-9a-f]{64}$/;
@@ -27,6 +28,7 @@ type LikeQueue = {
 const EMPTY_PERSONAL_STATE: PersonalState = { count: 0, lastAcceptedAt: 0 };
 const fallbackMine = new Map<string, PersonalState>();
 const resetTimers = new WeakMap<HTMLButtonElement, number>();
+const failureTimers = new Map<HTMLButtonElement, number>();
 const likeQueues = new WeakMap<HTMLButtonElement, LikeQueue>();
 
 function createVisitorToken(): string {
@@ -192,7 +194,14 @@ export function renderPersonalState(button: HTMLButtonElement, slug: string, ani
   button.classList.toggle("floating-like__button--liked", mine > 0);
   button.disabled = maxed;
   const hint = button.parentElement?.querySelector<HTMLElement>("[data-like-hint]");
-  if (hint) hint.textContent = maxed ? "You’ve reached your 10-like limit for this post." : "";
+  if (hint) {
+    if (maxed) {
+      dismissLikeFailure(button);
+      hint.textContent = "You’ve reached your 10-like limit for this post.";
+    } else if (!failureTimers.has(button)) {
+      hint.textContent = "";
+    }
+  }
 }
 
 async function sendLike(slug: string): Promise<{ ok: boolean; status: number; data: LikesResponse } | null> {
@@ -218,10 +227,57 @@ async function sendLike(slug: string): Promise<{ ok: boolean; status: number; da
   }
 }
 
+function dismissLikeFailure(button: HTMLButtonElement): void {
+  const existing = failureTimers.get(button);
+  const hadActiveFailure = existing !== undefined;
+  if (existing !== undefined) {
+    window.clearTimeout(existing);
+    failureTimers.delete(button);
+  }
+  const hint = button.parentElement?.querySelector<HTMLElement>("[data-like-hint]");
+  if (!hint) return;
+  const wasVisible = hadActiveFailure
+    || hint.dataset?.likeErrorVisible === "true"
+    || Boolean(hint.classList?.contains("floating-like__status--error"));
+  hint.classList?.remove("floating-like__status--error");
+  hint.classList?.add("visually-hidden");
+  if (hint.dataset) delete hint.dataset.likeErrorVisible;
+  if (wasVisible) {
+    const maxed = button.disabled && Number(button.dataset.likeMine) >= MAX_MINE;
+    hint.textContent = maxed ? "You’ve reached your 10-like limit for this post." : "";
+  }
+}
+
+function dismissAllLikeFailures(): void {
+  for (const button of Array.from(failureTimers.keys())) {
+    dismissLikeFailure(button);
+  }
+}
+
 function showLikeFailure(queue: LikeQueue, message: string): void {
   queue.button.dataset.likeQueueFailed = "true";
+  if (!queue.button.isConnected) {
+    dismissLikeFailure(queue.button);
+    return;
+  }
+  const existing = failureTimers.get(queue.button);
+  if (existing !== undefined) {
+    window.clearTimeout(existing);
+    failureTimers.delete(queue.button);
+  }
   const hint = queue.button.parentElement?.querySelector<HTMLElement>("[data-like-hint]");
-  if (hint) hint.textContent = message;
+  if (hint) {
+    hint.textContent = message;
+    hint.classList?.remove("visually-hidden");
+    if (hint.classList?.contains("floating-like__status")) {
+      hint.classList.add("floating-like__status--error");
+    }
+    if (hint.dataset) hint.dataset.likeErrorVisible = "true";
+    const timer = window.setTimeout(() => {
+      dismissLikeFailure(queue.button);
+    }, FAILURE_DISMISS_MS);
+    failureTimers.set(queue.button, timer);
+  }
   shake(queue.button);
 }
 
@@ -245,6 +301,7 @@ async function drainLikeQueue(queue: LikeQueue): Promise<void> {
         const lastAcceptedAt = typeof result.data.resetAt === "number" && Number.isSafeInteger(result.data.resetAt)
           ? result.data.resetAt - ACTION_RETENTION_MS
           : Date.now();
+        dismissLikeFailure(queue.button);
         clearPendingLikes(queue, MAX_MINE, lastAcceptedAt);
         break;
       }
@@ -253,6 +310,7 @@ async function drainLikeQueue(queue: LikeQueue): Promise<void> {
         queue.pending -= 1;
         queue.confirmedMine = Math.min(queue.confirmedMine + 1, MAX_MINE);
         queue.lastAcceptedAt = Date.now();
+        dismissLikeFailure(queue.button);
         storeMine(queue.slug, queue.confirmedMine, queue.lastAcceptedAt);
         renderPersonalState(queue.button, queue.slug, true);
         if (action.completesPersonalProgress) completeHeart(queue.button);
@@ -313,15 +371,16 @@ function refreshPersonalStates(): void {
   });
 }
 
-let capResetListenersInstalled = false;
+let listenersDoc: Document | null = null;
 
 export async function initLikeButtons(): Promise<void> {
-  if (!capResetListenersInstalled) {
+  if (listenersDoc !== document) {
     window.addEventListener("focus", refreshPersonalStates);
     document.addEventListener("visibilitychange", () => {
       if (!document.hidden) refreshPersonalStates();
     });
-    capResetListenersInstalled = true;
+    document.addEventListener("astro:before-swap", dismissAllLikeFailures);
+    listenersDoc = document;
   }
 
   document.querySelectorAll<HTMLButtonElement>("[data-like-button]").forEach((button) => {
