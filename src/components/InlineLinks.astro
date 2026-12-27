@@ -8,7 +8,7 @@ const { text, linkClass = "resume__inline-link" } = Astro.props;
 
 type Token =
   | { type: "text"; value: string }
-  | { type: "link"; label: string; href: string };
+  | { type: "link"; label: string; href: string; suffix?: string };
 
 const LINK_RE = /\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)/g;
 const tokens: Token[] = [];
@@ -19,12 +19,19 @@ for (const match of text.matchAll(LINK_RE)) {
   if (index > cursor) {
     tokens.push({ type: "text", value: text.slice(cursor, index) });
   }
+  let end = index + match[0].length;
+  let suffix = "";
+  if (text[end] === ":") {
+    suffix = ":";
+    end += 1;
+  }
   tokens.push({
     type: "link",
     label: match[1],
     href: match[2],
+    suffix,
   });
-  cursor = index + match[0].length;
+  cursor = end;
 }
 
 if (cursor < text.length) {
@@ -34,7 +41,11 @@ if (cursor < text.length) {
 
 {tokens.map((token) =>
   token.type === "link" ? (
-    <a class={linkClass} href={token.href}>{token.label}</a>
+    token.suffix ? (
+      <span class="resume__link-wrap"><a class={linkClass} href={token.href}>{token.label}</a>{token.suffix}</span>
+    ) : (
+      <a class={linkClass} href={token.href}>{token.label}</a>
+    )
   ) : (
     token.value
   ),
