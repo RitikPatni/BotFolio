@@ -4,12 +4,14 @@ import { loadPagefind, searchSite } from "./pagefind.client.ts";
 import { cloneRow, fillSegments } from "./render.client.ts";
 import {
   cleanQuery,
+  createDelayedLoading,
   DEBOUNCE_MS,
   DIALOG_LIMIT,
   isSearchable,
   moveSelection,
   resultCount,
   searchHref,
+  SEARCHING_LABEL,
   type SearchHit,
 } from "./search.ts";
 
@@ -24,7 +26,7 @@ const MARKUP = `
       <button class="search-field__clear" type="button" aria-label="Clear search" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true" focusable="false"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
     </div>
   </form>
-  <p class="search-dialog__status" role="status"></p>
+  <p class="search-dialog__status visually-hidden" role="status"></p>
   <div class="search-dialog__list" id="search-options" role="listbox" aria-label="Results" hidden></div>
   <div class="search-dialog__foot">
     <span class="search-dialog__hint search-dialog__hint--desktop"><kbd class="search-kbd" aria-label="Up">↑</kbd><kbd class="search-kbd" aria-label="Down">↓</kbd> Navigate</span>
@@ -57,10 +59,56 @@ const createDialog = () => {
   let options: HTMLAnchorElement[] = [];
   let active = -1;
   let shownQuery = "";
+  let shownMessage = "";
   let timer = 0;
   let latest = 0;
   let opener: HTMLElement | null = null;
   let navigating = false;
+
+  const restoreStatus = () => {
+    if (options.length > 0) {
+      status.textContent = "";
+      status.classList.add("visually-hidden");
+      return;
+    }
+    status.textContent = shownMessage;
+    status.classList.toggle("visually-hidden", !shownMessage);
+  };
+
+  const loading = createDelayedLoading({
+    onChange: (isLoading) => {
+      if (isLoading) {
+        if (!dialog.open || !dialog.isConnected) {
+          loading.cancel({ notify: false });
+          return;
+        }
+        status.textContent = SEARCHING_LABEL;
+        status.classList.remove("visually-hidden");
+      } else {
+        restoreStatus();
+      }
+    },
+  });
+
+  const clearStatusImmediately = () => {
+    status.textContent = "";
+    status.classList.add("visually-hidden");
+  };
+
+  const cancelSearch = () => {
+    window.clearTimeout(timer);
+    timer = 0;
+    latest += 1;
+    const wasLoading = loading.isVisible();
+    loading.cancel({ notify: false });
+    if (wasLoading) {
+      clearStatusImmediately();
+      if (options.length === 0) {
+        shownQuery = "";
+        shownMessage = "";
+      }
+    }
+  };
 
   const select = (index: number) => {
     options[active]?.setAttribute("aria-selected", "false");
@@ -77,8 +125,10 @@ const createDialog = () => {
 
   /* The count is spoken only; the footer link already shows it. */
   const show = (hits: SearchHit[], message: string, query = "", total = 0) => {
+    loading.cancel({ notify: false });
     select(-1);
     shownQuery = query;
+    shownMessage = message;
     options = hits.map((hit, index) => {
       const option = cloneRow(row) as HTMLAnchorElement;
       option.id = `search-option-${index}`;
@@ -100,22 +150,34 @@ const createDialog = () => {
   };
 
   const run = async () => {
+    if (!dialog.open || !dialog.isConnected) return;
     const query = cleanQuery(input.value);
     const ticket = ++latest;
     if (!isSearchable(query)) return show([], "");
+    loading.arm(ticket);
     try {
       const found = await searchSite(query, "all");
       const hits = await found.load(0, DIALOG_LIMIT);
-      if (ticket !== latest || cleanQuery(input.value) !== query) return;
+      if (ticket !== latest) return;
+      if (!dialog.open || !dialog.isConnected || cleanQuery(input.value) !== query) {
+        loading.settle(ticket);
+        return;
+      }
+      loading.settle(ticket, { notify: false });
       show(hits, found.total ? resultCount(found.total) : `No results for “${query}”`, query, found.total);
     } catch {
-      if (ticket === latest && cleanQuery(input.value) === query) {
-        show([], "Search could not load. Press Enter to open the search page.");
+      if (ticket !== latest) return;
+      if (!dialog.open || !dialog.isConnected || cleanQuery(input.value) !== query) {
+        loading.settle(ticket);
+        return;
       }
+      loading.settle(ticket, { notify: false });
+      show([], "Search could not load. Press Enter to open the search page.");
     }
   };
 
   const leave = () => {
+    cancelSearch();
     navigating = true;
     dialog.close();
   };
@@ -124,8 +186,25 @@ const createDialog = () => {
     clear.hidden = input.value === "";
     const query = cleanQuery(input.value);
     window.clearTimeout(timer);
+    timer = 0;
     latest += 1;
-    if (query === shownQuery) return;
+    if (!query) {
+      show([], "");
+      return;
+    }
+    if (!isSearchable(query)) {
+      const wasLoading = loading.isVisible();
+      loading.cancel({ notify: false });
+      if (wasLoading) clearStatusImmediately();
+      select(-1);
+      timer = window.setTimeout(run, DEBOUNCE_MS);
+      return;
+    }
+    if (query === shownQuery) {
+      loading.cancel();
+      return;
+    }
+    loading.cancel({ keepVisible: true });
     select(-1);
     timer = window.setTimeout(run, DEBOUNCE_MS);
   });
@@ -169,7 +248,10 @@ const createDialog = () => {
     input.value = query;
     leave();
   });
-  find<HTMLElement>(".search-dialog__close").addEventListener("click", () => dialog.close());
+  find<HTMLElement>(".search-dialog__close").addEventListener("click", () => {
+    cancelSearch();
+    dialog.close();
+  });
 
   /* A drag that starts inside and ends on the backdrop is not a dismissal. */
   let pressedBackdrop = false;
@@ -177,7 +259,10 @@ const createDialog = () => {
     pressedBackdrop = event.target === dialog;
   });
   dialog.addEventListener("click", (event) => {
-    if (event.target === dialog && pressedBackdrop) return dialog.close();
+    if (event.target === dialog && pressedBackdrop) {
+      cancelSearch();
+      return dialog.close();
+    }
     const link = event.target instanceof Element && event.target.closest("a");
     if (link && !(event.metaKey || event.ctrlKey || event.shiftKey || event.altKey)) leave();
   });
@@ -186,15 +271,22 @@ const createDialog = () => {
   const fitViewport = () =>
     dialog.style.setProperty("--search-viewport", `${window.visualViewport?.height ?? window.innerHeight}px`);
   const onBackOrRestore = () => {
+    cancelSearch();
     if (dialog.open) leave();
   };
   const onPageShow = (event: PageTransitionEvent) => {
-    if (event.persisted && dialog.open) leave();
+    if (event.persisted) {
+      cancelSearch();
+      if (dialog.open) leave();
+    }
   };
   const onBeforeSwap = () => {
+    cancelSearch();
     if (dialog.open) leave();
   };
+  dialog.addEventListener("cancel", cancelSearch);
   dialog.addEventListener("close", () => {
+    cancelSearch();
     window.visualViewport?.removeEventListener("resize", fitViewport);
     window.removeEventListener("resize", fitViewport);
     window.removeEventListener("popstate", onBackOrRestore);
@@ -223,8 +315,14 @@ const createDialog = () => {
     document.dispatchEvent(new CustomEvent(MOBILE_NAV_CLOSE_EVENT));
     dialog.showModal();
     input.select();
-    /* Warm the index while the visitor types. */
-    loadPagefind().catch(() => {});
+    const query = cleanQuery(input.value);
+    if (isSearchable(query) && query !== shownQuery) {
+      show([], "");
+      void run();
+    } else {
+      /* Warm the index while the visitor types. */
+      loadPagefind().catch(() => {});
+    }
   };
 };
 

@@ -6,6 +6,8 @@ export const MIN_QUERY_LENGTH = 2;
 export const DIALOG_LIMIT = 8;
 export const SCAN_BATCH = 24;
 export const DEBOUNCE_MS = 150;
+export const LOADING_DELAY_MS = 300;
+export const SEARCHING_LABEL = "Searching\u2026";
 
 export type Segment = { text: string; hit: boolean };
 export type SearchHit = {
@@ -381,4 +383,71 @@ export const createRetryLoader = <T>(
 export const scrollRestoreTarget = (savedY: number, maxScroll: number, done: boolean) => {
   if (!Number.isFinite(savedY) || savedY <= 0) return null;
   return maxScroll >= savedY || done ? savedY : null;
+};
+
+export type DelayedLoadingOptions = {
+  delayMs?: number;
+  setTimer?: (callback: () => void, ms: number) => number;
+  clearTimer?: (id: number) => void;
+  onChange: (visible: boolean) => void;
+};
+
+export type DelayedLoading = {
+  arm: (ticket: number) => void;
+  settle: (ticket: number, options?: { notify?: boolean }) => boolean;
+  cancel: (options?: { keepVisible?: boolean; notify?: boolean }) => void;
+  isVisible: () => boolean;
+};
+
+/* Delay the "Searching…" indicator so fast results never flash it, announce it
+   at most once per slow wait, and prevent stale tickets from clearing or
+   re-showing it. */
+export const createDelayedLoading = ({
+  delayMs = LOADING_DELAY_MS,
+  setTimer = (callback, ms) => Number(globalThis.setTimeout(callback, ms)),
+  clearTimer = (id) => globalThis.clearTimeout(id),
+  onChange,
+}: DelayedLoadingOptions): DelayedLoading => {
+  let delayTimer = 0;
+  let armedTicket = 0;
+  let visible = false;
+
+  const stopTimer = () => {
+    if (!delayTimer) return;
+    clearTimer(delayTimer);
+    delayTimer = 0;
+  };
+
+  return {
+    arm(ticket: number) {
+      stopTimer();
+      armedTicket = ticket;
+      if (visible) return;
+      delayTimer = setTimer(() => {
+        delayTimer = 0;
+        if (armedTicket !== ticket || visible) return;
+        visible = true;
+        onChange(true);
+      }, delayMs);
+    },
+    settle(ticket: number, { notify = true } = {}) {
+      if (ticket !== armedTicket) return false;
+      stopTimer();
+      armedTicket = 0;
+      if (visible) {
+        visible = false;
+        if (notify) onChange(false);
+      }
+      return true;
+    },
+    cancel({ keepVisible = false, notify = true } = {}) {
+      stopTimer();
+      armedTicket = 0;
+      if (!keepVisible && visible) {
+        visible = false;
+        if (notify) onChange(false);
+      }
+    },
+    isVisible: () => visible,
+  };
 };

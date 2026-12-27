@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
-  collectRelevantHits, createRetryLoader, DIALOG_LIMIT, excerptSegments, isContentMatch,
-  isRelevantHit, isSearchable, moveSelection, parseSearchParams, resultCount, scrollRestoreTarget,
-  searchHref, titleSegments, toSearchHit,
+  collectRelevantHits, createDelayedLoading, createRetryLoader, DIALOG_LIMIT, excerptSegments,
+  isContentMatch, isRelevantHit, isSearchable, LOADING_DELAY_MS, moveSelection, parseSearchParams,
+  resultCount, scrollRestoreTarget, searchHref, SEARCHING_LABEL, titleSegments, toSearchHit,
 } from "../src/utils/search/search.ts";
 import { isApplePlatform, isSearchShortcut } from "../src/utils/search/shortcut.ts";
 
@@ -463,5 +463,138 @@ test("searchHref works without URLSearchParams.size", () => {
     assert.equal(searchHref("css", "blog"), "/search?q=css&type=blog");
   } finally {
     if (desc) Object.defineProperty(URLSearchParams.prototype, "size", desc);
+  }
+});
+
+test("B7: delayed search loading indicator waits ~300ms, announces once, ignores stale tickets, and clears cleanly", () => {
+  assert.equal(LOADING_DELAY_MS, 300);
+  assert.equal(SEARCHING_LABEL, "Searching\u2026");
+
+  const makeClock = () => {
+    let now = 0;
+    let nextId = 1;
+    const timers = new Map();
+    return {
+      setTimer: (fn, ms) => {
+        const id = nextId++;
+        timers.set(id, { fn, due: now + ms });
+        return id;
+      },
+      clearTimer: (id) => {
+        timers.delete(id);
+      },
+      advance: (ms) => {
+        now += ms;
+        for (const [id, entry] of [...timers.entries()]) {
+          if (entry.due <= now) {
+            timers.delete(id);
+            entry.fn();
+          }
+        }
+      },
+      pendingCount: () => timers.size,
+    };
+  };
+
+  // 1. Fast result (< 300ms): never flashes
+  {
+    const clock = makeClock();
+    const events = [];
+    const loading = createDelayedLoading({
+      setTimer: clock.setTimer,
+      clearTimer: clock.clearTimer,
+      onChange: (visible) => events.push(visible),
+    });
+    loading.arm(1);
+    clock.advance(299);
+    assert.equal(loading.isVisible(), false);
+    assert.equal(loading.settle(1), true);
+    clock.advance(500);
+    assert.deepEqual(events, []);
+    assert.equal(loading.isVisible(), false);
+    assert.equal(clock.pendingCount(), 0);
+  }
+
+  // 2. Slow result (>= 300ms): shows once, settles cleanly, stale ticket cannot clear or re-show
+  {
+    const clock = makeClock();
+    const events = [];
+    const loading = createDelayedLoading({
+      setTimer: clock.setTimer,
+      clearTimer: clock.clearTimer,
+      onChange: (visible) => events.push(visible),
+    });
+    loading.arm(1);
+    clock.advance(300);
+    assert.equal(loading.isVisible(), true);
+    assert.deepEqual(events, [true]);
+
+    // User types a follow-up query while loading is visible: keep visible, do not re-announce
+    loading.cancel({ keepVisible: true });
+    // Stale ticket 1 arrives during debounce: must not clear
+    assert.equal(loading.settle(1), false);
+    assert.equal(loading.isVisible(), true);
+    assert.deepEqual(events, [true]);
+
+    // Ticket 2 arms while already visible: still announced only once
+    loading.arm(2);
+    clock.advance(400);
+    assert.deepEqual(events, [true]);
+    assert.equal(loading.isVisible(), true);
+
+    // Stale ticket 1 arrives while ticket 2 is in-flight: must not clear
+    assert.equal(loading.settle(1), false);
+    assert.equal(loading.isVisible(), true);
+
+    // Ticket 2 settles: clears once
+    assert.equal(loading.settle(2), true);
+    assert.equal(loading.isVisible(), false);
+    assert.deepEqual(events, [true, false]);
+
+    // Stale ticket 1 settling later cannot re-show or re-notify
+    assert.equal(loading.settle(1), false);
+    clock.advance(500);
+    assert.deepEqual(events, [true, false]);
+  }
+
+  // 3. Superseded slow ticket before 300ms cannot fire later after a fast ticket finishes
+  {
+    const clock = makeClock();
+    const events = [];
+    const loading = createDelayedLoading({
+      setTimer: clock.setTimer,
+      clearTimer: clock.clearTimer,
+      onChange: (visible) => events.push(visible),
+    });
+    loading.arm(1);
+    clock.advance(150);
+    loading.cancel({ keepVisible: true });
+    loading.arm(2);
+    clock.advance(50);
+    assert.equal(loading.settle(2), true);
+    clock.advance(500);
+    assert.deepEqual(events, []);
+    assert.equal(loading.isVisible(), false);
+  }
+
+  // 4. Explicit cancel (emptied query, dialog close, Astro navigation) clears immediately
+  {
+    const clock = makeClock();
+    const events = [];
+    const loading = createDelayedLoading({
+      setTimer: clock.setTimer,
+      clearTimer: clock.clearTimer,
+      onChange: (visible) => events.push(visible),
+    });
+    loading.arm(1);
+    clock.advance(300);
+    assert.equal(loading.isVisible(), true);
+    loading.cancel();
+    assert.equal(loading.isVisible(), false);
+    assert.deepEqual(events, [true, false]);
+    // Stale ticket 1 settling after cancel does nothing
+    assert.equal(loading.settle(1), false);
+    clock.advance(500);
+    assert.deepEqual(events, [true, false]);
   }
 });
