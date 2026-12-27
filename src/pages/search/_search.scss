@@ -1,96 +1,187 @@
 @use "../../components/search/parts";
 
-/* /search. Rows and pills come from _blog.scss, topics from _archive.scss,
-   list, counts and links from _tags.scss. */
+/* /search (Approved Flow 6 Search & State Sheet frames).
+   Shared listing chrome, pills, chips, and note rows come from _listing.scss. */
 .search {
-  .blog-filters {
-    padding-block: 1.25rem 1rem;
+  .search-form {
+    margin-block-end: 1rem;
+    max-inline-size: 40rem;
   }
 
-  .blog-filter-pill {
-    touch-action: manipulation;
-    transition:
-      background-color var(--dur-fast) var(--ease-soft),
-      border-color var(--dur-fast) var(--ease-soft),
-      color var(--dur-fast) var(--ease-soft),
-      transform var(--dur-fast) var(--ease-out);
-    @include parts.press;
+  .search-label {
+    display: block;
+    font-family: var(--font-mono);
+    font-size: 0.875rem;
+    line-height: 1.4;
+    color: var(--color-text-subtle);
+    margin-block-end: 0.5rem;
   }
 
-  .tags-list {
-    border-block-start: 0; /* .blog-card draws its own top rule */
+  .search-field {
+    max-inline-size: 40rem;
+    background: var(--color-surface);
+  }
+
+  &__filters {
+    padding-block-end: 1.125rem;
   }
 
   &__body {
-    max-inline-size: 54rem;
-    padding-block: 0 4rem;
+    max-inline-size: 60rem;
   }
 
   &__status {
-    min-block-size: 1.65em;
-    margin: 0 0 0.75rem;
-    font-family: var(--font-meta);
-    font-style: italic;
-    font-size: 0.94rem;
+    margin: 0 0 1rem;
+    font-family: var(--font-mono);
+    font-size: 0.875rem;
+    line-height: 1.4;
     font-variant-numeric: tabular-nums;
-    color: var(--text-muted);
-    overflow-wrap: anywhere;
+    color: var(--color-text-subtle);
+
+    &:empty {
+      display: none;
+    }
   }
 
-  &[data-state="zero"] &__status,
-  &[data-state="error"] &__status {
-    margin-block: 1rem 0.75rem;
-    font-family: inherit;
-    font-style: normal;
-    font-size: var(--fs-h2);
-    letter-spacing: -0.01em;
-    line-height: 1.2;
-    color: var(--text);
-    text-wrap: pretty;
+  &[data-state="zero"] &__status {
+    color: var(--color-text);
+    margin-block-end: 0.5rem;
+  }
+
+  &__list {
+    border-block-start: 1px solid var(--color-border-strong);
   }
 
   &__prompt {
-    max-inline-size: 40rem;
-    margin: 0 0 2rem;
-    color: var(--text-muted);
-
-    &[data-show] {
-      margin-block-end: 0; /* zero and error: the links below bring the gap */
-    }
+    margin: 0 0 0.75rem;
+    font-size: 0.9375rem;
+    line-height: 1.56;
+    color: var(--color-text-muted);
+    max-inline-size: 58ch;
   }
 
   &__links {
     display: flex;
     flex-wrap: wrap;
-    column-gap: 1.5rem;
-    margin: 1.25rem 0 0;
-  }
-}
-
-/* data-show lists the states a block belongs to. "loading" (set before paint
-   for a ?q= visit) matches none, so the empty state never flashes. */
-@each $state in empty, loading, results, zero, error {
-  .search[data-state="#{$state}"] [data-show]:not([data-show~="#{$state}"]) {
-    display: none;
-  }
-}
-
-.base-layout .search-row .blog-card-title {
-  font-size: 1.3rem;
-  letter-spacing: -0.01em;
-  line-height: 1.3; /* h2 here, h3 on /blog: same look */
-}
-
-.search-row {
-  .blog-card-date {
-    white-space: nowrap;
+    align-items: center;
+    gap: 0.625rem 1.25rem;
   }
 
-  .blog-card-desc {
+  &__noscript {
+    margin-block-end: 1.5rem;
+  }
+
+  &__noscript-title {
+    margin: 0;
+    font-size: 1rem;
+    font-weight: 500;
+    color: var(--color-text);
+  }
+
+  /* Loading skeleton matching note-row geometry (static, zero shimmer) */
+  &__loading-text {
+    margin: 0 0 0.5rem;
+    font-family: var(--font-mono);
+    font-size: 0.875rem;
+    color: var(--color-text-subtle);
+  }
+
+  &__skel-row {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+    padding-block: 1rem;
+    border-block-end: 1px solid var(--color-border);
+
+    &:last-child {
+      border-block-end: 0;
+    }
+  }
+
+  &__skel-bar {
+    block-size: 0.75rem;
+    inline-size: 100%;
+    max-inline-size: 32rem;
+    border-radius: var(--radius-xs);
+    background: var(--color-surface);
+    border: 1px solid var(--color-border);
+
+    &--title {
+      block-size: 1.125rem;
+      max-inline-size: 24rem;
+    }
+
+    &--short {
+      max-inline-size: 14rem;
+    }
+  }
+
+  /* 3-signal error plate (border + icon + specific recovery) */
+  &__error {
+    max-inline-size: 42.5rem;
+    padding: 1.25rem 1.5rem;
+    border: 1px solid var(--color-accent-strong);
+    border-radius: var(--radius-xs);
+    background: var(--color-surface);
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+  }
+
+  &__error-head {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    font-family: var(--font-mono);
+    font-size: 0.875rem;
+    font-weight: 500;
+    color: var(--color-text);
+
+    svg {
+      flex: none;
+    }
+  }
+
+  &__error-copy {
+    margin: 0;
+    font-size: 0.9375rem;
+    line-height: 1.55;
+    color: var(--color-text-muted);
+    max-inline-size: 56ch;
+  }
+
+  &__topics {
+    margin-block-start: 2.25rem;
+    padding-block-start: 1.75rem;
+    border-block-start: 1px solid var(--color-border);
+  }
+
+  &__topics-title {
+    margin: 0 0 0.875rem;
+    font-family: var(--font-serif);
+    font-size: 1.5rem;
+    font-weight: 400;
+    line-height: 1.2;
+    color: var(--color-text);
+  }
+
+  &__topic-nav {
+    padding-block-end: 0.75rem;
+  }
+
+  .search-row .listing-note-desc {
     display: -webkit-box;
     overflow: hidden;
     -webkit-box-orient: vertical;
     -webkit-line-clamp: 2;
     line-clamp: 2;
+  }
+}
+
+/* data-show lists the states a block belongs to. "loading" (set before paint
+   for a ?q= visit) displays the skeleton so empty state never flashes. */
+@each $state in empty, loading, results, zero, error {
+  .search[data-state="#{$state}"] [data-show]:not([data-show~="#{$state}"]) {
+    display: none;
   }
 }

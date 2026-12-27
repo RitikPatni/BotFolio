@@ -1,5 +1,3 @@
-@use "../../styles/hit-target" as *;
-
 /* ==========================================================================
    Blog Post Reading Surface: Approved F1 Blog Post design:
    660px centered prose measure, 760px desktop overhang for code/tables/diagrams,
@@ -117,27 +115,6 @@
   .diagram-lightbox__close:active {
     transform: scale(0.97);
   }
-}
-
-/* Kept for HeroMeta on un-migrated /resources/[slug] and /newsletter/[slug] */
-.slug-hero-meta {
-  font-size: 0.875rem;
-  color: var(--color-text-subtle);
-  margin: 0 0 1rem;
-}
-
-.slug-hero-meta__item,
-.slug-hero-topics {
-  white-space: nowrap;
-}
-
-.slug-hero-topic {
-  @include hit-target-44;
-  color: var(--color-text-muted);
-  text-decoration: underline;
-  text-decoration-thickness: 1px;
-  text-decoration-color: var(--color-text-subtle);
-  text-underline-offset: 3px;
 }
 
 /* ==========================================================================
