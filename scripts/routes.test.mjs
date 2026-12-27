@@ -3,6 +3,7 @@ import { existsSync } from "node:fs";
 import { readdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import test from "node:test";
+import { BLOG_TAGS, BLOG_TAG_META } from "../src/config/tags.ts";
 import { insertWordBreaks } from "../src/utils/excerpt.ts";
 
 const rootDir = process.cwd();
@@ -261,6 +262,52 @@ test("Task 7: /tags and /tags/frontend match approved listing layout and DD Mon 
   assert.ok(feTimes.length >= 3);
   for (const label of feTimes) {
     assert.match(label, DISPLAY_DATE_RE, `Tag page date '${label}' must match DD Mon YYYY`);
+  }
+});
+
+test("L20: every topic description in src/config/tags.ts is one plain sentence rendered on /tags and topic pages", async () => {
+  const firstWords = new Set();
+  const stockPhraseRe = /\b(?:thoughtful|deep dive|genuinely)\b|field notes on everything/i;
+
+  for (const tag of BLOG_TAGS) {
+    const desc = BLOG_TAG_META[tag].description;
+    assert.equal(desc, desc.trim(), `${tag}: description must not have leading/trailing whitespace`);
+    assert.doesNotMatch(desc, /[\r\n]/, `${tag}: description must be a single line`);
+    assert.match(desc, /^[A-Z][a-zA-Z0-9, '-]+\.$/, `${tag}: description must be sentence-case prose ending in a single full stop`);
+    assert.equal((desc.match(/\./g) ?? []).length, 1, `${tag}: description must have exactly one full stop`);
+    assert.doesNotMatch(desc, /[!?]/, `${tag}: description must be one plain sentence without ! or ?`);
+    assert.doesNotMatch(desc, /[\u2014\u2013\u00b7]/, `${tag}: description must not contain em/en dashes or middots`);
+    assert.doesNotMatch(desc, stockPhraseRe, `${tag}: description must avoid stock phrases`);
+    assert.ok(
+      desc.length >= 60 && desc.length <= 110,
+      `${tag}: description length (${desc.length}) must be within 60-110 chars`,
+    );
+    firstWords.add(desc.split(/\s+/)[0].toLowerCase());
+  }
+
+  assert.ok(
+    firstWords.size > 1,
+    "Topic descriptions must not all start with the same word",
+  );
+
+  const tagsHtml = await readFile(join(distDir, "tags.html"), "utf8");
+  for (const tag of BLOG_TAGS) {
+    const tagPagePath = join(distDir, "tags", `${tag}.html`);
+    if (!existsSync(tagPagePath)) continue;
+
+    const desc = BLOG_TAG_META[tag].description;
+    assert.ok(tagsHtml.includes(desc), `/tags must render description for ${tag}`);
+
+    const pageHtml = await readFile(tagPagePath, "utf8");
+    const leadMatch = pageHtml.match(/<p\b[^>]*class=["'][^"']*\blisting-lead\b[^"']*["'][^>]*>([\s\S]*?)<\/p>/i);
+    assert.equal(stripTags(leadMatch?.[1] ?? ""), desc, `/tags/${tag} lead must match topic description`);
+
+    const metaDesc = pageHtml.match(/<meta\b[^>]*name=["']description["'][^>]*content=["']([^"']+)["']/i)?.[1];
+    const ogDesc = pageHtml.match(/<meta\b[^>]*property=["']og:description["'][^>]*content=["']([^"']+)["']/i)?.[1];
+    const twDesc = pageHtml.match(/<meta\b[^>]*name=["']twitter:description["'][^>]*content=["']([^"']+)["']/i)?.[1];
+    assert.equal(metaDesc, desc, `/tags/${tag} meta description must match topic description`);
+    assert.equal(ogDesc, desc, `/tags/${tag} og:description must match topic description`);
+    assert.equal(twDesc, desc, `/tags/${tag} twitter:description must match topic description`);
   }
 });
 
