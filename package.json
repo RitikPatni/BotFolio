@@ -45,7 +45,6 @@
     "@fontsource/eb-garamond": "^6.0.0",
     "@fontsource/ibm-plex-mono": "^6.0.0",
     "@fontsource/tiro-devanagari-hindi": "^6.0.0",
-    "@panzoom/panzoom": "^4.6.2",
     "@resvg/resvg-js": "^2.6.2",
     "@shikijs/themes": "^4.6.0",
     "astro": "^7.4.11",
