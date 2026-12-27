@@ -31,6 +31,7 @@ const totalLabel = entryCount(entries.length);
   footerVariant="compact"
 >
   <div class="listing-page search" data-search data-state="empty">
+    <div class="listing-inner">
     {/* Before the content, so a ?q= visit never paints the empty state. */}
     <script is:inline data-astro-rerun>
       if ((new URLSearchParams(location.search).get("q") ?? "").trim().length > 1) {
@@ -245,6 +246,7 @@ const totalLabel = entryCount(entries.length);
         All {totalLabel} by year&nbsp;<span aria-hidden="true">&rarr;</span>
       </a>
     </section>
+    </div>
   </div>
 </BaseLayout>
 

@@ -81,7 +81,11 @@ const initSearchPage = () => {
       setState("empty", "");
       return;
     }
-    setState("loading", "");
+    if (list.childElementCount === 0) {
+      setState("loading", "");
+    } else {
+      resultsRegion.setAttribute("aria-busy", "true");
+    }
     try {
       const found = await searchSite(query, type);
       if (ticket !== latest) return;

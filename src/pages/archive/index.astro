@@ -40,6 +40,7 @@ const filtersIn = (counts: Record<ArchiveFilter, number>) =>
   footerVariant="compact"
 >
   <div class="listing-page archive" data-archive data-filter="all">
+    <div class="listing-inner">
     <section class="listing-head">
       <h1 class="listing-title">Archive</h1>
       <p class="listing-lead">{lead}</p>
@@ -250,6 +251,7 @@ const filtersIn = (counts: Record<ArchiveFilter, number>) =>
       <a class="listing-back" href="/subscribe">
         Subscribe via Feeds&nbsp;<span aria-hidden="true">&rarr;</span>
       </a>
+    </div>
     </div>
   </div>
 </BaseLayout>

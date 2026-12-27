@@ -8,8 +8,12 @@
 .listing-page {
   container-type: inline-size;
   max-inline-size: 60rem; /* 960px */
-  padding-block: 3.25rem 4.75rem;
   min-inline-size: 0;
+
+  .listing-inner {
+    padding-block: 3.25rem 4.75rem;
+    min-inline-size: 0;
+  }
 
   /* Override global.scss :where(...) overflow-wrap: anywhere so words wrap
      at word boundaries instead of splitting mid-word under 200% scaling. */
@@ -550,18 +554,26 @@
     }
   }
 
-  /* Tablet tier (<= 60em container) */
-  @container (max-width: 60em) {
-    padding-block: 2.5rem 3.75rem;
+  /* Tablet tier (< 59.5em container: 768px = 44em; 1024px+ stays desktop at 60em) */
+  @container (width < 59.5em) {
+    .listing-inner {
+      padding-block: 2.5rem 3.75rem;
+    }
 
     .listing-title {
       font-size: 2.625rem;
+    }
+
+    .listing-lead {
+      font-size: 1rem;
     }
   }
 
   /* Mobile tier (<= 40em container: 390px viewport and 768px at 125%+ text) */
   @container (max-width: 40em) {
-    padding-block: 1.75rem 3rem;
+    .listing-inner {
+      padding-block: 1.75rem 3rem;
+    }
 
     .listing-head {
       gap: 0.625rem;
@@ -654,6 +666,10 @@
   /* Extreme text zoom on narrow phones (<= 14em container: 320px at 150%-200%):
      stack date above type so neither compresses or breaks mid-word. */
   @container (max-width: 14em) {
+    .listing-inner {
+      padding-block: 1rem 2rem;
+    }
+
     .listing-title {
       font-size: 1.75rem;
     }

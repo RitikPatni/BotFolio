@@ -18,6 +18,7 @@ const publishedNotes = (await getCollection("blog", ({ data }) => !data.draft)).
   footerVariant="compact"
 >
   <div class="listing-page tags-page">
+    <div class="listing-inner">
     <section class="listing-head">
       <h1 class="listing-title">Topics</h1>
       <p class="listing-lead">{lead}</p>
@@ -50,6 +51,7 @@ const publishedNotes = (await getCollection("blog", ({ data }) => !data.draft)).
       <a class="listing-back" href="/archive">
         Archive&nbsp;<span aria-hidden="true">&rarr;</span>
       </a>
+    </div>
     </div>
   </div>
 </BaseLayout>

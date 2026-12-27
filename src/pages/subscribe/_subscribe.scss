@@ -56,12 +56,15 @@
     color: var(--color-paper-muted);
   }
 
+  .subscribe-copy-group {
+    margin-block-end: 0.875rem;
+  }
+
   .subscribe-url-box {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
     gap: 0.75rem;
-    margin-block-end: 0.875rem;
   }
 
   .subscribe-url-code {
@@ -69,8 +72,7 @@
     min-inline-size: 0;
     min-block-size: var(--spacing-target);
     padding: 0.6875rem 0.875rem;
-    display: flex;
-    align-items: center;
+    display: block;
     background: var(--color-paper-soft);
     border: 1px solid var(--color-paper-subtle);
     border-radius: var(--radius-xs);
@@ -78,14 +80,68 @@
     font-size: 0.9375rem;
     line-height: 1.45;
     color: var(--color-paper-text);
-    overflow-wrap: anywhere;
-    word-break: break-word;
+    overflow-wrap: break-word;
 
     &--dark {
       background: var(--color-surface);
       border-color: var(--color-accent-strong);
       color: var(--color-text);
       font-size: 0.875rem;
+    }
+  }
+
+  /* Stack idle and "Copied" labels in one grid cell so confirming never shifts width. */
+  .subscribe-copy-btn {
+    display: inline-grid;
+    place-items: center;
+    gap: 0;
+  }
+
+  .subscribe-copy-slot {
+    grid-area: 1 / 1;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+
+    &--done {
+      visibility: hidden;
+    }
+  }
+
+  .subscribe-copy-btn[data-copied] {
+    .subscribe-copy-slot--idle {
+      visibility: hidden;
+    }
+
+    .subscribe-copy-slot--done {
+      visibility: visible;
+    }
+  }
+
+  .subscribe-copy-icon {
+    flex: none;
+  }
+
+  .subscribe-copy-error {
+    margin: 0.625rem 0 0;
+    padding: 0.5rem 0.75rem;
+    border: 1px solid var(--color-accent-strong);
+    border-radius: var(--radius-xs);
+    background: var(--color-surface);
+    font-family: var(--font-mono);
+    font-size: 0.875rem;
+    line-height: 1.45;
+    color: var(--color-text);
+
+    &[hidden] {
+      display: none;
+    }
+
+    &--paper {
+      border-color: var(--color-paper-text);
+      background: var(--color-paper-soft);
+      color: var(--color-paper-text);
     }
   }
 
@@ -133,25 +189,8 @@
     margin-block-end: 0.25rem;
   }
 
-  .subscribe-copy-icon {
-    flex: none;
-
-    &--check {
-      display: none;
-    }
-  }
-
-  [data-copy-btn][data-copied] {
-    .subscribe-copy-icon--copy {
-      display: none;
-    }
-
-    .subscribe-copy-icon--check {
-      display: block;
-    }
-  }
-
-  @container (max-width: 60em) {
+  /* Tablet tier (< 59.5em container: 768px = 44em; desktop stays 32px 36px at 60em) */
+  @container (width < 59.5em) {
     .subscribe-paper {
       padding: 1.75rem;
     }

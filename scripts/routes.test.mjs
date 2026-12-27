@@ -11,6 +11,7 @@ const stripTags = (html) =>
   html
     .replace(/<script\b[\s\S]*?<\/script>/gi, " ")
     .replace(/<style\b[\s\S]*?<\/style>/gi, " ")
+    .replace(/<wbr\s*\/?>/gi, "")
     .replace(/<[^>]+>/g, " ")
     .replace(/&amp;/g, "&")
     .replace(/&rsquo;/g, "'")
@@ -147,6 +148,8 @@ test("spec §11: /subscribe renders approved Subscribe page with RSS URL, AT Pro
   assert.ok(text.includes("Recent items in the feed"), "/subscribe must include recent items list");
   assert.match(main, /href=["']\/rss\.xml["']/i);
   assert.match(main, /href=["']\/bookmarks["']/i);
+  assert.match(main, /<noscript>[\s\S]*?\[data-copy-btn\][\s\S]*?display:\s*none/i, "/subscribe must hide copy buttons without JS");
+  assert.match(main, /data-copy-error\b[^>]*role=["']alert["']/i, "/subscribe must have visible alert element for copy failures");
   assert.doesNotMatch(text, /[·\u2014]/, "/subscribe must not contain middots or em dashes");
 
   const sitemap = await readFile(join(distDir, "sitemap.xml"), "utf8");
