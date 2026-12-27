@@ -320,8 +320,14 @@ const bindMobileNav = () => {
 
     setMobileNavOpen(header, toggle, label, scrim, false, instant, restoreScroll);
 
-    if (restoreFocus) {
-      toggle.focus({ preventScroll: true });
+    if (restoreFocus && toggle.isConnected) {
+      const toggleStyle = window.getComputedStyle(toggle);
+      if (toggleStyle.display !== "none" && toggleStyle.visibility !== "hidden") {
+        toggle.focus({ preventScroll: true });
+      } else {
+        const brand = header.querySelector<HTMLElement>(".base-layout__brand");
+        brand?.focus({ preventScroll: true });
+      }
     }
   };
 
@@ -444,7 +450,7 @@ const bindMobileNav = () => {
     "popstate",
     () => {
       if (isOpen()) {
-        close(false, true, false);
+        close(true, true, false);
       }
     },
     { signal },

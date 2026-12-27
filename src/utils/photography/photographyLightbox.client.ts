@@ -143,6 +143,7 @@ export function initPhotographyLightbox(
   let lastTrigger: HTMLElement | null = null;
   let ownsHistoryEntry = false;
   let returnToReferrer = false;
+  let skipHistoryOnClose = false;
   let pendingBack = false;
   let pendingHashAfterBack: number | null = null;
 
@@ -285,6 +286,7 @@ export function initPhotographyLightbox(
     acquireScrollLock(LIGHTBOX_LOCK_ID, {
       root: dialog,
       allowNativeTouchSelector: ".pswp",
+      preserveOnPageShow: true,
     });
     document.dispatchEvent(new CustomEvent(MOBILE_NAV_CLOSE_EVENT));
   };
@@ -598,6 +600,15 @@ export function initPhotographyLightbox(
     if (dialog.open) {
       dialog.close();
     }
+  };
+
+  const closeWithoutHistory = () => {
+    skipHistoryOnClose = true;
+    ownsHistoryEntry = false;
+    returnToReferrer = false;
+    pendingBack = false;
+    pendingHashAfterBack = null;
+    closeInstant();
   };
 
   const requestClose = (options: { instant?: boolean } = {}) => {
@@ -1106,14 +1117,16 @@ export function initPhotographyLightbox(
       setChromeVisibility(true);
       setMetadataVisibility(false);
       const leavingPage = returnToReferrer;
-      unlockScroll(!leavingPage);
+      const skipHistory = skipHistoryOnClose;
+      skipHistoryOnClose = false;
+      unlockScroll(!leavingPage && !skipHistory);
 
       if (isFullscreenActive()) {
         void document.exitFullscreen();
       }
 
       const focusTarget = triggerFor(state.activeIndex) ?? lastTrigger;
-      const steppedBack = clearFrameHash();
+      const steppedBack = skipHistory ? false : clearFrameHash();
 
       if (leavingPage) return;
 
@@ -1195,8 +1208,21 @@ export function initPhotographyLightbox(
   window.addEventListener(
     "pageshow",
     (event) => {
-      if (event.persisted && dialog.open) {
-        closeInstant();
+      if (!event.persisted) return;
+      if (dialog.open) {
+        if (isClosingAnimated) {
+          closeWithoutHistory();
+          return;
+        }
+        // Keep the photo viewer open and locked on bfcache restore without
+        // mutating browser history (never call history.back()).
+        lockScroll();
+        clearChromeHeightCache();
+        if (pswp && pswp.opener.isOpen) {
+          pswp.updateSize(true);
+        }
+      } else {
+        unlockScroll(false);
       }
     },
     { signal },

@@ -88,12 +88,21 @@ function startStaticServer() {
   });
 }
 
-async function touchDrag(page, x1, y1, x2, y2, steps = 10) {
+async function touchDrag(page, x1, y1, x2, y2, steps = 10, options = {}) {
   const client = await page.context().newCDPSession(page);
   await client.send("Input.dispatchTouchEvent", {
     type: "touchStart",
     touchPoints: [{ x: Math.round(x1), y: Math.round(y1), id: 1 }],
   });
+  if (options.initialDiagonalNudge) {
+    // Sub-threshold slightly diagonal first move (3px sideways, 2px vertical)
+    const dirY = y2 >= y1 ? 2 : -2;
+    await client.send("Input.dispatchTouchEvent", {
+      type: "touchMove",
+      touchPoints: [{ x: Math.round(x1 + 3), y: Math.round(y1 + dirY), id: 1 }],
+    });
+    await page.waitForTimeout(16);
+  }
   for (let i = 1; i <= steps; i += 1) {
     const x = Math.round(x1 + ((x2 - x1) * i) / steps);
     const y = Math.round(y1 + ((y2 - y1) * i) / steps);
@@ -270,15 +279,28 @@ test("Scroll-lock E2E across all overlays in Chromium (touch + desktop)", async 
     // Restore 390 viewport and test browser Back (popstate) and link navigation (Astro view transition)
     await page.setViewportSize({ width: 390, height: 844 });
     await page.waitForTimeout(100);
-    await page.evaluate(() => window.history.pushState({ test: 1 }, "", "#section-test"));
+    await page.evaluate(() => document.querySelector(".base-layout__skip-link")?.click());
+    await page.waitForTimeout(60);
     await clickCenter(page, "[data-nav-toggle]");
     await page.waitForSelector(".base-layout__header[data-nav-open]");
+    await page.waitForTimeout(200);
+    await page.focus("#mobile-nav-panel a");
+    assert.equal(
+      await page.evaluate(() => Boolean(document.querySelector("#mobile-nav-panel")?.contains(document.activeElement))),
+      true,
+      "focus should be inside mobile nav panel before popstate",
+    );
     await page.goBack();
     await page.waitForTimeout(180);
     assert.equal(
       await page.evaluate(() => document.querySelector(".base-layout__header")?.hasAttribute("data-nav-open")),
       false,
       "browser Back must close mobile nav",
+    );
+    assert.equal(
+      await page.evaluate(() => document.activeElement?.matches("[data-nav-toggle]")),
+      true,
+      "browser Back (popstate) menu close must return focus sensibly to nav toggle",
     );
     await assertUnlockedAndCanScroll(page, "mobile nav after browser Back");
 
@@ -326,11 +348,26 @@ test("Scroll-lock E2E across all overlays in Chromium (touch + desktop)", async 
       assert.ok(afterWheelPanelTop > 0, `${label}: panel must scroll via wheel`);
       assert.equal(await getScrollY(page), 400, `${label}: background must not scroll while wheeling panel`);
 
-      // Touch drag further down inside panel AND past bottom boundary
-      await touchDrag(page, box.x + box.width / 2, box.y + box.height - 40, box.x + box.width / 2, box.y + 30);
-      await touchDrag(page, box.x + box.width / 2, box.y + box.height - 40, box.x + box.width / 2, box.y + 30);
+      // Reset panel scrollTop to 0 and verify touch drag (with slightly diagonal first move) strictly scrolls the panel
+      await page.evaluate(() => {
+        document.querySelector("#mobile-nav-panel").scrollTop = 0;
+      });
+      await touchDrag(
+        page,
+        box.x + box.width / 2,
+        box.y + box.height - 40,
+        box.x + box.width / 2,
+        box.y + 30,
+        10,
+        { initialDiagonalNudge: true },
+      );
       const afterTouchPanelTop = await page.evaluate(() => document.querySelector("#mobile-nav-panel").scrollTop);
-      assert.ok(afterTouchPanelTop >= afterWheelPanelTop, `${label}: panel must scroll via touch drag`);
+      assert.ok(afterTouchPanelTop > 0, `${label}: panel must scroll via touch drag (got scrollTop=${afterTouchPanelTop})`);
+      assert.equal(await getScrollY(page), 400, `${label}: background must not scroll while touch-dragging panel`);
+
+      // Drag further past bottom boundary -> background still stays locked at 400
+      await touchDrag(page, box.x + box.width / 2, box.y + box.height - 40, box.x + box.width / 2, box.y + 30);
+      await touchDrag(page, box.x + box.width / 2, box.y + box.height - 40, box.x + box.width / 2, box.y + 30);
       assert.equal(await getScrollY(page), 400, `${label}: background must not scroll when touch-dragging past panel bottom`);
 
       await page.keyboard.press("Escape");
@@ -367,6 +404,57 @@ test("Scroll-lock E2E across all overlays in Chromium (touch + desktop)", async 
       if (opts.hasTouch) {
         await touchDrag(page, 10, opts.viewport.height - 40, 10, opts.viewport.height - 300);
         assert.equal(await getScrollY(page), 500, `${label}: touch drag on search backdrop must not scroll background`);
+
+        // Touch scroll inside search results list (including slightly diagonal first move)
+        const listBox = await page.locator(".search-dialog__list").boundingBox();
+        const listMetrics = await page.evaluate(() => {
+          const l = document.querySelector(".search-dialog__list");
+          l.scrollTop = 0;
+          return { scrollH: l.scrollHeight, clientH: l.clientHeight };
+        });
+        assert.ok(listMetrics.scrollH > listMetrics.clientH, `${label}: search results list should overflow`);
+        await touchDrag(
+          page,
+          listBox.x + listBox.width / 2,
+          listBox.y + listBox.height - 30,
+          listBox.x + listBox.width / 2,
+          listBox.y + 30,
+          10,
+          { initialDiagonalNudge: true },
+        );
+        const searchListTouchTop = await page.evaluate(() => document.querySelector(".search-dialog__list").scrollTop);
+        assert.ok(
+          searchListTouchTop > 0,
+          `${label}: search results list must scroll via touch drag (got scrollTop=${searchListTouchTop})`,
+        );
+        assert.equal(await getScrollY(page), 500, `${label}: touch-scrolling search results must not move background`);
+
+        // Dragging past bottom boundary of search results must not chain to background
+        await page.evaluate(() => {
+          const l = document.querySelector(".search-dialog__list");
+          l.scrollTop = l.scrollHeight;
+        });
+        await touchDrag(
+          page,
+          listBox.x + listBox.width / 2,
+          listBox.y + listBox.height - 30,
+          listBox.x + listBox.width / 2,
+          listBox.y + 30,
+        );
+        assert.equal(await getScrollY(page), 500, `${label}: overscrolling search results must not scroll background`);
+
+        // Text input caret/selection touch drag is exempt from preventDefault
+        const inputDragPrevented = await page.evaluate(() => {
+          const input = document.querySelector(".search-field__input");
+          const start = new Event("touchstart", { bubbles: true, cancelable: true });
+          Object.defineProperty(start, "touches", { value: [{ clientX: 80, clientY: 40 }] });
+          input.dispatchEvent(start);
+          const move = new Event("touchmove", { bubbles: true, cancelable: true });
+          Object.defineProperty(move, "touches", { value: [{ clientX: 150, clientY: 40 }] });
+          input.dispatchEvent(move);
+          return move.defaultPrevented;
+        });
+        assert.equal(inputDragPrevented, false, `${label}: touchmove inside search text input must not be prevented`);
       }
 
       // Keyboard scroll keys from close button
@@ -458,6 +546,25 @@ test("Scroll-lock E2E across all overlays in Chromium (touch + desktop)", async 
         `${label}: results list must scroll via wheel`,
       );
       assert.equal(await getScrollY(page), 400, `${label}: background must not scroll`);
+
+      // Also verify touch drag scrolls search results strictly from scrollTop=0
+      await page.evaluate(() => {
+        document.querySelector(".search-dialog__list").scrollTop = 0;
+      });
+      await touchDrag(
+        page,
+        box.x + box.width / 2,
+        box.y + box.height - 20,
+        box.x + box.width / 2,
+        box.y + 16,
+        10,
+        { initialDiagonalNudge: true },
+      );
+      assert.ok(
+        (await page.evaluate(() => document.querySelector(".search-dialog__list").scrollTop)) > 0,
+        `${label}: results list must scroll via touch drag`,
+      );
+      assert.equal(await getScrollY(page), 400, `${label}: background must not scroll during touch drag`);
       await ctx.close();
     }
 
@@ -842,5 +949,346 @@ test("Scroll-lock E2E across all overlays in Chromium (touch + desktop)", async 
     await assertUnlockedAndCanScroll(page, "diagram after 200% text close");
 
     await ctx.close();
+  });
+
+  await t.test("6. Zoom is never blocked (computed touch-action, ctrl+wheel, multi-touch, visualViewport.scale > 1)", async () => {
+    const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+    const page = await ctx.newPage();
+    await page.goto(`${baseUrl}/`, { waitUntil: "networkidle" });
+    await scrollToY(page, 400);
+
+    // Mobile nav: check computed touch-action + ctrl+wheel + multi-touch + zoomed panning
+    await clickCenter(page, "[data-nav-toggle]");
+    await page.waitForSelector(".base-layout__header[data-nav-open]");
+    await page.waitForTimeout(180);
+
+    const navTouchActions = await page.evaluate(() => ({
+      panel: window.getComputedStyle(document.querySelector("#mobile-nav-panel")).touchAction,
+      scrim: window.getComputedStyle(document.querySelector(".base-layout__nav-scrim")).touchAction,
+    }));
+    assert.match(navTouchActions.panel, /pinch-zoom/, `nav panel touch-action must allow pinch-zoom (got '${navTouchActions.panel}')`);
+    assert.match(navTouchActions.panel, /pan-y/, `nav panel touch-action must allow pan-y (got '${navTouchActions.panel}')`);
+    assert.match(navTouchActions.scrim, /pinch-zoom/, `nav scrim touch-action must allow pinch-zoom (got '${navTouchActions.scrim}')`);
+    assert.notEqual(navTouchActions.scrim, "none", "nav scrim touch-action must not be none");
+
+    const zoomChecks = await page.evaluate(() => {
+      const scrim = document.querySelector(".base-layout__nav-scrim");
+      const regularWheel = new WheelEvent("wheel", { deltaY: 120, ctrlKey: false, bubbles: true, cancelable: true });
+      scrim.dispatchEvent(regularWheel);
+
+      const ctrlWheel = new WheelEvent("wheel", { deltaY: -60, ctrlKey: true, bubbles: true, cancelable: true });
+      scrim.dispatchEvent(ctrlWheel);
+
+      const pinchMove = new Event("touchmove", { bubbles: true, cancelable: true });
+      Object.defineProperty(pinchMove, "touches", {
+        value: [
+          { clientX: 120, clientY: 500 },
+          { clientX: 240, clientY: 620 },
+        ],
+      });
+      scrim.dispatchEvent(pinchMove);
+
+      // Simulate visualViewport.scale > 1 (pinch-zoomed page) -> single-finger pan must pass through
+      const origVV = window.visualViewport;
+      Object.defineProperty(window, "visualViewport", {
+        configurable: true,
+        value: { scale: 1.8, height: 470, width: 216 },
+      });
+      const start = new Event("touchstart", { bubbles: true, cancelable: true });
+      Object.defineProperty(start, "touches", { value: [{ clientX: 150, clientY: 600 }] });
+      scrim.dispatchEvent(start);
+      const zoomedMove = new Event("touchmove", { bubbles: true, cancelable: true });
+      Object.defineProperty(zoomedMove, "touches", { value: [{ clientX: 150, clientY: 500 }] });
+      scrim.dispatchEvent(zoomedMove);
+      Object.defineProperty(window, "visualViewport", { configurable: true, value: origVV });
+
+      return {
+        regularWheelPrevented: regularWheel.defaultPrevented,
+        ctrlWheelPrevented: ctrlWheel.defaultPrevented,
+        pinchMovePrevented: pinchMove.defaultPrevented,
+        zoomedMovePrevented: zoomedMove.defaultPrevented,
+      };
+    });
+    assert.equal(zoomChecks.regularWheelPrevented, true, "regular wheel on scrim must still be locked");
+    assert.equal(zoomChecks.ctrlWheelPrevented, false, "ctrl+wheel zoom on scrim must NEVER be blocked");
+    assert.equal(zoomChecks.pinchMovePrevented, false, "multi-touch pinch on scrim must NEVER be blocked");
+    assert.equal(zoomChecks.zoomedMovePrevented, false, "single-touch pan when visualViewport.scale > 1 must NEVER be blocked");
+
+    // Real CDP pinch gesture on mobile nav scrim must zoom visualViewport.scale > 1
+    const cdp = await ctx.newCDPSession(page);
+    await cdp.send("Input.synthesizePinchGesture", {
+      x: 195,
+      y: 650,
+      scaleFactor: 1.5,
+      relativeSpeed: 400,
+    });
+    await page.waitForTimeout(250);
+    const scaleAfterPinch = await page.evaluate(() => window.visualViewport?.scale ?? 1);
+    assert.ok(scaleAfterPinch > 1.05, `CDP pinch-to-zoom on nav scrim must zoom page (got scale=${scaleAfterPinch})`);
+    await cdp.detach();
+    await page.close();
+
+    // Fresh page (1x scale) for Search dialog & Photography metadata computed touch-action checks
+    const page2 = await ctx.newPage();
+    await page2.goto(`${baseUrl}/`, { waitUntil: "networkidle" });
+    await clickCenter(page2, "[data-search-open]");
+    await page2.waitForSelector(".search-dialog[open]");
+    await page2.fill(".search-field__input", "css");
+    await page2.waitForSelector(".search-dialog__list:not([hidden]) .search-option");
+    const searchListTouchAction = await page2.evaluate(
+      () => window.getComputedStyle(document.querySelector(".search-dialog__list")).touchAction,
+    );
+    assert.match(searchListTouchAction, /pinch-zoom/, `search list touch-action must allow pinch-zoom (got '${searchListTouchAction}')`);
+    assert.match(searchListTouchAction, /pan-y/, `search list touch-action must allow pan-y (got '${searchListTouchAction}')`);
+    await page2.keyboard.press("Escape");
+
+    // Photography metadata drawer & scrim computed touch-action
+    await page2.goto(`${baseUrl}/photography`, { waitUntil: "networkidle" });
+    await page2.evaluate(() => document.querySelector("[data-gallery-trigger]")?.click());
+    await page2.waitForSelector("[data-gallery-dialog][open]");
+    await page2.waitForTimeout(250);
+    await page2.click("[data-gallery-metadata-toggle]");
+    await page2.waitForSelector("[data-gallery-metadata].is-visible");
+    const metaTouchActions = await page2.evaluate(() => ({
+      panel: window.getComputedStyle(document.querySelector("[data-gallery-metadata]")).touchAction,
+      scrim: window.getComputedStyle(document.querySelector("[data-gallery-metadata-scrim]")).touchAction,
+    }));
+    assert.match(metaTouchActions.panel, /pinch-zoom/, `photo details touch-action must allow pinch-zoom (got '${metaTouchActions.panel}')`);
+    assert.match(metaTouchActions.panel, /pan-y/, `photo details touch-action must allow pan-y (got '${metaTouchActions.panel}')`);
+    assert.match(metaTouchActions.scrim, /pinch-zoom/, `photo details scrim touch-action must allow pinch-zoom (got '${metaTouchActions.scrim}')`);
+    assert.notEqual(metaTouchActions.scrim, "none", "photo details scrim touch-action must not be none");
+
+    await ctx.close();
+  });
+
+  await t.test("7. Rotation (viewport width change while overlay open) must not restore stale pixel scrollY", async () => {
+    const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+    const page = await ctx.newPage();
+    await page.goto(`${baseUrl}/`, { waitUntil: "networkidle" });
+
+    // Scroll near the bottom on portrait 390x844 so rotating to landscape 844x390 shrinks scrollHeight and clamps scrollY
+    const portraitTargetY = await page.evaluate(() =>
+      Math.max(0, document.documentElement.scrollHeight - window.innerHeight - 40),
+    );
+    assert.ok(portraitTargetY > 600, `Expected tall portrait page (got targetY=${portraitTargetY})`);
+    await scrollToY(page, portraitTargetY);
+    const yBeforeOpen = await getScrollY(page);
+
+    await clickCenter(page, "[data-search-open]");
+    await page.waitForSelector(".search-dialog[open]");
+
+    // Install scrollTo spy before rotating
+    await page.evaluate(() => {
+      window.__scrollToCalls = [];
+      const orig = window.scrollTo.bind(window);
+      window.scrollTo = (...args) => {
+        window.__scrollToCalls.push(args);
+        return orig(...args);
+      };
+    });
+
+    // Rotate portrait (390x844) -> landscape (844x390)
+    await page.setViewportSize({ width: 844, height: 390 });
+    await page.waitForTimeout(150);
+    const yAfterRotate = await getScrollY(page);
+    assert.notEqual(
+      yAfterRotate,
+      yBeforeOpen,
+      `Expected landscape reflow to shift/clamp scrollY (${yBeforeOpen} -> ${yAfterRotate})`,
+    );
+
+    // Close overlay: scrollLock must NOT call scrollTo to restore stale portrait scrollY
+    await page.keyboard.press("Escape");
+    await page.waitForTimeout(150);
+    const scrollToCalls = await page.evaluate(() => window.__scrollToCalls);
+    assert.equal(
+      scrollToCalls.length,
+      0,
+      `Closing after rotation must not call window.scrollTo with stale scrollY (calls: ${JSON.stringify(scrollToCalls)})`,
+    );
+    assert.equal(await getScrollY(page), yAfterRotate, "scrollY must remain at post-rotation position");
+    await assertUnlockedAndCanScroll(page, "search after rotation close");
+
+    await ctx.close();
+  });
+
+  await t.test("8. pageshow/bfcache on photography lightbox must not call history.back() and keeps viewer open & locked", async () => {
+    const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+    const page = await ctx.newPage();
+    await page.goto(`${baseUrl}/photography`, { waitUntil: "networkidle" });
+    await scrollToY(page, 500);
+
+    await page.evaluate(() => {
+      const t = [...document.querySelectorAll("[data-gallery-trigger]")].find((el) => {
+        const r = el.getBoundingClientRect();
+        return r.bottom > 140 && r.top < window.innerHeight - 40;
+      });
+      t?.click();
+    });
+    await page.waitForSelector("[data-gallery-dialog][open]");
+    await page.waitForTimeout(350);
+    const hashBefore = await page.evaluate(() => window.location.hash);
+    assert.ok(hashBefore.startsWith("#"), `Expected photo deep-link hash (got '${hashBefore}')`);
+
+    const bfcacheResult = await page.evaluate(() => {
+      let backCalls = 0;
+      let replaceCalls = 0;
+      const origBack = window.history.back.bind(window.history);
+      const origReplace = window.history.replaceState.bind(window.history);
+      window.history.back = (...args) => {
+        backCalls += 1;
+        return origBack(...args);
+      };
+      window.history.replaceState = (...args) => {
+        replaceCalls += 1;
+        return origReplace(...args);
+      };
+
+      window.dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true }));
+
+      window.history.back = origBack;
+      window.history.replaceState = origReplace;
+      return {
+        backCalls,
+        replaceCalls,
+        dialogOpen: Boolean(document.querySelector("[data-gallery-dialog]")?.hasAttribute("open")),
+        scrollLocked: document.documentElement.hasAttribute("data-scroll-locked"),
+        hashAfter: window.location.hash,
+      };
+    });
+
+    assert.equal(bfcacheResult.backCalls, 0, "pageshow/bfcache must NEVER call history.back()");
+    assert.equal(bfcacheResult.replaceCalls, 0, "pageshow/bfcache must not mutate history via replaceState");
+    assert.equal(bfcacheResult.dialogOpen, true, "photo viewer must remain open on bfcache pageshow");
+    assert.equal(bfcacheResult.scrollLocked, true, "scroll lock must remain active on bfcache pageshow");
+    assert.equal(bfcacheResult.hashAfter, hashBefore, "URL hash must remain untouched");
+
+    // Verify background is still scroll-locked after bfcache pageshow
+    await page.mouse.move(120, 24);
+    await page.mouse.wheel(0, 300);
+    await page.waitForTimeout(100);
+    assert.equal(await getScrollY(page), 500, "background must remain locked after bfcache pageshow");
+
+    // Normal close afterwards works and releases lock cleanly
+    await page.keyboard.press("Escape");
+    await page.waitForTimeout(200);
+    assert.equal(await page.locator("[data-gallery-dialog][open]").count(), 0, "Escape closes lightbox after pageshow");
+    await assertUnlockedAndCanScroll(page, "gallery after pageshow + Escape");
+
+    await ctx.close();
+  });
+
+  await t.test("9. Blog diagram theme uses site theme with no flash (pre-module load + ClientRouter swap)", async () => {
+    for (const [label, colorScheme, siteTheme, expectDark] of [
+      ["OS dark + site light", "dark", "light", false],
+      ["OS light + site dark", "light", "dark", true],
+    ]) {
+      const ctx = await browser.newContext({
+        viewport: { width: 390, height: 844 },
+        colorScheme,
+      });
+      await ctx.addInitScript((theme) => {
+        window.localStorage.setItem("rp-theme", theme);
+      }, siteTheme);
+      const page = await ctx.newPage();
+
+      // Pause deferred module scripts so we verify diagrams ALREADY match site theme BEFORE any ES module executes
+      let releaseModules;
+      const moduleGate = new Promise((res) => {
+        releaseModules = res;
+      });
+      await page.route("**/_astro/*.js", async (route) => {
+        await moduleGate;
+        await route.continue();
+      });
+
+      await page.goto(`${baseUrl}/blog/building-quality-gated-ai-code-review-loops`, {
+        waitUntil: "commit",
+      });
+      // Wait until the inline post-article script has parsed while all /_astro/*.js modules remain blocked
+      await page.waitForFunction(() => Boolean(document.querySelector(".post-end")));
+
+      const preModuleState = await page.evaluate(() => {
+        const theme = document.documentElement.getAttribute("data-theme");
+        const sources = [...document.querySelectorAll('.slug-prose picture source[srcset*=".dark."]')].map(
+          (s) => s.getAttribute("media"),
+        );
+        return { theme, sources };
+      });
+      assert.equal(preModuleState.theme, siteTheme, `${label}: data-theme must be '${siteTheme}'`);
+      assert.ok(preModuleState.sources.length >= 2, `${label}: expected at least 2 diagram dark sources`);
+      for (const media of preModuleState.sources) {
+        assert.equal(
+          media,
+          expectDark ? "all" : "not all",
+          `${label}: diagram source media must match site theme BEFORE deferred modules run (got '${media}')`,
+        );
+      }
+
+      releaseModules();
+      await page.waitForLoadState("networkidle");
+
+      const currentSrcs = await page.evaluate(() =>
+        [...document.querySelectorAll(".slug-prose picture img")].map((img) => img.currentSrc),
+      );
+      for (const src of currentSrcs) {
+        assert.equal(
+          src.includes(".dark."),
+          expectDark,
+          `${label}: diagram img.currentSrc must match site theme (got '${src}')`,
+        );
+      }
+
+      // Also verify opening the diagram lightbox uses the site theme SVG
+      const trigger = page.locator("[data-diagram-zoom-trigger]").first();
+      await trigger.scrollIntoViewIfNeeded();
+      await trigger.click();
+      await page.waitForSelector("[data-diagram-lightbox][open]");
+      const lightboxSrc = await page.evaluate(
+        () => document.querySelector("[data-diagram-lightbox-img]")?.getAttribute("src") ?? "",
+      );
+      assert.equal(
+        lightboxSrc.includes(".dark."),
+        expectDark,
+        `${label}: zoomed diagram lightbox src must match site theme (got '${lightboxSrc}')`,
+      );
+      await page.keyboard.press("Escape");
+
+      await ctx.close();
+    }
+
+    // ClientRouter swap from /blog -> post with OS dark + site light: diagram matches site theme immediately on swap
+    {
+      const ctx = await browser.newContext({
+        viewport: { width: 390, height: 844 },
+        colorScheme: "dark",
+      });
+      await ctx.addInitScript(() => {
+        window.localStorage.setItem("rp-theme", "light");
+      });
+      const page = await ctx.newPage();
+      await page.goto(`${baseUrl}/blog`, { waitUntil: "networkidle" });
+      await page.evaluate(() => {
+        window.__swapDiagramMedia = null;
+        document.addEventListener(
+          "astro:after-swap",
+          () => {
+            window.__swapDiagramMedia = [
+              ...document.querySelectorAll('.slug-prose picture source[srcset*=".dark."]'),
+            ].map((s) => s.getAttribute("media"));
+          },
+          { once: true },
+        );
+      });
+      await page.click('a[href="/blog/building-quality-gated-ai-code-review-loops"]');
+      await page.waitForURL(/building-quality-gated-ai-code-review-loops/);
+      await page.waitForTimeout(250);
+      const swapMedia = await page.evaluate(() => window.__swapDiagramMedia);
+      assert.ok(Array.isArray(swapMedia) && swapMedia.length >= 2, "Expected diagram sources on ClientRouter swap");
+      for (const media of swapMedia) {
+        assert.equal(media, "not all", `ClientRouter swap must sync diagram media before paint (got '${media}')`);
+      }
+      await ctx.close();
+    }
   });
 });

@@ -218,3 +218,260 @@ test("shared scrollLock core logic: ref-counted tokens, touch/wheel/keyboard gua
   assert.equal(lock.isLocked(), false);
   assert.equal(scrollCalls.length, countBefore, "releaseAll({ restoreScroll: false }) must not fight navigation scroll");
 });
+
+test("overlay CSS touch-action never blocks pinch-zoom (uses pan-y pinch-zoom / pinch-zoom)", async () => {
+  const files = [
+    "src/layouts/BaseLayout/BaseLayout.scss",
+    "src/components/search/_dialog.scss",
+    "src/pages/photography/_photography.lightbox.metadata.scss",
+    "src/pages/photography/_photography.lightbox.shell.scss",
+    "src/pages/blog/_slug.scss",
+  ];
+  for (const relPath of files) {
+    const css = await readFile(join(rootDir, relPath), "utf8");
+    assert.doesNotMatch(
+      css,
+      /touch-action:\s*(?:pan-y|none)\s*;/,
+      `${relPath} must allow pinch-zoom (use 'pan-y pinch-zoom' or 'pinch-zoom', not bare 'pan-y' or 'none')`,
+    );
+  }
+});
+
+test("scrollLock never blocks zoom (ctrl+wheel, multi-touch, visualViewport.scale > 1), handles touch axis & text inputs, and skips stale scrollY after rotation", async () => {
+  const { createScrollLockManager } = await import("../src/utils/layout/scrollLock.client.ts");
+
+  const makeStyle = () => {
+    const map = new Map();
+    return {
+      get overflow() { return map.get("overflow") ?? ""; },
+      set overflow(v) { map.set("overflow", v); },
+      get overscrollBehavior() { return map.get("overscroll-behavior") ?? ""; },
+      set overscrollBehavior(v) { map.set("overscroll-behavior", v); },
+      get paddingInlineEnd() { return map.get("padding-inline-end") ?? ""; },
+      set paddingInlineEnd(v) { map.set("padding-inline-end", v); },
+      setProperty(k, v) { map.set(k, v); },
+      getPropertyValue(k) { return map.get(k) ?? ""; },
+      removeProperty(k) { map.delete(k); },
+    };
+  };
+
+  const attrs = new Set();
+  const docTarget = new EventTarget();
+  const winTarget = new EventTarget();
+  const docEl = {
+    style: makeStyle(),
+    clientWidth: 390,
+    setAttribute(k) { attrs.add(k); },
+    removeAttribute(k) { attrs.delete(k); },
+    hasAttribute(k) { return attrs.has(k); },
+  };
+  const body = { style: makeStyle() };
+  let scrollX = 0;
+  let scrollY = 500;
+  let innerWidth = 390;
+  let viewportScale = 1;
+  const scrollCalls = [];
+
+  const win = Object.assign(winTarget, {
+    visualViewport: {
+      get scale() { return viewportScale; },
+    },
+    scrollTo(opts) {
+      scrollCalls.push(opts);
+      if (typeof opts === "object") {
+        scrollX = opts.left ?? scrollX;
+        scrollY = opts.top ?? scrollY;
+      }
+    },
+    getComputedStyle(el) {
+      return el._computedStyle ?? { overflowY: "visible", overflowX: "visible" };
+    },
+  });
+  Object.defineProperties(win, {
+    innerWidth: { get: () => innerWidth, set: (v) => { innerWidth = v; }, configurable: true },
+    scrollX: { get: () => scrollX, configurable: true },
+    scrollY: { get: () => scrollY, configurable: true },
+  });
+
+  const doc = Object.assign(docTarget, {
+    documentElement: docEl,
+    body,
+    activeElement: null,
+  });
+
+  const makeEl = ({
+    tagName = "DIV",
+    type = undefined,
+    parentElement = null,
+    scrollTop = 0,
+    scrollHeight = 100,
+    clientHeight = 100,
+    scrollLeft = 0,
+    scrollWidth = 100,
+    clientWidth = 100,
+    overflowY = "visible",
+    overflowX = "visible",
+    isContentEditable = false,
+  } = {}) => {
+    const el = {
+      tagName,
+      type,
+      parentElement,
+      scrollTop,
+      scrollHeight,
+      clientHeight,
+      scrollLeft,
+      scrollWidth,
+      clientWidth,
+      isContentEditable,
+      _computedStyle: { overflowY, overflowX },
+      getAttribute(name) {
+        return name === "type" ? (type ?? null) : null;
+      },
+      contains(node) {
+        let cur = node;
+        while (cur) {
+          if (cur === el) return true;
+          cur = cur.parentElement;
+        }
+        return false;
+      },
+      closest() { return null; },
+    };
+    return el;
+  };
+
+  const lock = createScrollLockManager({ doc, win });
+  const overlay = makeEl();
+  const nonScrollChild = makeEl({ parentElement: overlay });
+  const textInput = makeEl({ tagName: "INPUT", type: "text", parentElement: overlay });
+  const verticalList = makeEl({
+    parentElement: overlay,
+    overflowY: "auto",
+    scrollTop: 50,
+    scrollHeight: 500,
+    clientHeight: 200,
+  });
+
+  const dispatchTouch = (type, target, touches) => {
+    const ev = new Event(type, { cancelable: true });
+    Object.defineProperty(ev, "target", { value: target });
+    ev.touches = touches;
+    doc.dispatchEvent(ev);
+    return ev;
+  };
+
+  const dispatchWheel = (target, { deltaX = 0, deltaY = 0, ctrlKey = false } = {}) => {
+    const ev = new Event("wheel", { cancelable: true });
+    Object.defineProperty(ev, "target", { value: target });
+    ev.deltaX = deltaX;
+    ev.deltaY = deltaY;
+    ev.ctrlKey = ctrlKey;
+    doc.dispatchEvent(ev);
+    return ev;
+  };
+
+  lock.acquire("test", { root: overlay });
+
+  // 1a. Ctrl+wheel (trackpad pinch-to-zoom / browser zoom) is never blocked
+  const ctrlWheel = dispatchWheel(nonScrollChild, { deltaY: -40, ctrlKey: true });
+  assert.equal(ctrlWheel.defaultPrevented, false, "ctrlKey wheel zoom must never be prevented");
+
+  // 1b. Multi-touch is never blocked
+  const pinchMove = dispatchTouch("touchmove", nonScrollChild, [
+    { clientX: 100, clientY: 200 },
+    { clientX: 200, clientY: 300 },
+  ]);
+  assert.equal(pinchMove.defaultPrevented, false, "multi-touch touchmove must never be prevented");
+
+  // 1c. When visualViewport.scale > 1, single-finger panning is never blocked
+  viewportScale = 1.5;
+  dispatchTouch("touchstart", nonScrollChild, [{ clientX: 100, clientY: 300 }]);
+  const zoomedPan = dispatchTouch("touchmove", nonScrollChild, [{ clientX: 100, clientY: 220 }]);
+  assert.equal(zoomedPan.defaultPrevented, false, "touchmove while visualViewport.scale > 1 must never be prevented");
+  viewportScale = 1;
+
+  // 2a. Zero movement is ignored (must not preventDefault)
+  dispatchTouch("touchstart", verticalList, [{ clientX: 100, clientY: 300 }]);
+  const zeroMove = dispatchTouch("touchmove", verticalList, [{ clientX: 100, clientY: 300 }]);
+  assert.equal(zeroMove.defaultPrevented, false, "zero-movement touchmove must be ignored");
+
+  // 2b. Slightly diagonal first move below threshold still scrolls vertical list once vertical intent dominates
+  dispatchTouch("touchstart", verticalList, [{ clientX: 100, clientY: 300 }]);
+  const firstDiag = dispatchTouch("touchmove", verticalList, [{ clientX: 103, clientY: 298 }]);
+  assert.equal(firstDiag.defaultPrevented, false, "sub-threshold slightly diagonal first move must not cancel scroll");
+  const commitVert = dispatchTouch("touchmove", verticalList, [{ clientX: 104, clientY: 288 }]);
+  assert.equal(commitVert.defaultPrevented, false, "vertical move after slight diagonal start must commit y-axis and scroll");
+  // Once axis is locked to y, a later horizontal drift step must keep using y-axis (not flip to x and cancel)
+  const driftAfterLock = dispatchTouch("touchmove", verticalList, [{ clientX: 112, clientY: 286 }]);
+  assert.equal(driftAfterLock.defaultPrevented, false, "horizontal drift after y-axis lock must stay on y-axis");
+  dispatchTouch("touchend", verticalList, []);
+
+  // 2c. Text input caret/selection drag is exempt
+  dispatchTouch("touchstart", textInput, [{ clientX: 80, clientY: 50 }]);
+  const inputDrag = dispatchTouch("touchmove", textInput, [{ clientX: 140, clientY: 50 }]);
+  assert.equal(inputDrag.defaultPrevented, false, "touchmove on text input must be exempt for caret/selection drag");
+  dispatchTouch("touchend", textInput, []);
+
+  // 4. Rotation (viewport width change while locked) must NOT restore stale pixel scrollY
+  scrollY = 320;
+  innerWidth = 844;
+  const callsBeforeRotateRelease = scrollCalls.length;
+  lock.release("test");
+  assert.equal(
+    scrollCalls.length,
+    callsBeforeRotateRelease,
+    "releasing lock after viewport width changed (rotation) must not call scrollTo with stale pixel scrollY",
+  );
+  assert.equal(scrollY, 320, "scrollY must remain at post-rotation position");
+
+  // 3. preserveOnPageShow keeps lock active across bfcache pageshow restore while releasing non-preserved locks
+  innerWidth = 390;
+  scrollY = 500;
+  lock.acquire("menu", { root: overlay });
+  lock.acquire("photo", { root: overlay, preserveOnPageShow: true });
+  lock.handlePageShow();
+  assert.equal(lock.isLocked(), true, "preserveOnPageShow lock must stay active on bfcache pageshow");
+  lock.release("photo");
+  assert.equal(lock.isLocked(), false, "releasing preserved lock unlocks when non-preserved locks were cleared on pageshow");
+});
+
+test("pageshow/bfcache in photographyLightbox does not call history.back() and blog diagrams sync theme inline before deferred module", async () => {
+  const [galleryLightbox, blogSlug, baseLayoutAstro, postEnhance] = await Promise.all([
+    readFile(join(rootDir, "src/utils/photography/photographyLightbox.client.ts"), "utf8"),
+    readFile(join(rootDir, "src/pages/blog/[...slug].astro"), "utf8"),
+    readFile(join(rootDir, "src/layouts/BaseLayout/BaseLayout.astro"), "utf8"),
+    readFile(join(rootDir, "src/utils/blog/postEnhance.client.ts"), "utf8"),
+  ]);
+
+  assert.match(
+    galleryLightbox,
+    /preserveOnPageShow:\s*true/,
+    "photographyLightbox must preserve its scroll lock across bfcache pageshow",
+  );
+  assert.doesNotMatch(
+    galleryLightbox,
+    /addEventListener\(\s*["']pageshow["'][\s\S]{0,220}closeInstant\(\)/,
+    "photographyLightbox pageshow must not call closeInstant() (which triggers history.back())",
+  );
+  assert.match(
+    blogSlug,
+    /<script\s+is:inline\s+data-astro-rerun>[\s\S]*?source\[srcset\*="\.dark\."\]/,
+    "blog/[...slug].astro must sync diagram theme synchronously inline before first paint",
+  );
+  assert.match(
+    baseLayoutAstro,
+    /source\[srcset\*="\.dark\."\]/,
+    "BaseLayout.astro must sync diagram theme sources",
+  );
+  assert.match(
+    baseLayoutAstro,
+    /astro:before-swap[\s\S]*?syncDiagramSources\(event\.newDocument/,
+    "BaseLayout.astro must sync diagram theme on astro:before-swap to avoid ClientRouter flash",
+  );
+  assert.doesNotMatch(
+    postEnhance,
+    /\(isDark\s*&&\s*darkSource\?\.getAttribute\("srcset"\)\)\s*\|\|\s*img\.currentSrc/,
+    "openDiagram must not fall back to a stale dark currentSrc when site theme is light",
+  );
+});

@@ -3,6 +3,8 @@ export interface ScrollLockOptions {
   root?: HTMLElement | null;
   /** Optional selector whose native touch/wheel gestures must pass through untouched (e.g. ".pswp"). */
   allowNativeTouchSelector?: string;
+  /** Keep this lock active across bfcache pageshow restores (default: false). */
+  preserveOnPageShow?: boolean;
 }
 
 export interface ScrollUnlockOptions {
@@ -13,6 +15,7 @@ export interface ScrollUnlockOptions {
 interface LockEntry {
   root: HTMLElement | null;
   allowNativeTouchSelector: string | null;
+  preserveOnPageShow: boolean;
 }
 
 interface StyleSnapshot {
@@ -42,15 +45,59 @@ const SCROLL_KEYS = new Set([
 
 const VERTICAL_KEYS = new Set([" ", "Spacebar", "PageUp", "PageDown", "Home", "End", "ArrowUp", "ArrowDown"]);
 const HORIZONTAL_KEYS = new Set(["ArrowLeft", "ArrowRight"]);
+const TOUCH_AXIS_THRESHOLD_PX = 6;
+
+const NON_TEXT_INPUT_TYPES = new Set([
+  "button",
+  "checkbox",
+  "color",
+  "file",
+  "hidden",
+  "image",
+  "radio",
+  "reset",
+  "submit",
+]);
 
 const isScrollableOverflow = (value: string): boolean =>
   value === "auto" || value === "scroll" || value === "overlay";
+
+const asElement = (target: EventTarget | null): Element | null => {
+  if (!target || typeof target !== "object") return null;
+  if ("nodeType" in target && (target as Node).nodeType === 3) {
+    return (target as Node).parentElement;
+  }
+  return target as Element;
+};
 
 const isEditableElement = (el: Element | null): boolean => {
   if (!el) return false;
   const tag = el.tagName?.toUpperCase();
   if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return true;
   return Boolean((el as HTMLElement).isContentEditable);
+};
+
+const isTextInputElement = (el: Element | null): boolean => {
+  if (!el) return false;
+  const tag = el.tagName?.toUpperCase();
+  if (tag === "TEXTAREA") return true;
+  if (tag === "INPUT") {
+    const type = (
+      (typeof el.getAttribute === "function" ? el.getAttribute("type") : null) ??
+      (el as HTMLInputElement).type ??
+      "text"
+    ).toLowerCase();
+    return !NON_TEXT_INPUT_TYPES.has(type);
+  }
+  if ((el as HTMLElement).isContentEditable) return true;
+  return (
+    typeof el.closest === "function" &&
+    Boolean(
+      el.closest(
+        'textarea, [contenteditable=""], [contenteditable="true"], [contenteditable="plaintext-only"]',
+      ),
+    )
+  );
 };
 
 const isButtonLike = (el: Element | null): boolean => {
@@ -70,9 +117,14 @@ export function createScrollLockManager(env?: Partial<ScrollLockEnv>) {
   let snapshot: StyleSnapshot | null = null;
   let savedScrollX = 0;
   let savedScrollY = 0;
+  let savedViewportWidth = 0;
   let sessionController: AbortController | null = null;
+  let hasTouchStart = false;
+  let touchStartX = 0;
+  let touchStartY = 0;
   let lastTouchX = 0;
   let lastTouchY = 0;
+  let lockedTouchAxis: "x" | "y" | null = null;
 
   const matchesAllowedNativeGesture = (target: Element | null): boolean => {
     if (!target || typeof target.closest !== "function") return false;
@@ -162,31 +214,92 @@ export function createScrollLockManager(env?: Partial<ScrollLockEnv>) {
       (event: Event) => {
         const touchEvent = event as TouchEvent;
         if (touchEvent.touches?.length === 1) {
-          lastTouchX = touchEvent.touches[0].clientX;
-          lastTouchY = touchEvent.touches[0].clientY;
+          const touch = touchEvent.touches[0];
+          hasTouchStart = true;
+          touchStartX = touch.clientX;
+          touchStartY = touch.clientY;
+          lastTouchX = touch.clientX;
+          lastTouchY = touch.clientY;
+          lockedTouchAxis = null;
+        } else {
+          hasTouchStart = false;
+          lockedTouchAxis = null;
         }
       },
       { passive: true, capture: true, signal },
     );
 
+    const resetTouchTracking = (event: Event) => {
+      const touchEvent = event as TouchEvent;
+      if (!touchEvent.touches || touchEvent.touches.length === 0) {
+        hasTouchStart = false;
+        lockedTouchAxis = null;
+      } else if (touchEvent.touches.length === 1) {
+        const touch = touchEvent.touches[0];
+        hasTouchStart = true;
+        touchStartX = touch.clientX;
+        touchStartY = touch.clientY;
+        lastTouchX = touch.clientX;
+        lastTouchY = touch.clientY;
+        lockedTouchAxis = null;
+      } else {
+        hasTouchStart = false;
+        lockedTouchAxis = null;
+      }
+    };
+
+    doc.addEventListener("touchend", resetTouchTracking, {
+      passive: true,
+      capture: true,
+      signal,
+    });
+    doc.addEventListener("touchcancel", resetTouchTracking, {
+      passive: true,
+      capture: true,
+      signal,
+    });
+
     doc.addEventListener(
       "touchmove",
       (event: Event) => {
         const touchEvent = event as TouchEvent;
+        // Never block multi-touch pinch-zoom or panning while zoomed in.
         if (touchEvent.touches && touchEvent.touches.length > 1) {
+          lockedTouchAxis = null;
           return;
         }
-        const target = touchEvent.target as Element | null;
-        if (matchesAllowedNativeGesture(target)) {
+        const viewportScale = win.visualViewport?.scale;
+        if (typeof viewportScale === "number" && viewportScale > 1) {
+          return;
+        }
+
+        const target = asElement(touchEvent.target);
+        if (matchesAllowedNativeGesture(target) || isTextInputElement(target)) {
           return;
         }
 
         const touch = touchEvent.touches?.[0];
-        const moveX = touch ? lastTouchX - touch.clientX : 0;
-        const moveY = touch ? lastTouchY - touch.clientY : 0;
-        if (touch) {
+        if (!touch) {
+          return;
+        }
+
+        if (!hasTouchStart) {
+          hasTouchStart = true;
+          touchStartX = touch.clientX;
+          touchStartY = touch.clientY;
           lastTouchX = touch.clientX;
           lastTouchY = touch.clientY;
+          lockedTouchAxis = null;
+          return;
+        }
+
+        const moveX = lastTouchX - touch.clientX;
+        const moveY = lastTouchY - touch.clientY;
+        lastTouchX = touch.clientX;
+        lastTouchY = touch.clientY;
+
+        if (moveX === 0 && moveY === 0) {
+          return;
         }
 
         const root = findActiveRootFor(target);
@@ -196,10 +309,24 @@ export function createScrollLockManager(env?: Partial<ScrollLockEnv>) {
           return;
         }
 
-        // Dominant axis check so diagonal drags do not leak into the background.
-        const useY = Math.abs(moveY) >= Math.abs(moveX);
-        const dx = useY ? 0 : moveX;
-        const dy = useY ? moveY : 0;
+        const totalX = touchStartX - touch.clientX;
+        const totalY = touchStartY - touch.clientY;
+        let justLocked = false;
+
+        if (lockedTouchAxis === null) {
+          if (Math.hypot(totalX, totalY) < TOUCH_AXIS_THRESHOLD_PX) {
+            return;
+          }
+          lockedTouchAxis = Math.abs(totalY) >= Math.abs(totalX) ? "y" : "x";
+          justLocked = true;
+        }
+
+        const dx = lockedTouchAxis === "x" ? (justLocked ? totalX : moveX) : 0;
+        const dy = lockedTouchAxis === "y" ? (justLocked ? totalY : moveY) : 0;
+
+        if (dx === 0 && dy === 0) {
+          return;
+        }
 
         if (!canAncestorsScroll(ancestors, dx, dy, win)) {
           touchEvent.preventDefault();
@@ -212,7 +339,12 @@ export function createScrollLockManager(env?: Partial<ScrollLockEnv>) {
       "wheel",
       (event: Event) => {
         const wheelEvent = event as WheelEvent;
-        const target = wheelEvent.target as Element | null;
+        // Never block browser Ctrl+wheel zoom or trackpad pinch-to-zoom.
+        if (wheelEvent.ctrlKey) {
+          return;
+        }
+
+        const target = asElement(wheelEvent.target);
         if (matchesAllowedNativeGesture(target)) {
           return;
         }
@@ -283,6 +415,7 @@ export function createScrollLockManager(env?: Partial<ScrollLockEnv>) {
 
     savedScrollX = win.scrollX;
     savedScrollY = win.scrollY;
+    savedViewportWidth = win.innerWidth;
     snapshot = {
       htmlOverflow: html.style.getPropertyValue("overflow"),
       htmlOverscroll: html.style.getPropertyValue("overscroll-behavior"),
@@ -312,6 +445,8 @@ export function createScrollLockManager(env?: Partial<ScrollLockEnv>) {
   const removeLock = (doc: Document, win: Window, restoreScroll: boolean) => {
     sessionController?.abort();
     sessionController = null;
+    hasTouchStart = false;
+    lockedTouchAxis = null;
 
     const html = doc.documentElement;
     const body = doc.body;
@@ -330,7 +465,13 @@ export function createScrollLockManager(env?: Partial<ScrollLockEnv>) {
     }
     snapshot = null;
 
-    if (restoreScroll && (win.scrollX !== savedScrollX || win.scrollY !== savedScrollY)) {
+    // Never restore a stale pixel scrollY after viewport width changed (e.g. rotation).
+    const viewportWidthChanged = win.innerWidth !== savedViewportWidth;
+    if (
+      restoreScroll &&
+      !viewportWidthChanged &&
+      (win.scrollX !== savedScrollX || win.scrollY !== savedScrollY)
+    ) {
       win.scrollTo({ left: savedScrollX, top: savedScrollY, behavior: "instant" });
     }
   };
@@ -344,6 +485,7 @@ export function createScrollLockManager(env?: Partial<ScrollLockEnv>) {
     locks.set(id, {
       root: options.root ?? null,
       allowNativeTouchSelector: options.allowNativeTouchSelector ?? null,
+      preserveOnPageShow: Boolean(options.preserveOnPageShow),
     });
 
     if (wasEmpty) {
@@ -376,9 +518,25 @@ export function createScrollLockManager(env?: Partial<ScrollLockEnv>) {
     }
   };
 
+  const handlePageShow = () => {
+    const hadLocks = locks.size > 0;
+    for (const [id, entry] of locks) {
+      if (!entry.preserveOnPageShow) {
+        locks.delete(id);
+      }
+    }
+    if (locks.size === 0 && (hadLocks || sessionController)) {
+      const doc = getDoc();
+      const win = getWin();
+      if (doc && win) {
+        removeLock(doc, win, false);
+      }
+    }
+  };
+
   const isLocked = () => locks.size > 0;
 
-  return { acquire, release, releaseAll, isLocked };
+  return { acquire, release, releaseAll, handlePageShow, isLocked };
 }
 
 const sharedLock = createScrollLockManager();
@@ -396,7 +554,7 @@ const ensureGlobalCleanup = () => {
 
   window.addEventListener("pageshow", (event) => {
     if (event.persisted) {
-      sharedLock.releaseAll({ restoreScroll: false });
+      sharedLock.handlePageShow();
     }
   });
 };

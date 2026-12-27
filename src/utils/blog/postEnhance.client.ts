@@ -29,6 +29,25 @@ function initBlogPostEnhance(): (() => void) | undefined {
   const controller = new AbortController();
   const { signal } = controller;
 
+  /* Mobile tap-to-zoom for diagrams: enhances each <picture> inside prose with
+     a 44px button shown on narrow viewports, opening the shared native <dialog>. */
+  const dialog = document.querySelector<HTMLDialogElement>("[data-diagram-lightbox]");
+  const dialogImg = dialog?.querySelector<HTMLImageElement>("[data-diagram-lightbox-img]");
+  const dialogTitle = dialog?.querySelector<HTMLElement>("[data-diagram-lightbox-title]");
+  const dialogBody = dialog?.querySelector<HTMLElement>(".diagram-lightbox__body");
+  const closeBtn = dialog?.querySelector<HTMLButtonElement>("[data-diagram-lightbox-close]");
+  let activePicture: HTMLPictureElement | null = null;
+  let lastTrigger: HTMLElement | null = null;
+  let navigating = false;
+
+  const resolveDiagramSrc = (pic: HTMLPictureElement, img: HTMLImageElement): string => {
+    const isDark = document.documentElement.getAttribute("data-theme") === "dark";
+    const darkSource = pic.querySelector('source[srcset*=".dark."]');
+    return isDark
+      ? (darkSource?.getAttribute("srcset") || img.getAttribute("src") || img.src)
+      : (img.getAttribute("src") || img.src);
+  };
+
   /* Sync diagram <picture><source> with visitor-selected data-theme so light/dark
      toggling switches diagrams immediately instead of waiting on OS color scheme. */
   const pictures = Array.from(prose.querySelectorAll<HTMLPictureElement>("picture"));
@@ -40,6 +59,12 @@ function initBlogPostEnhance(): (() => void) | undefined {
         darkSource.setAttribute("media", isDark ? "all" : "not all");
       }
     });
+    if (dialog?.open && activePicture && dialogImg) {
+      const activeImg = activePicture.querySelector("img");
+      if (activeImg) {
+        dialogImg.src = resolveDiagramSrc(activePicture, activeImg);
+      }
+    }
   };
 
   if (pictures.length > 0) {
@@ -51,16 +76,6 @@ function initBlogPostEnhance(): (() => void) | undefined {
     });
     signal.addEventListener("abort", () => themeObserver.disconnect(), { once: true });
   }
-
-  /* Mobile tap-to-zoom for diagrams: enhances each <picture> inside prose with
-     a 44px button shown on narrow viewports, opening the shared native <dialog>. */
-  const dialog = document.querySelector<HTMLDialogElement>("[data-diagram-lightbox]");
-  const dialogImg = dialog?.querySelector<HTMLImageElement>("[data-diagram-lightbox-img]");
-  const dialogTitle = dialog?.querySelector<HTMLElement>("[data-diagram-lightbox-title]");
-  const dialogBody = dialog?.querySelector<HTMLElement>(".diagram-lightbox__body");
-  const closeBtn = dialog?.querySelector<HTMLButtonElement>("[data-diagram-lightbox-close]");
-  let lastTrigger: HTMLElement | null = null;
-  let navigating = false;
 
   const syncBodyScrollable = () => {
     if (!dialog?.open || !dialogBody) return;
@@ -88,10 +103,8 @@ function initBlogPostEnhance(): (() => void) | undefined {
     if (!dialog || !dialogImg) return;
     const img = pic.querySelector("img");
     if (!img) return;
-    const isDark = document.documentElement.getAttribute("data-theme") === "dark";
-    const darkSource = pic.querySelector('source[srcset*=".dark."]');
-    const src = (isDark && darkSource?.getAttribute("srcset")) || img.currentSrc || img.src;
-    dialogImg.src = src;
+    activePicture = pic;
+    dialogImg.src = resolveDiagramSrc(pic, img);
     dialogImg.alt = img.alt || "Diagram";
     if (dialogTitle) {
       const shortLabel = (img.alt || "Diagram").split(":")[0].trim();
@@ -178,6 +191,7 @@ function initBlogPostEnhance(): (() => void) | undefined {
           }
         }
         navigating = false;
+        activePicture = null;
         lastTrigger = null;
       },
       { signal },

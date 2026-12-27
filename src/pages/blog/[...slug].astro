@@ -128,6 +128,16 @@ const blogPosting = buildBlogPosting({
       <article class="slug-prose" data-pagefind-body>
         {renderedHtml ? <Fragment set:html={renderedHtml} /> : <Content />}
       </article>
+      <script is:inline data-astro-rerun>
+        (() => {
+          const isDark = document.documentElement.getAttribute("data-theme") === "dark";
+          document
+            .querySelectorAll('.slug-prose picture source[srcset*=".dark."]')
+            .forEach((source) => {
+              source.setAttribute("media", isDark ? "all" : "not all");
+            });
+        })();
+      </script>
 
       <nav class="post-end" aria-label="Back to notes">
         <a class="all-notes-link" href="/blog">
