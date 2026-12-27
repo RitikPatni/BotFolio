@@ -33,7 +33,7 @@ test("resume guard catches +91 with or without separators and other synthetic ph
 
 test("resume guard allows clean resume copy", () => {
   const clean =
-    "Senior frontend engineer with 8 years across B2B SaaS, fintech, and real estate. " +
+    "Senior frontend engineer with 8+ years across B2B SaaS, fintech, and real estate. " +
     "2026 – Present, Hyderabad, India. PWA for hybrid learning platforms. 100–200 to 1–2.";
   assert.deepEqual(findResumeGuardViolations(clean), []);
 });

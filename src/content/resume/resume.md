@@ -74,4 +74,4 @@ projects:
   - "[Front-End-Web-Development-Resources](https://github.com/RitikPatni/Front-End-Web-Development-Resources): creator; 5.1k+ GitHub stars, 700+ forks, 100+ contributors."
 ---
 
-Senior frontend engineer with 8 years across B2B SaaS, fintech, and real estate, focused on React and TypeScript design systems and large framework migrations (JavaScript to TypeScript, Angular to Next.js). Creator of a 5.1k+ star open-source frontend resources index.
+Senior frontend engineer with 8+ years across B2B SaaS, fintech, and real estate, focused on React and TypeScript design systems and large framework migrations (JavaScript to TypeScript, Angular to Next.js). Creator of a 5.1k+ star open-source frontend resources index.

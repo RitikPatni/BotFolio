@@ -137,6 +137,12 @@ test("/resume renders approved Flow 5 layout, updated copy, email_off wrapper, a
   // Approved Flow 5 copy edits
   assert.ok(
     mainText.includes(
+      "Senior frontend engineer with 8+ years across B2B SaaS, fintech, and real estate",
+    ),
+    "/resume summary must read '8+ years'",
+  );
+  assert.ok(
+    mainText.includes(
       "noise cleanup helped cut daily unique Sentry issues from 100–200 to 1–2.",
     ),
     "/resume ASBL bullet must use approved 'helped cut' wording",
@@ -185,6 +191,12 @@ test("committed resume PDF is one A4 page with approved updated copy and clean h
   const pdfText = execFileSync("pdftotext", [pdfPath, "-"], { encoding: "utf8" }).replace(
     /\s+/g,
     " ",
+  );
+  assert.ok(
+    pdfText.includes(
+      "Senior frontend engineer with 8+ years across B2B SaaS, fintech, and real estate",
+    ),
+    "Resume PDF summary must read '8+ years'",
   );
   assert.ok(
     pdfText.includes("noise cleanup helped cut daily unique Sentry issues from 100–200 to 1–2."),
