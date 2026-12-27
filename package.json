@@ -36,6 +36,7 @@
     "gallery:validate:ci": "node scripts/validate-gallery.mjs --ci",
     "gallery:hook:install": "node scripts/install-gallery-hook.mjs",
     "standard-site:generate": "node scripts/standard-site-publish.mjs",
+    "postqa:site": "node --test scripts/gallery-close-right.test.mjs",
     "prepare": "node scripts/install-gallery-hook.mjs"
   },
   "dependencies": {

@@ -369,16 +369,6 @@ test("Gallery and lightbox press transforms are gated behind prefers-reduced-mot
     /\.photography__lightbox\s+:where\(a,button,\[tabindex\]\):focus-visible/,
     "Lightbox must draw a focus ring on focusable scrollable caption regions",
   );
-  assert.match(
-    allCss,
-    /@media\s*\((?:max-width:\s*47\.99rem|width\s*<=\s*47\.99rem)\)\{(?:[^{}]|\{[^{}]*\})*\.photography__lightbox-actions\{[^}]*inline-size:100%/,
-    "B5: Mobile lightbox actions row must span full topbar width",
-  );
-  assert.match(
-    allCss,
-    /@media\s*\((?:max-width:\s*47\.99rem|width\s*<=\s*47\.99rem)\)\{(?:[^{}]|\{[^{}]*\})*\.photography__lightbox-close\{[^}]*margin-inline-start:auto/,
-    "B5: Mobile lightbox Close button must sit at the inline-end of its row",
-  );
 });
 
 test("gallery client clears failed request timers, wires PhotoSwipe with real dimensions, and isolates PhotoSwipe bundle to /photography", async () => {
