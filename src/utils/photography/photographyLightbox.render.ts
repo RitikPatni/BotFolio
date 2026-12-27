@@ -4,8 +4,6 @@ import type {
   GalleryLightboxMetadata,
 } from "./photographyLightbox.types";
 
-const LIGHTBOX_SIZES = "92vw";
-
 export type LightboxRenderState = {
   activeIndex: number;
   activeTag: string | null;
@@ -15,29 +13,21 @@ type RenderContext = {
   images: GalleryDialogImage[];
   elements: GalleryElements;
   state: LightboxRenderState;
-  onImageState?: (state: "loading" | "loaded" | "error") => void;
-  onNavigate?: (index: number, options?: { instant?: boolean }) => void;
+  onNavigate: (index: number) => void;
 };
 
 export function createLightboxRenderer({
   images,
   elements,
   state,
-  onImageState,
   onNavigate,
 }: RenderContext) {
   const {
-    imageElement,
-    placeholderElement,
-    frameElement,
     counterElement,
     hashElement,
     titleElement,
     captionMetaElement,
-    loadingElement,
-    errorElement,
     errorNextButton,
-    closeButton,
     metadataListElement,
     tagsSectionElement,
     tagListElement,
@@ -84,24 +74,6 @@ export function createLightboxRenderer({
     );
   };
 
-  const preloaded = new Set<number>();
-  const preloadNeighbors = (index: number) => {
-    for (const offset of [-1, 1]) {
-      const neighborIndex = index + offset;
-      if (neighborIndex < 0 || neighborIndex >= images.length) continue;
-      if (preloaded.has(neighborIndex)) continue;
-      const neighbor = images[neighborIndex];
-      if (!neighbor) continue;
-
-      preloaded.add(neighborIndex);
-      const preload = new Image();
-      preload.decoding = "async";
-      preload.sizes = LIGHTBOX_SIZES;
-      preload.srcset = neighbor.srcSet;
-      preload.src = neighbor.src;
-    }
-  };
-
   const renderRelated = (image: GalleryDialogImage, tag: string | null) => {
     const related = tag
       ? images
@@ -138,9 +110,7 @@ export function createLightboxRenderer({
       img.loading = "lazy";
 
       button.append(img);
-      button.addEventListener("click", () => {
-        (onNavigate ?? ((idx) => renderImage(idx)))(item.index, { instant: true });
-      });
+      button.addEventListener("click", () => onNavigate(item.index));
       relatedGridElement.append(button);
     }
   };
@@ -171,40 +141,11 @@ export function createLightboxRenderer({
     }
   };
 
-  let currentRequest: symbol | undefined;
-
-  const setNavBounds = (index: number) => {
-    const atStart = index <= 0;
-    const atEnd = index >= images.length - 1;
-    previousButton.setAttribute("aria-disabled", String(atStart));
-    nextButton.setAttribute("aria-disabled", String(atEnd));
-    errorNextButton.hidden = atEnd;
-  };
-
-  const renderImage = (
-    index: number,
-    options: { instant?: boolean; forceReload?: boolean; previewSrc?: string } = {},
-  ) => {
+  const renderChrome = (index: number) => {
     const image = images[index];
     if (!image) return;
 
     state.activeIndex = index;
-    const requestToken = Symbol("gallery-image-request");
-    currentRequest = requestToken;
-
-    placeholderElement.hidden = true;
-    placeholderElement.classList.remove("is-visible");
-    placeholderElement.removeAttribute("src");
-    if (!errorElement.hidden && errorElement.contains(document.activeElement)) {
-      closeButton.focus({ preventScroll: true });
-    }
-    errorElement.hidden = true;
-
-    frameElement.style.setProperty("--lb-image-width", `${image.width}px`);
-    frameElement.style.setProperty("--lb-image-ratio", `${image.width / image.height}`);
-
-    /* Update text chrome immediately so counter, hash, title, and bounds stay
-       in sync on rapid taps or keyboard stepping. */
     counterElement.textContent = `${index + 1} / ${images.length}`;
     hashElement.textContent = `#${image.slug}`;
     titleElement.textContent = image.title;
@@ -217,77 +158,13 @@ export function createLightboxRenderer({
         : null;
     renderRelated(image, activeTag);
     renderTags(image);
-    setNavBounds(index);
 
-    const swapIn = () => {
-      if (currentRequest !== requestToken) return;
-      loadingElement.hidden = true;
-      errorElement.hidden = true;
-      imageElement.classList.remove("is-swapping");
-      if (imageElement.classList.contains("is-instant")) {
-        /* Flush opacity: 1 while transition: none holds so keyboard steps stay 0ms. */
-        void window.getComputedStyle(imageElement).opacity;
-        imageElement.classList.remove("is-instant");
-      }
-      preloadNeighbors(index);
-    };
-
-    onImageState?.("loading");
-    imageElement.classList.toggle("is-instant", Boolean(options.instant));
-    placeholderElement.classList.toggle("is-instant", Boolean(options.instant));
-    imageElement.classList.add("is-swapping");
-
-    const srcUrl = options.forceReload
-      ? `${image.src}${image.src.includes("?") ? "&" : "?"}retry=${Date.now()}`
-      : image.src;
-    imageElement.sizes = LIGHTBOX_SIZES;
-    imageElement.srcset = options.forceReload ? "" : image.srcSet;
-    imageElement.src = srcUrl;
-    imageElement.width = image.width;
-    imageElement.height = image.height;
-    imageElement.alt = image.alt;
-
-    if (!options.forceReload && imageElement.complete && imageElement.naturalWidth > 0) {
-      swapIn();
-      onImageState?.("loaded");
-      return;
-    }
-
-    placeholderElement.width = image.width;
-    placeholderElement.height = image.height;
-    placeholderElement.src = options.previewSrc || image.thumbSrc;
-    placeholderElement.hidden = false;
-    placeholderElement.classList.add("is-visible");
-    loadingElement.hidden = Boolean(options.previewSrc);
-
-    const onReady = (event: Event) => {
-      imageElement.removeEventListener("load", onReady);
-      imageElement.removeEventListener("error", onReady);
-      if (currentRequest !== requestToken) return;
-
-      placeholderElement.classList.remove("is-visible");
-      if (placeholderElement.classList.contains("is-instant")) {
-        void window.getComputedStyle(placeholderElement).opacity;
-        placeholderElement.hidden = true;
-        placeholderElement.classList.remove("is-instant");
-      }
-      loadingElement.hidden = true;
-
-      if (event.type === "error") {
-        placeholderElement.hidden = true;
-        imageElement.classList.add("is-swapping");
-        errorElement.hidden = false;
-        onImageState?.("error");
-        return;
-      }
-
-      swapIn();
-      onImageState?.("loaded");
-    };
-
-    imageElement.addEventListener("load", onReady);
-    imageElement.addEventListener("error", onReady);
+    const atStart = index <= 0;
+    const atEnd = index >= images.length - 1;
+    previousButton.setAttribute("aria-disabled", String(atStart));
+    nextButton.setAttribute("aria-disabled", String(atEnd));
+    errorNextButton.hidden = atEnd;
   };
 
-  return { renderImage };
+  return { renderChrome };
 }

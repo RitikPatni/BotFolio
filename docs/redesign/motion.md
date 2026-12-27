@@ -2,7 +2,7 @@
 
 **Scope:** Motion specification for every transition and interaction in section 6 of the approved redesign spec (26 Dec 2026).
 **Direction:** Direction B (approved 24 Dec 2026): page content glides softly while the header and footer stay anchored.
-**Stack constraints:** Keep Astro `ClientRouter` (existing scripts depend on it). No animation library. Animate `transform` and `opacity` only for movement and visibility.
+**Stack constraints:** Keep Astro `ClientRouter` (existing scripts depend on it). A library is welcome where it makes things better or more maintainable; the gallery viewer uses PhotoSwipe v5 (`photoswipe`, picked by owner on 27 Dec 2026 12:37 IST), loaded only on `/photography`. Animate `transform` and `opacity` only for movement and visibility.
 
 **Skills applied:** `emil-animations`, `css-animations`, `animation-performance`, `animation-accessibility`.
 
@@ -92,18 +92,19 @@ Status labels follow the approved spec: **approved** and **shipped, keep** value
 - **Keyboard behaviour:** Instant open on `Ctrl+K` / `Cmd+K` with immediate focus in the search input; instant ArrowUp/ArrowDown selection; instant `Escape` close restoring focus to the triggering element.
 - **Unsupported browser fallback:** If `<dialog>.showModal()` or the dialog module fails to load, fall back to full navigation to `/search` (already wired in `SearchShortcut.astro`).
 
-### 6. Gallery tile to lightbox (proposed, owner phone demo)
-- **Spec status:** **Proposed** ("about 300ms zoom, instant close fallback").
+### 6. Gallery tile to lightbox (PhotoSwipe v5)
+- **Spec status:** **Approved** (owner picked PhotoSwipe v5 on 27 Dec 2026 12:37 IST): a library is welcome where it makes things better or more maintainable; PhotoSwipe v5 (`photoswipe`) drives the `/photography` lightbox and is loaded only on `/photography`.
 - **Trigger:** Pointer tap or click on a photo tile on `/photography` opening the native `<dialog>` lightbox.
 - **Duration:**
-  - Open: `280ms` (**proposed**) FLIP zoom from the tapped thumbnail's bounding box to the lightbox image's resting box, paired with a `280ms` backdrop opacity fade (`0 -> 1`). Lightbox chrome (top bar and caption) fades in via `opacity` over `140ms` after a `120ms` delay (**proposed**) so attention stays on the photo.
-  - Close (same photo, source tile visible in viewport, not zoomed in): `200ms` (**proposed**, ~28% faster exit) reverse FLIP zoom back to the source tile with a `200ms` backdrop opacity fade (`1 -> 0`).
-  - Close fallback (user stepped to another photo whose tile is off-screen, image is zoomed/panned, or closed by keyboard/Escape): `0ms` **instant close fallback** (**proposed**).
-- **Easing:** `--ease-sheet` (`cubic-bezier(0.32, 0.72, 0, 1)`, **proposed**) for the image FLIP transform and backdrop fade; `--ease-out` (`cubic-bezier(0.22, 1, 0.36, 1)`, **proposed**) for chrome opacity.
-- **Properties:** `transform` (`translate3d` + `scale` via Web Animations API on the lightbox image; never `width`, `height`, `top`, or `left`) and `opacity` on `::backdrop` and chrome. No animation of `backdrop-filter` blur radius. Cancel any running animation immediately if the user closes or swipes mid-open.
-- **Reduced motion:** Instant (`0ms`) open and close; no FLIP zoom, no backdrop fade.
+  - Open: `280ms` zoom from the tapped thumbnail's bounding box to the lightbox image's resting box, paired with a `280ms` backdrop opacity fade (`0 -> 1`).
+  - Close (source tile visible in viewport, not zoomed in): `200ms` (~28% faster exit) reverse zoom back to the active photo's tile with a `200ms` backdrop opacity fade (`1 -> 0`).
+  - Close fallback (source tile off-screen): `200ms` opacity fade-out (`1 -> 0`).
+  - Instant close (`0ms`): image is zoomed/panned, slide is in an error state, closed by keyboard/`Escape`, or `prefers-reduced-motion: reduce` is active.
+- **Easing:** `--ease-sheet` (`cubic-bezier(0.32, 0.72, 0, 1)`) for PhotoSwipe open/close zoom and fade.
+- **Properties:** `transform` (`translate3d` + `scale`; never `width`, `height`, `top`, or `left`) and `opacity` on the lightbox root/backdrop and chrome. No animation of `backdrop-filter` blur radius. Cancel any running animation immediately if the user closes or swipes mid-open.
+- **Reduced motion:** Instant (`0ms`) open, close, and zoom; no zoom/fade animation, and swipe release snaps without spring coasting.
 - **Keyboard behaviour:** Instant (`0ms`) open on `Enter`/`Space`, instant prev/next photo switch on `ArrowLeft`/`ArrowRight`, instant close on `Escape` returning focus to the current photo's tile. Focus remains trapped inside `<dialog>` while open.
-- **Unsupported browser fallback:** If `Element.prototype.animate` is unavailable or source/target rects cannot be measured cleanly, open and close instantaneously (`0ms`). Deep-linked URLs (`#photo-...`) open directly in resting state on initial page load with `0ms` animation.
+- **Unsupported browser fallback:** If source/target rects cannot be measured cleanly, PhotoSwipe falls back cleanly without layout jump; deep-linked URLs (`#photo-...`) open directly in resting state on initial page load with `0ms` animation.
 
 ### 7. Hover and press (proposed, owner phone demo)
 - **Spec status:** **Proposed** ("150ms or less").
@@ -138,7 +139,7 @@ Before merging slices that use the two **proposed** rows, ship a private preview
 
 | Row | Proposed settings to demo | What to check on phone |
 | --- | --- | --- |
-| **Gallery tile to lightbox** (Slice 5) | `280ms` FLIP zoom + backdrop fade (`cubic-bezier(0.32, 0.72, 0, 1)`), chrome opacity `140ms` after `120ms`; `200ms` reverse close when source tile is on-screen; `0ms` instant close fallback otherwise | Zoom feels crisp and natural at 60/120Hz; no dropped frames or flash on high-res photos; rapid open/close or swipe interrupts cleanly; closing after swiping to an off-screen photo closes cleanly without jumping |
+| **Gallery tile to lightbox** (Slice 5, PhotoSwipe v5) | `280ms` zoom + backdrop fade (`cubic-bezier(0.32, 0.72, 0, 1)`); `200ms` reverse zoom when source tile is on-screen; `200ms` opacity fade-out when source tile is off-screen; `0ms` instant close when zoomed/panned, on keyboard/`Escape`, or under reduced motion | Zoom feels crisp and natural at 60/120Hz; no dropped frames or flash on high-res photos; rapid open/close or swipe interrupts cleanly; closing after swiping to an off-screen photo fades cleanly without jumping |
 | **Hover and press** (Slice 1+) | `120ms` `scale(0.97)` on `:active` for buttons/pills/toggles (`cubic-bezier(0.22, 1, 0.36, 1)`); `150ms` hover (`ease`) gated to `(hover: hover) and (pointer: fine)` | Tapping links, cards, and gallery tiles leaves zero sticky hover states on iOS Safari; button press feels subtle and physical without bouncing; inline text links stay calm |
 
 ## Verification gate for moving slices
