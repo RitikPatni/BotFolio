@@ -8,10 +8,11 @@ import {
   buildWebPage,
   serializeJsonLd,
 } from "../src/utils/structuredData.ts";
-import { NOW_PAGE, formatNowUpdated } from "../src/data/now.ts";
-import { AI_PAGE, formatAiUpdated } from "../src/data/ai.ts";
+import { NOW_PAGE } from "../src/data/now.ts";
+import { AI_PAGE } from "../src/data/ai.ts";
 import { COLOPHON_PAGE } from "../src/data/colophon.ts";
 import { SOCIALS_PAGE, SOCIALS_ROWS, buildSocialsRows } from "../src/data/socials.ts";
+import { formatUpdatedDate } from "../src/utils/date.ts";
 
 const SITE = "https://ritikpatni.me";
 const PERSON_ID = `${SITE}/#person`;
@@ -177,25 +178,25 @@ test("buildWebPage omits dateModified when not provided", () => {
   assert.equal("dateModified" in data, false);
 });
 
-test("formatNowUpdated formats valid YYYY-MM and YYYY-MM-DD dates in UTC and rejects invalid values", () => {
+test("formatUpdatedDate formats valid YYYY-MM-DD dates in UTC as 'Updated DD Mon YYYY' and rejects invalid values", () => {
   assert.match(NOW_PAGE.updatedAt, /^\d{4}-\d{2}-\d{2}$/);
-  assert.equal(formatNowUpdated(NOW_PAGE.updatedAt), "Updated December 2026");
-  assert.equal(formatNowUpdated("2026-12"), "Updated December 2026");
-  assert.equal(formatNowUpdated("2027-01-15"), "Updated January 2027");
-  assert.throws(() => formatNowUpdated("2026-13"));
-  assert.throws(() => formatNowUpdated("2026-02-30"));
-  assert.throws(() => formatNowUpdated("December 2026"));
+  assert.equal(formatUpdatedDate(NOW_PAGE.updatedAt), "Updated 22 Dec 2026");
+  assert.equal(formatUpdatedDate("2027-01-15"), "Updated 15 Jan 2027");
+  assert.throws(() => formatUpdatedDate("2026-12"));
+  assert.throws(() => formatUpdatedDate("2026-13-01"));
+  assert.throws(() => formatUpdatedDate("2026-02-30"));
+  assert.throws(() => formatUpdatedDate("December 2026"));
 });
 
-test("/now keeps same-tab links free of noopener noreferrer and consumes shared --font-devanagari token", () => {
+test("/now keeps same-tab links free of noopener noreferrer and consumes shared --font-deva token", () => {
   const nowAstro = readFileSync("src/pages/now/index.astro", "utf8");
-  const nowScss = readFileSync("src/pages/now/_now.scss", "utf8");
+  const smallPagesScss = readFileSync("src/styles/_small-pages.scss", "utf8");
   const tokensScss = readFileSync("src/styles/v2-tokens.scss", "utf8");
 
   assert.doesNotMatch(nowAstro, /rel=["'][^"']*(?:noopener|noreferrer)/);
-  assert.match(tokensScss, /--font-devanagari:/);
-  assert.doesNotMatch(nowScss, /--font-devanagari:/);
-  assert.match(nowScss, /var\(--font-devanagari\)/);
+  assert.match(tokensScss, /--font-deva:/);
+  assert.doesNotMatch(smallPagesScss, /--font-deva:/);
+  assert.match(smallPagesScss, /var\(--font-deva\)/);
 });
 
 test("buildWebPage produces a schema.org WebPage for /ai tied to the site and Person", () => {
@@ -226,26 +227,19 @@ test("buildWebPage produces a schema.org WebPage for /ai tied to the site and Pe
   });
 });
 
-test("formatAiUpdated formats valid YYYY-MM and YYYY-MM-DD dates in UTC and rejects invalid values", () => {
-  assert.match(AI_PAGE.updatedAt, /^\d{4}-\d{2}-\d{2}$/);
-  assert.equal(formatAiUpdated(AI_PAGE.updatedAt), "Updated December 2026");
-  assert.equal(formatAiUpdated("2026-12"), "Updated December 2026");
-  assert.equal(formatAiUpdated("2027-01-15"), "Updated January 2027");
-  assert.throws(() => formatAiUpdated("2026-13"));
-  assert.throws(() => formatAiUpdated("2026-02-30"));
-  assert.throws(() => formatAiUpdated("December 2026"));
-});
-
-test("/ai stays wired across /about, sitemap, llms.txt, and CSS constraints", () => {
+test("/ai reuses formatUpdatedDate and stays wired across /about, sitemap, llms.txt, and shared small-page styles", () => {
   const aiAstro = readFileSync("src/pages/ai/index.astro", "utf8");
-  const aiScss = readFileSync("src/pages/ai/_ai.scss", "utf8");
+  const smallPagesScss = readFileSync("src/styles/_small-pages.scss", "utf8");
   const aboutAstro = readFileSync("src/pages/about/index.astro", "utf8");
   const sitemapTs = readFileSync("src/pages/sitemap.xml.ts", "utf8");
   const llmsTxt = readFileSync("public/llms.txt", "utf8");
 
+  assert.match(AI_PAGE.updatedAt, /^\d{4}-\d{2}-\d{2}$/);
+  assert.equal(formatUpdatedDate(AI_PAGE.updatedAt), "Updated 22 Dec 2026");
   assert.doesNotMatch(JSON.stringify(AI_PAGE), /\u2014/);
+  assert.match(aiAstro, /formatUpdatedDate/);
   assert.match(aiAstro, /path="\/ai"/);
-  assert.match(aiScss, /max-inline-size:\s*52ch/);
+  assert.match(smallPagesScss, /max-inline-size:\s*62ch/);
   assert.match(aboutAstro, /href:\s*"\/ai"/);
   assert.match(sitemapTs, /"\/ai"/);
   assert.match(llmsTxt, /https:\/\/ritikpatni\.me\/ai\b/);
@@ -279,21 +273,21 @@ test("buildWebPage produces a schema.org WebPage for /colophon tied to the site 
   });
 });
 
-test("/colophon reuses formatNowUpdated and stays wired across /about, /ai, sitemap, llms.txt, and CSS constraints", () => {
+test("/colophon reuses formatUpdatedDate and stays wired across /about, /ai, sitemap, llms.txt, and shared small-page styles", () => {
   const colophonAstro = readFileSync("src/pages/colophon/index.astro", "utf8");
-  const colophonScss = readFileSync("src/pages/colophon/_colophon.scss", "utf8");
+  const smallPagesScss = readFileSync("src/styles/_small-pages.scss", "utf8");
   const aboutAstro = readFileSync("src/pages/about/index.astro", "utf8");
   const aboutScss = readFileSync("src/pages/about/_about.scss", "utf8");
   const sitemapTs = readFileSync("src/pages/sitemap.xml.ts", "utf8");
   const llmsTxt = readFileSync("public/llms.txt", "utf8");
 
   assert.match(COLOPHON_PAGE.updatedAt, /^\d{4}-\d{2}-\d{2}$/);
-  assert.equal(formatNowUpdated(COLOPHON_PAGE.updatedAt), "Updated December 2026");
+  assert.equal(formatUpdatedDate(COLOPHON_PAGE.updatedAt), "Updated 22 Dec 2026");
   assert.doesNotMatch(JSON.stringify(COLOPHON_PAGE), /\u2014/);
-  assert.match(colophonAstro, /formatNowUpdated/);
+  assert.match(colophonAstro, /formatUpdatedDate/);
   assert.match(colophonAstro, /path="\/colophon"/);
-  assert.match(colophonScss, /max-inline-size:\s*52ch/);
-  assert.match(colophonScss, /hit-target-44/);
+  assert.match(smallPagesScss, /max-inline-size:\s*62ch/);
+  assert.match(smallPagesScss, /\.sp-inline-link\b/);
   assert.match(aboutAstro, /href:\s*"\/colophon"/);
   assert.match(aboutScss, /\.about-site/);
   assert.match(sitemapTs, /"\/colophon"/);
@@ -333,10 +327,10 @@ test("buildWebPage produces a schema.org WebPage for /socials without dateModifi
   assert.equal("dateModified" in data, false);
 });
 
-test("/socials derives rows from SITE_CONFIG.socials and stays wired across /about, sitemap, llms.txt, and CSS constraints", () => {
+test("/socials derives rows from SITE_CONFIG.socials (mapping Goodreads to /library) and stays wired across /about, sitemap, llms.txt, and shared small-page styles", () => {
   const socialsData = readFileSync("src/data/socials.ts", "utf8");
   const socialsAstro = readFileSync("src/pages/socials/index.astro", "utf8");
-  const socialsScss = readFileSync("src/pages/socials/_socials.scss", "utf8");
+  const smallPagesScss = readFileSync("src/styles/_small-pages.scss", "utf8");
   const aboutAstro = readFileSync("src/pages/about/index.astro", "utf8");
   const aboutScss = readFileSync("src/pages/about/_about.scss", "utf8");
   const sitemapTs = readFileSync("src/pages/sitemap.xml.ts", "utf8");
@@ -345,12 +339,21 @@ test("/socials derives rows from SITE_CONFIG.socials and stays wired across /abo
   assert.equal(SOCIALS_ROWS.length, SITE_CONFIG.socials.length);
   assert.deepEqual(
     SOCIALS_ROWS.map(({ href, icon }) => ({ href, icon })),
-    SITE_CONFIG.socials.map(({ href, icon }) => ({ href, icon })),
+    SITE_CONFIG.socials.map(({ href, icon }) => ({
+      href: icon === "goodreads" ? "/library" : href,
+      icon,
+    })),
   );
   assert.equal(SOCIALS_ROWS[0].label, "Email");
   assert.equal(SOCIALS_ROWS[0].detail, SITE_CONFIG.socials[0].label);
   assert.equal(SOCIALS_ROWS[0].isEmail, true);
-  assert.doesNotMatch(JSON.stringify({ SOCIALS_PAGE, SOCIALS_ROWS }), /\u2014|readwise/i);
+  assert.equal(SOCIALS_ROWS[0].isInternal, true);
+  const libraryRow = SOCIALS_ROWS.find((row) => row.icon === "goodreads");
+  assert.ok(libraryRow);
+  assert.equal(libraryRow.label, "Library");
+  assert.equal(libraryRow.href, "/library");
+  assert.equal(libraryRow.isInternal, true);
+  assert.doesNotMatch(JSON.stringify({ SOCIALS_PAGE, SOCIALS_ROWS }), /\u2014|readwise|goodreads\.com/i);
   assert.doesNotMatch(socialsData, /https?:\/\/|mailto:/);
   assert.throws(() =>
     buildSocialsRows([
@@ -361,10 +364,8 @@ test("/socials derives rows from SITE_CONFIG.socials and stays wired across /abo
   assert.match(socialsAstro, /path="\/socials"/);
   assert.match(socialsAstro, /<!--email_off-->/);
   assert.match(socialsAstro, /<!--\/email_off-->/);
-  assert.match(socialsScss, /inline-size:\s*min\(0\.9375rem,\s*18px\)/);
-  assert.match(socialsScss, /hit-target-44/);
-  assert.match(socialsScss, /outline:\s*2px solid var\(--accent\)/);
-  assert.match(socialsScss, /outline-offset:\s*2px/);
+  assert.match(smallPagesScss, /\.sp-row-arrow\b/);
+  assert.match(smallPagesScss, /\.sp-inline-link\b/);
   assert.match(aboutAstro, /href:\s*"\/socials"/);
   assert.match(aboutScss, /@container \(max-width:\s*22\.5em\)/);
   assert.match(sitemapTs, /"\/socials"/);
