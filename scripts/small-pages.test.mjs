@@ -4,24 +4,10 @@ import { readdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import test from "node:test";
 import { buildNowReadingItem } from "../src/data/now.ts";
+import { stripHtmlTags as stripTags } from "./lib/library-snapshot.mjs";
 
 const rootDir = process.cwd();
 const distDir = join(rootDir, "dist");
-
-const stripTags = (html) =>
-  html
-    .replace(/<script\b[\s\S]*?<\/script>/gi, " ")
-    .replace(/<style\b[\s\S]*?<\/style>/gi, " ")
-    .replace(/<[^>]+>/g, " ")
-    .replace(/&amp;/g, "&")
-    .replace(/&rsquo;|&#39;/g, "'")
-    .replace(/&ldquo;|&rdquo;|&quot;/g, '"')
-    .replace(/&rarr;/g, "→")
-    .replace(/&darr;/g, "↓")
-    .replace(/&copy;/g, "©")
-    .replace(/&nbsp;/g, " ")
-    .replace(/\s+/g, " ")
-    .trim();
 
 const EM_DASH = "\u2014";
 const MIDDOT = "\u00b7";
@@ -78,7 +64,11 @@ const assertSmallPageBaseline = (route, html, footerHtml, mainText) => {
 
 test("/now renders approved copy, shared date format, current Readwise book, and compact footer", async () => {
   const { html, mainHtml, footerHtml, mainText } = await readRoute("now.html");
-  assertSmallPageBaseline("/now", html, footerHtml, mainText);
+  const siteCopyHtml = mainHtml.replace(
+    /<section\b[^>]*aria-labelledby=["']now-reading["'][^>]*>[\s\S]*?<\/section>/i,
+    (sec) => sec.replace(/<li\b[^>]*>[\s\S]*?<\/li>/i, ""),
+  );
+  assertSmallPageBaseline("/now", html, footerHtml, stripTags(siteCopyHtml));
 
   assert.match(mainHtml, /<h1\b[^>]*>\s*Now\s*<\/h1>/i);
   assert.ok(

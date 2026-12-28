@@ -1,334 +1,174 @@
 /**
- * Strict validation and safe cover-fetching helpers for untrusted
- * library-snapshot.json inputs consumed by GitHub Actions and library-refresh.
+ * Strict validation, streaming cover-fetch, and HTML text helpers for library automation.
  */
 
-export const MAX_SNAPSHOT_BYTES = 1024 * 1024; // 1 MiB
+export const MAX_SNAPSHOT_BYTES = 1024 * 1024;
 export const MAX_BOOKS = 2000;
-export const DEFAULT_MAX_FINISHED_DROP = 5;
-export const MAX_COVER_BYTES = 10 * 1024 * 1024; // 10 MiB
-
+export const MAX_COVER_BYTES = 10 * 1024 * 1024;
+export const MAX_SNAPSHOT_AGE_DAYS = 14;
 export const ALLOWED_COVER_HOSTS = new Set([
-  "bookwise.com",
-  "www.bookwise.com",
-  "readwise.io",
-  "dfzgmkfntut7m.cloudfront.net",
-  "d34adp677peecb.cloudfront.net",
-  "i.gr-assets.com",
-  "m.media-amazon.com",
-  "images-na.ssl-images-amazon.com",
-  "covers.openlibrary.org",
+  "bookwise.com", "www.bookwise.com", "readwise.io", "dfzgmkfntut7m.cloudfront.net",
+  "d34adp677peecb.cloudfront.net", "i.gr-assets.com", "m.media-amazon.com",
+  "images-na.ssl-images-amazon.com", "covers.openlibrary.org",
 ]);
-
-const TOP_LEVEL_ALLOWED_KEYS = new Set(["exported", "books"]);
-
 export const BOOK_EXACT_KEYS = [
-  "author",
-  "cover_url",
-  "finished_reading_at",
-  "format",
-  "isbn",
-  "pages",
-  "progress",
-  "rating",
-  "started_reading_at",
-  "status",
-  "title",
+  "author", "cover_url", "finished_reading_at", "format", "isbn",
+  "pages", "progress", "rating", "started_reading_at", "status", "title",
 ];
 
-const CONTROL_CHAR_RE = /[\x00-\x1f\x7f]/;
-const ISO_DATE_ONLY_RE = /^\d{4}-\d{2}-\d{2}$/;
+const CTRL_RE = /[\x00-\x1f\x7f]/;
+const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 const ISBN_RE = /^[0-9Xx-]{10,20}$/;
+const ENTITIES = {
+  apos: "'", rsquo: "'", lsquo: "'", quot: '"', ldquo: '"', rdquo: '"',
+  lt: "<", gt: ">", rarr: "→", larr: "←", darr: "↓", copy: "©",
+  nbsp: " ", mdash: "—", ndash: "–", middot: "·", amp: "&",
+};
+const isPlain = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
+const inRange = (v, lo, hi, int = false) =>
+  typeof v === "number" && Number.isFinite(v) && (!int || Number.isInteger(v)) && v >= lo && v <= hi;
 
-function isPlainObject(value) {
-  return value !== null && typeof value === "object" && !Array.isArray(value);
+export function stripHtmlTags(html, { stripWbr = false } = {}) {
+  let s = html.replace(/<script\b[\s\S]*?<\/script>/gi, " ").replace(/<style\b[\s\S]*?<\/style>/gi, " ");
+  if (stripWbr) s = s.replace(/<wbr\s*\/?>/gi, "");
+  return s.replace(/<[^>]+>/g, " ")
+    .replace(/&#x([0-9a-f]+);|&#(\d+);|&(apos|rsquo|lsquo|quot|ldquo|rdquo|lt|gt|rarr|larr|darr|copy|nbsp|mdash|ndash|middot|amp);/gi,
+      (_, hex, dec, name) => hex ? String.fromCodePoint(parseInt(hex, 16)) : dec ? String.fromCodePoint(parseInt(dec, 10)) : ENTITIES[name.toLowerCase()])
+    .replace(/\s+/g, " ").trim();
 }
 
 export function isAllowedCoverUrl(value) {
-  if (typeof value !== "string" || value.length === 0 || value.length > 1024) {
-    return false;
-  }
-  if (CONTROL_CHAR_RE.test(value) || value.endsWith("/none-none")) {
-    return false;
-  }
+  if (typeof value !== "string" || !value || value.length > 1024 || CTRL_RE.test(value) || value.endsWith("/none-none")) return false;
   try {
-    const parsed = new URL(value);
-    if (parsed.protocol !== "https:") return false;
-    if (parsed.username || parsed.password || parsed.port) return false;
-    return ALLOWED_COVER_HOSTS.has(parsed.hostname.toLowerCase());
-  } catch {
-    return false;
-  }
+    const u = new URL(value);
+    return u.protocol === "https:" && !u.username && !u.password && !u.port && ALLOWED_COVER_HOSTS.has(u.hostname.toLowerCase());
+  } catch { return false; }
 }
 
-function assertIsoDateOnly(value, label) {
-  if (typeof value !== "string" || !ISO_DATE_ONLY_RE.test(value)) {
-    throw new Error(`${label} must be a YYYY-MM-DD date string`);
-  }
+function assertIsoDate(value, label) {
+  if (typeof value !== "string" || !ISO_DATE_RE.test(value)) throw new Error(`${label} must be YYYY-MM-DD`);
   const [y, m, d] = value.split("-").map(Number);
   const dt = new Date(Date.UTC(y, m - 1, d));
-  if (dt.getUTCFullYear() !== y || dt.getUTCMonth() + 1 !== m || dt.getUTCDate() !== d) {
-    throw new Error(`${label} is not a valid calendar date`);
+  if (dt.getUTCFullYear() !== y || dt.getUTCMonth() + 1 !== m || dt.getUTCDate() !== d) throw new Error(`${label} invalid date`);
+}
+
+function assertStr(value, label, maxLen, required = false) {
+  if (value === null) { if (required) throw new Error(`${label} is required`); return; }
+  if (typeof value !== "string" || (required && !value.trim()) || value.length > maxLen || CTRL_RE.test(value)) {
+    throw new Error(`${label} invalid string (max ${maxLen})`);
   }
 }
 
-function assertNullableIsoDateTime(value, label, { required = false } = {}) {
-  if (value === null) {
-    if (required) throw new Error(`${label} is required`);
-    return;
-  }
-  if (typeof value !== "string" || value.length === 0 || value.length > 64) {
-    throw new Error(`${label} must be a non-empty ISO datetime string <= 64 chars`);
-  }
-  if (CONTROL_CHAR_RE.test(value)) {
-    throw new Error(`${label} contains control characters`);
-  }
-  if (!Number.isFinite(Date.parse(value))) {
-    throw new Error(`${label} is not a valid ISO datetime`);
-  }
-}
-
-function assertNullableString(value, label, maxLen, { required = false } = {}) {
-  if (value === null) {
-    if (required) throw new Error(`${label} is required`);
-    return;
-  }
-  if (typeof value !== "string") {
-    throw new Error(`${label} must be a string or null`);
-  }
-  if (required && value.trim().length === 0) {
-    throw new Error(`${label} must be a non-empty string`);
-  }
-  if (value.length > maxLen) {
-    throw new Error(`${label} exceeds max length of ${maxLen}`);
-  }
-  if (CONTROL_CHAR_RE.test(value)) {
-    throw new Error(`${label} contains control characters`);
-  }
+function assertDateTime(value, label, required = false) {
+  if (value === null) { if (required) throw new Error(`${label} is required`); return; }
+  assertStr(value, label, 64, true);
+  if (!Number.isFinite(Date.parse(value))) throw new Error(`${label} invalid ISO datetime`);
 }
 
 export function validateSnapshotBytes(
   raw,
-  {
-    existingFinishedCount = null,
-    maxFinishedDrop = DEFAULT_MAX_FINISHED_DROP,
-    maxBytes = MAX_SNAPSHOT_BYTES,
-  } = {},
+  { existingFinishedCount = null, allowLargeDrop = false, maxBytes = MAX_SNAPSHOT_BYTES, maxAgeDays = MAX_SNAPSHOT_AGE_DAYS, nowMs = Date.now() } = {},
 ) {
   const buf = Buffer.isBuffer(raw) ? raw : Buffer.from(String(raw ?? ""), "utf8");
-  if (buf.length === 0) {
-    throw new Error("Snapshot size must be greater than 0 bytes");
-  }
-  if (buf.length > maxBytes) {
-    throw new Error(`Snapshot exceeds max size limit (${buf.length} > ${maxBytes} bytes)`);
-  }
-  if (buf.includes(0)) {
-    throw new Error("Snapshot contains null bytes");
-  }
-
+  if (buf.length === 0 || buf.length > maxBytes) throw new Error(`Snapshot size out of bounds (${buf.length} bytes)`);
+  if (buf.includes(0)) throw new Error("Snapshot contains null bytes");
   let data;
-  try {
-    data = JSON.parse(buf.toString("utf8"));
-  } catch {
-    throw new Error("Snapshot is not valid JSON");
-  }
+  try { data = JSON.parse(buf.toString("utf8")); } catch { throw new Error("Snapshot is not valid JSON"); }
+  if (!isPlain(data)) throw new Error("Snapshot root must be a JSON object");
 
-  if (!isPlainObject(data)) {
-    throw new Error("Snapshot root must be a JSON object");
+  const topKeys = Object.keys(data).sort();
+  if (topKeys.length !== 2 || topKeys[0] !== "books" || topKeys[1] !== "exported") throw new Error("Snapshot top-level keys must be exact: exported, books");
+  assertIsoDate(data.exported, "exported");
+  if (maxAgeDays !== null) {
+    const todayMs = Date.parse(`${new Date(nowMs).toISOString().slice(0, 10)}T00:00:00Z`);
+    const ageDays = Math.floor((todayMs - Date.parse(`${data.exported}T00:00:00Z`)) / 86_400_000);
+    if (ageDays > maxAgeDays) throw new Error(`Snapshot exported (${data.exported}) is ${ageDays} days old (max ${maxAgeDays})`);
   }
-
-  const topKeys = Object.keys(data);
-  for (const key of topKeys) {
-    if (!TOP_LEVEL_ALLOWED_KEYS.has(key)) {
-      throw new Error(`Unexpected top-level key: ${key}`);
-    }
-  }
-  if (!("books" in data)) {
-    throw new Error("Snapshot missing required key: books");
-  }
-  if ("exported" in data) {
-    assertIsoDateOnly(data.exported, "exported");
-  }
-
-  if (!Array.isArray(data.books)) {
-    throw new Error("Snapshot books must be an array");
-  }
-  if (data.books.length === 0 || data.books.length > MAX_BOOKS) {
-    throw new Error(`Snapshot books count (${data.books.length}) out of bounds (1..${MAX_BOOKS})`);
-  }
+  if (!Array.isArray(data.books) || data.books.length === 0 || data.books.length > MAX_BOOKS) throw new Error(`Snapshot books count out of bounds (1..${MAX_BOOKS})`);
 
   let finishedCount = 0;
   let currentlyReadingCount = 0;
-
   for (let i = 0; i < data.books.length; i += 1) {
-    const book = data.books[i];
-    const prefix = `books[${i}]`;
-    if (!isPlainObject(book)) {
-      throw new Error(`${prefix} must be a JSON object`);
-    }
-
-    const keys = Object.keys(book).sort();
-    if (
-      keys.length !== BOOK_EXACT_KEYS.length ||
-      keys.some((k, idx) => k !== BOOK_EXACT_KEYS[idx])
-    ) {
-      throw new Error(`${prefix} must have exact allowed keys`);
-    }
-
-    if (book.status !== "finished" && book.status !== "currently_reading") {
-      throw new Error(`${prefix}.status must be 'finished' or 'currently_reading'`);
-    }
-    if (book.status === "finished") finishedCount += 1;
-    if (book.status === "currently_reading") currentlyReadingCount += 1;
-
-    assertNullableString(book.title, `${prefix}.title`, 300, { required: true });
-    assertNullableString(book.author, `${prefix}.author`, 300);
-
-    if (book.cover_url !== null && !isAllowedCoverUrl(book.cover_url)) {
-      throw new Error(`${prefix}.cover_url is not an https URL on an allowlisted host`);
-    }
-
-    assertNullableIsoDateTime(book.started_reading_at, `${prefix}.started_reading_at`);
-    if (book.status === "finished") {
-      assertNullableIsoDateTime(book.finished_reading_at, `${prefix}.finished_reading_at`, {
-        required: true,
-      });
-    } else if (book.finished_reading_at !== null) {
-      throw new Error(`${prefix}.finished_reading_at must be null for currently_reading`);
-    }
-
-    if (
-      book.progress !== null &&
-      (typeof book.progress !== "number" ||
-        !Number.isFinite(book.progress) ||
-        book.progress < 0 ||
-        book.progress > 1)
-    ) {
-      throw new Error(`${prefix}.progress must be null or a number between 0 and 1`);
-    }
-
-    if (
-      book.pages !== null &&
-      (typeof book.pages !== "number" ||
-        !Number.isInteger(book.pages) ||
-        book.pages < 1 ||
-        book.pages > 50000)
-    ) {
-      throw new Error(`${prefix}.pages must be null or an integer between 1 and 50000`);
-    }
-
-    if (
-      book.rating !== null &&
-      (typeof book.rating !== "number" ||
-        !Number.isFinite(book.rating) ||
-        book.rating < 0 ||
-        book.rating > 5)
-    ) {
-      throw new Error(`${prefix}.rating must be null or a number between 0 and 5`);
-    }
-
-    assertNullableString(book.format, `${prefix}.format`, 64);
-
-    if (book.isbn !== null) {
-      assertNullableString(book.isbn, `${prefix}.isbn`, 32);
-      if (!ISBN_RE.test(book.isbn)) {
-        throw new Error(`${prefix}.isbn has invalid format`);
-      }
-    }
+    const b = data.books[i];
+    const p = `books[${i}]`;
+    if (!isPlain(b)) throw new Error(`${p} must be an object`);
+    const keys = Object.keys(b).sort();
+    if (keys.length !== BOOK_EXACT_KEYS.length || keys.some((k, idx) => k !== BOOK_EXACT_KEYS[idx])) throw new Error(`${p} must have exact allowed keys`);
+    if (b.status === "finished") finishedCount += 1;
+    else if (b.status === "currently_reading") currentlyReadingCount += 1;
+    else throw new Error(`${p}.status invalid`);
+    assertStr(b.title, `${p}.title`, 300, true);
+    assertStr(b.author, `${p}.author`, 300);
+    if (b.cover_url !== null && !isAllowedCoverUrl(b.cover_url)) throw new Error(`${p}.cover_url blocked by host allowlist`);
+    assertDateTime(b.started_reading_at, `${p}.started_reading_at`);
+    if (b.status === "finished") assertDateTime(b.finished_reading_at, `${p}.finished_reading_at`, true);
+    else if (b.finished_reading_at !== null) throw new Error(`${p}.finished_reading_at must be null`);
+    if (b.progress !== null && !inRange(b.progress, 0, 1)) throw new Error(`${p}.progress must be 0..1`);
+    if (b.pages !== null && !inRange(b.pages, 1, 50000, true)) throw new Error(`${p}.pages must be integer 1..50000`);
+    if (b.rating !== null && !inRange(b.rating, 0, 5)) throw new Error(`${p}.rating must be 0..5`);
+    assertStr(b.format, `${p}.format`, 64);
+    if (b.isbn !== null) { assertStr(b.isbn, `${p}.isbn`, 32); if (!ISBN_RE.test(b.isbn)) throw new Error(`${p}.isbn invalid`); }
   }
 
-  if (currentlyReadingCount > 1) {
-    throw new Error(`Snapshot must contain at most 1 currently_reading book (found ${currentlyReadingCount})`);
+  if (currentlyReadingCount > 1) throw new Error(`At most 1 currently_reading book allowed (found ${currentlyReadingCount})`);
+  if (finishedCount === 0) throw new Error("Snapshot must contain at least 1 finished book");
+  if (!allowLargeDrop && Number.isInteger(existingFinishedCount) && existingFinishedCount > 0 && finishedCount * 2 < existingFinishedCount) {
+    throw new Error(`Refusing snapshot: finished count dropped by more than half (${existingFinishedCount} -> ${finishedCount})`);
   }
-  if (finishedCount === 0) {
-    throw new Error("Snapshot must contain at least 1 finished book");
-  }
-
-  if (typeof existingFinishedCount === "number" && Number.isInteger(existingFinishedCount)) {
-    const drop = existingFinishedCount - finishedCount;
-    if (drop > maxFinishedDrop) {
-      throw new Error(
-        `Refusing snapshot: finished count dropped by ${drop} (${existingFinishedCount} -> ${finishedCount}, max allowed drop ${maxFinishedDrop})`,
-      );
-    }
-  }
-
-  return {
-    snapshot: data,
-    finishedCount,
-    currentlyReadingCount,
-  };
+  return { snapshot: data, finishedCount, currentlyReadingCount };
 }
 
-export function hasMeaningfulLibraryChange(prevLibrary, nextLibrary) {
-  const stripExported = (obj) => {
-    if (!isPlainObject(obj)) return obj;
-    const { exported: _ignored, ...rest } = obj;
-    return rest;
+export function hasMeaningfulLibraryChange(prev, next) {
+  const dropExp = (o) => (isPlain(o) ? (({ exported: _, ...r }) => r)(o) : o);
+  const dropProg = (o) => {
+    const b = dropExp(o);
+    return isPlain(b) && isPlain(b.currentBook) ? { ...b, currentBook: (({ progress: _, ...c }) => c)(b.currentBook) } : b;
   };
-  return JSON.stringify(stripExported(prevLibrary)) !== JSON.stringify(stripExported(nextLibrary));
+  if (JSON.stringify(dropExp(prev)) === JSON.stringify(dropExp(next))) return false;
+  if (JSON.stringify(dropProg(prev)) !== JSON.stringify(dropProg(next))) return true;
+  const pDay = isPlain(prev) && typeof prev.exported === "string" ? prev.exported : "";
+  const nDay = isPlain(next) && typeof next.exported === "string" ? next.exported : "";
+  return !pDay || !nDay || nDay > pDay;
 }
 
 export async function fetchAllowedCoverBuffer(
   initialUrl,
-  {
-    maxRedirects = 5,
-    maxBytes = MAX_COVER_BYTES,
-    timeoutMs = 15_000,
-    validateUrl = isAllowedCoverUrl,
-  } = {},
+  { maxRedirects = 5, maxBytes = MAX_COVER_BYTES, timeoutMs = 15_000, validateUrl = isAllowedCoverUrl } = {},
 ) {
-  let currentUrl = initialUrl;
-
+  let url = initialUrl;
   for (let hop = 0; hop <= maxRedirects; hop += 1) {
-    if (!validateUrl(currentUrl)) {
-      throw new Error(`Cover URL blocked by host allowlist: ${currentUrl}`);
-    }
-
-    const response = await fetch(currentUrl, {
-      redirect: "manual",
-      signal: AbortSignal.timeout(timeoutMs),
-    });
-
-    if (response.status >= 300 && response.status < 400) {
-      const location = response.headers.get("location");
-      await response.body?.cancel().catch(() => {});
-      if (!location) {
-        throw new Error(`Cover redirect missing Location header (HTTP ${response.status})`);
-      }
-      if (hop === maxRedirects) {
-        throw new Error(`Cover download exceeded max redirects (${maxRedirects})`);
-      }
-      currentUrl = new URL(location, currentUrl).href;
+    if (!validateUrl(url)) throw new Error("Cover URL blocked by host allowlist");
+    let res;
+    try { res = await fetch(url, { redirect: "manual", signal: AbortSignal.timeout(timeoutMs) }); }
+    catch { throw new Error("Cover download request failed"); }
+    if (res.status >= 300 && res.status < 400) {
+      const loc = res.headers.get("location");
+      await res.body?.cancel().catch(() => {});
+      if (!loc || hop === maxRedirects) throw new Error(`Cover redirect invalid or exceeded (${maxRedirects})`);
+      url = new URL(loc, url).href;
       continue;
     }
-
-    if (!response.ok) {
-      await response.body?.cancel().catch(() => {});
-      throw new Error(`Cover download failed with HTTP ${response.status}`);
-    }
-
-    const contentType = (response.headers.get("content-type") || "").toLowerCase();
-    if (!contentType.startsWith("image/") && !contentType.includes("octet-stream")) {
-      await response.body?.cancel().catch(() => {});
-      throw new Error(`Unexpected cover content-type: ${contentType || "missing"}`);
-    }
-
-    const contentLengthHeader = response.headers.get("content-length");
-    if (contentLengthHeader) {
-      const declaredBytes = Number.parseInt(contentLengthHeader, 10);
-      if (Number.isFinite(declaredBytes) && declaredBytes > maxBytes) {
-        await response.body?.cancel().catch(() => {});
-        throw new Error(`Cover exceeds max byte size (${declaredBytes} > ${maxBytes})`);
+    if (!res.ok) { await res.body?.cancel().catch(() => {}); throw new Error(`Cover download failed with HTTP ${res.status}`); }
+    const ct = (res.headers.get("content-type") || "").toLowerCase();
+    if (!ct.startsWith("image/") && !ct.includes("octet-stream")) { await res.body?.cancel().catch(() => {}); throw new Error(`Unexpected cover content-type`); }
+    const declared = Number.parseInt(res.headers.get("content-length") || "", 10);
+    if (Number.isFinite(declared) && declared > maxBytes) { await res.body?.cancel().catch(() => {}); throw new Error(`Cover exceeds max byte size (${declared} > ${maxBytes})`); }
+    if (!res.body) throw new Error("Cover response body missing");
+    const chunks = [];
+    let total = 0;
+    const reader = res.body.getReader();
+    try {
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        total += value.byteLength;
+        if (total > maxBytes) { await reader.cancel().catch(() => {}); throw new Error(`Cover exceeds max byte size (>${maxBytes})`); }
+        chunks.push(value);
       }
-    }
-
-    const buffer = Buffer.from(await response.arrayBuffer());
-    if (buffer.length < 400 || buffer.length > maxBytes) {
-      throw new Error(`Cover byte size out of bounds (${buffer.length})`);
-    }
-    return buffer;
+    } finally { reader.releaseLock(); }
+    const buf = Buffer.concat(chunks, total);
+    if (buf.length < 400) throw new Error(`Cover byte size out of bounds (${buf.length})`);
+    return buf;
   }
-
   throw new Error(`Cover download exceeded max redirects (${maxRedirects})`);
 }

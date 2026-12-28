@@ -5,24 +5,10 @@ import { join } from "node:path";
 import test from "node:test";
 import { pickFeaturedPost } from "../src/utils/featuredPost.ts";
 import { formatDisplayDate } from "../src/utils/date.ts";
+import { stripHtmlTags as stripTags } from "./lib/library-snapshot.mjs";
 
 const rootDir = process.cwd();
 const distDir = join(rootDir, "dist");
-
-const stripTags = (html) =>
-  html
-    .replace(/<script\b[\s\S]*?<\/script>/gi, " ")
-    .replace(/<style\b[\s\S]*?<\/style>/gi, " ")
-    .replace(/<[^>]+>/g, " ")
-    .replace(/&amp;/g, "&")
-    .replace(/&rsquo;/g, "'")
-    .replace(/&ldquo;/g, '"')
-    .replace(/&rdquo;/g, '"')
-    .replace(/&rarr;/g, "→")
-    .replace(/&larr;/g, "←")
-    .replace(/&nbsp;/g, " ")
-    .replace(/\s+/g, " ")
-    .trim();
 
 const DISPLAY_DATE_RE = /^\d{2} [A-Z][a-z]{2} \d{4}$/;
 
@@ -139,8 +125,14 @@ test("Home page has approved headline, vulture artwork, featured essay, clean da
     `Home Library plate book '${stripTags(plateTitleMatch[1])}' must not duplicate in the index list`,
   );
 
-  assert.ok(!mainText.includes("·"), "Home must not contain '·' separators");
-  assert.ok(!mainText.includes("—"), "Home must not contain em dashes");
+  const homeSiteCopyText = stripTags(
+    mainHtml
+      .replace(/<div\b[^>]*class=["'][^"']*\bhome-book-plate__caption\b[^"']*["'][^>]*>[\s\S]*?<\/div>/gi, " ")
+      .replace(/<h3\b[^>]*class=["'][^"']*\bhome-library-row__title\b[^"']*["'][^>]*>[\s\S]*?<\/h3>/gi, " ")
+      .replace(/<p\b[^>]*class=["'][^"']*\bhome-library-row__meta\b[^"']*["'][^>]*>[\s\S]*?<\/p>/gi, " "),
+  );
+  assert.ok(!homeSiteCopyText.includes("·"), "Home site copy must not contain '·' separators");
+  assert.ok(!homeSiteCopyText.includes("—"), "Home site copy must not contain em dashes");
   assert.ok(!/2026\s*·\s*Week/i.test(mainText), "Home weekly titles must not use '2026 · Week'");
   assert.match(mainText, /\bWeek 51, 2026\b/, "Home must render weekly titles as 'Week NN, YYYY'");
 

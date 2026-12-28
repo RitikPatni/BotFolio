@@ -9,10 +9,12 @@
  *   node scripts/library-refresh.mjs --input <snapshot.json> [--download-covers]
  */
 
+import { createHash } from "node:crypto";
 import { existsSync } from "node:fs";
-import { mkdir, readdir, readFile, stat, writeFile } from "node:fs/promises";
+import { mkdir, readdir, readFile, rm, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 import process from "node:process";
+import { pathToFileURL } from "node:url";
 import {
   MAX_SNAPSHOT_BYTES,
   fetchAllowedCoverBuffer,
@@ -27,21 +29,38 @@ const coversDir = path.join(repoRoot, "public", "covers");
 const thumbsDir = path.join(coversDir, "thumb");
 
 const DEVANAGARI_RE = /[\u0900-\u097F]/;
+const MAX_SLUG_LEN = 100;
+
+export function normalizeKey(value) {
+  return String(value || "")
+    .toLowerCase()
+    .replace(/^\(book\)\s*/i, "")
+    .replace(/\s+/g, " ")
+    .replace(/[^\p{L}\p{N}]+/gu, " ")
+    .trim();
+}
 
 /* Books whose snapshot title differs in spelling/script from an existing
    finished markdown slug so established URLs never break. */
-const SNAPSHOT_TITLE_TO_SLUG = new Map([
-  ["fire and blood", "fire-and-blood"],
-  ["knight of the seven kingdom pb international edition", "a-knight-of-the-seven-kingdoms"],
-  ["द ल ल दरब र", "delhi-darbar"],
-  ["दिल्ली दरबार", "delhi-darbar"],
-  ["scion of ikshvaku", "scion-of-ishvaku"],
-  ["agatha christie mystereous affair style paperback jan 01 1951 christie agatha", "the-mysterious-affair-at-styles"],
-  ["the a b c murders a hercule poirot mystery", "the-abc-muders"],
-  ["the casebook of sherlock holmes", "the-case-book-of-sherlock-holmes"],
-  ["absent in spring", "absent-in-the-spring"],
-  ["up 65", "yupi-65"],
-]);
+const SNAPSHOT_TITLE_TO_SLUG = new Map(
+  [
+    ["fire and blood", "fire-and-blood"],
+    ["knight of the seven kingdom pb international edition", "a-knight-of-the-seven-kingdoms"],
+    ["दिल्ली दरबार", "delhi-darbar"],
+    ["scion of ikshvaku", "scion-of-ishvaku"],
+    ["agatha christie mystereous affair style paperback jan 01 1951 christie agatha", "the-mysterious-affair-at-styles"],
+    ["the a b c murders a hercule poirot mystery", "the-abc-muders"],
+    ["the a b c murders", "the-abc-muders"],
+    ["the casebook of sherlock holmes", "the-case-book-of-sherlock-holmes"],
+    ["absent in spring", "absent-in-the-spring"],
+    ["up 65", "yupi-65"],
+    ["up 65 / यूपी 65", "yupi-65"],
+    ["valley of fear", "the-valley-of-fear"],
+    ["humans: a brief history of how we f*cked it all up", "humans"],
+    ["atomic habits: chote badlav, asadharan parinaam", "atomic-habits"],
+    ["chaurasi/चौरासी/84", "chaurasi"],
+  ].map(([title, slug]) => [normalizeKey(title), slug]),
+);
 
 /* Clean display titles for noisy Readwise Books imports. */
 const CLEAN_TITLE_OVERRIDES = new Map([
@@ -136,16 +155,7 @@ const NOISE_DESC_PATTERNS = [
   /^Readwise notes for /i,
 ];
 
-function normalizeKey(value) {
-  return String(value || "")
-    .toLowerCase()
-    .replace(/^\(book\)\s*/i, "")
-    .replace(/\s+/g, " ")
-    .replace(/[^\p{L}\p{N}]+/gu, " ")
-    .trim();
-}
-
-function slugifyTitle(title) {
+export function slugifyTitle(title) {
   const cleaned = String(title || "")
     .replace(/\s+/g, " ")
     .replace(/\([^)]*\)/g, " ")
@@ -161,10 +171,15 @@ function slugifyTitle(title) {
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/^-+|-+$/g, "");
 
-  if (latin) return latin;
+  if (latin) {
+    if (latin.length <= MAX_SLUG_LEN) return latin;
+    const h = createHash("sha256").update(latin).digest("hex").slice(0, 8);
+    return `${latin.slice(0, MAX_SLUG_LEN - 9).replace(/-+$/g, "")}-${h}`;
+  }
   if (cleaned === "प्रेम कबूतर") return "prem-kabootar";
   if (cleaned === "दीवार में एक खिड़की रहती थी") return "deewar-mein-ek-khidki-rehti-thi";
-  return encodeURIComponent(cleaned).toLowerCase().replace(/[^a-z0-9]+/g, "-");
+  const seed = (cleaned || String(title || "")).normalize("NFC");
+  return `book-${createHash("sha256").update(seed).digest("hex").slice(0, 12)}`;
 }
 
 function cleanAuthor(rawAuthor, fallbackAuthor = "") {
@@ -196,7 +211,7 @@ function cleanTitle(rawTitle, slug) {
     .trim();
 }
 
-function cleanDescription(raw) {
+export function cleanDescription(raw) {
   const trimmed = String(raw || "").trim();
   if (!trimmed || NOISE_DESC_PATTERNS.some((p) => p.test(trimmed))) {
     return "";
@@ -276,10 +291,6 @@ function inferLanguage(slug, rawTitle, mdLanguage) {
   return "english";
 }
 
-function isUsableCoverUrl(url) {
-  return isAllowedCoverUrl(url);
-}
-
 async function loadExistingMarkdownBooks() {
   if (!existsSync(booksDir)) return [];
   const files = (await readdir(booksDir)).filter((f) => f.endsWith(".md")).sort();
@@ -307,13 +318,17 @@ async function loadExistingMarkdownBooks() {
   return records;
 }
 
-function matchExistingBook(snapBook, mdBooks) {
+export function matchExistingBook(snapBook, mdBooks) {
   const key = normalizeKey(snapBook.title);
-  for (const [pattern, slug] of SNAPSHOT_TITLE_TO_SLUG.entries()) {
-    if (key === pattern || key.startsWith(`${pattern} `)) {
-      const hit = mdBooks.find((m) => m.slug === slug);
-      if (hit) return hit;
-    }
+  const strippedSnap = normalizeKey(
+    String(snapBook.title || "")
+      .replace(/\([^)]*\)/g, " ")
+      .replace(/\[[^\]]*\]/g, " "),
+  );
+  const aliasSlug = SNAPSHOT_TITLE_TO_SLUG.get(key) ?? SNAPSHOT_TITLE_TO_SLUG.get(strippedSnap);
+  if (aliasSlug) {
+    const hit = mdBooks.find((m) => m.slug === aliasSlug);
+    if (hit) return hit;
   }
   if (snapBook.isbn) {
     const byIsbn = mdBooks.find(
@@ -321,21 +336,25 @@ function matchExistingBook(snapBook, mdBooks) {
     );
     if (byIsbn) return byIsbn;
   }
-  const strippedSnap = normalizeKey(
-    String(snapBook.title || "")
-      .replace(/\([^)]*\)/g, " ")
-      .replace(/\[[^\]]*\]/g, " "),
-  );
   return (
     mdBooks.find((m) => {
       const mk = normalizeKey(m.title);
-      return mk === key || mk === strippedSnap || strippedSnap.includes(mk) || mk.includes(strippedSnap);
+      return mk === key || mk === strippedSnap;
     }) ?? null
   );
 }
 
+export async function cleanOrphanCovers(dir, activeFiles) {
+  if (!existsSync(dir)) return;
+  for (const name of await readdir(dir)) {
+    if (name.endsWith(".webp") && !activeFiles.has(name)) {
+      await rm(path.join(dir, name), { force: true });
+    }
+  }
+}
+
 async function downloadAndOptimizeCover(slug, candidateUrls, sharp) {
-  if (!/^[a-z0-9][a-z0-9-]*$/.test(slug)) {
+  if (!/^[a-z0-9][a-z0-9-]*$/.test(slug) || Buffer.byteLength(`${slug}.webp`) >= 255) {
     return { cover: null, thumb: null };
   }
   const platePath = path.join(coversDir, `${slug}.webp`);
@@ -349,7 +368,7 @@ async function downloadAndOptimizeCover(slug, candidateUrls, sharp) {
   }
 
   for (const url of candidateUrls) {
-    if (!isUsableCoverUrl(url)) continue;
+    if (!isAllowedCoverUrl(url)) continue;
     try {
       const buffer = await fetchAllowedCoverBuffer(url);
 
@@ -387,10 +406,11 @@ async function main() {
     process.env.LIBRARY_SNAPSHOT_PATH;
   const downloadCovers = args.includes("--download-covers");
   const strict = args.includes("--strict");
+  const allowLargeDrop = args.includes("--allow-large-drop");
 
   if (!inputPath) {
     console.error(
-      "Usage: node scripts/library-refresh.mjs --input <snapshot.json> [--download-covers] [--strict]",
+      "Usage: node scripts/library-refresh.mjs --input <snapshot.json> [--download-covers] [--strict] [--allow-large-drop]",
     );
     process.exit(1);
   }
@@ -409,7 +429,7 @@ async function main() {
       }
     }
     const rawBuf = await readFile(inputPath);
-    snapshot = validateSnapshotBytes(rawBuf, { existingFinishedCount }).snapshot;
+    snapshot = validateSnapshotBytes(rawBuf, { existingFinishedCount, allowLargeDrop }).snapshot;
   } else {
     snapshot = JSON.parse(await readFile(inputPath, "utf8"));
   }
@@ -495,8 +515,8 @@ async function main() {
       const candidateCoverUrls = [];
       // Prefer existing Goodreads/Amazon cover when bookwise URL is absent or broken,
       // and check bookwise URL first when present (valid, higher quality).
-      if (isUsableCoverUrl(raw.cover_url)) candidateCoverUrls.push(raw.cover_url);
-      if (md && isUsableCoverUrl(md.cover)) candidateCoverUrls.push(md.cover);
+      if (isAllowedCoverUrl(raw.cover_url)) candidateCoverUrls.push(raw.cover_url);
+      if (md && isAllowedCoverUrl(md.cover)) candidateCoverUrls.push(md.cover);
 
       coverPaths = {
         cover: existsSync(path.join(coversDir, `${slug}.webp`))
@@ -559,6 +579,17 @@ async function main() {
 
   await writeFile(outputJsonPath, `${JSON.stringify(output, null, 2)}\n`, "utf8");
 
+  const activeCovers = new Set([
+    ...(currentBook?.cover ? [path.basename(currentBook.cover)] : []),
+    ...books.filter((b) => b.cover).map((b) => path.basename(b.cover)),
+  ]);
+  const activeThumbs = new Set([
+    ...(currentBook?.cover ? [path.basename(currentBook.cover)] : []),
+    ...books.filter((b) => b.thumb).map((b) => path.basename(b.thumb)),
+  ]);
+  await cleanOrphanCovers(coversDir, activeCovers);
+  await cleanOrphanCovers(thumbsDir, activeThumbs);
+
   const withCovers = books.filter((b) => b.cover).length;
   const englishCount = books.filter((b) => b.language === "english").length;
   const hindiCount = books.filter((b) => b.language === "hindi").length;
@@ -582,7 +613,12 @@ async function main() {
   );
 }
 
-main().catch((err) => {
-  console.error(err);
-  process.exit(1);
-});
+const isEntrypoint =
+  process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href;
+
+if (isEntrypoint) {
+  main().catch((err) => {
+    console.error(err instanceof Error ? err.message : String(err));
+    process.exit(1);
+  });
+}

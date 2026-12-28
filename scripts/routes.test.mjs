@@ -5,52 +5,13 @@ import { join } from "node:path";
 import test from "node:test";
 import { BLOG_TAGS, BLOG_TAG_META } from "../src/config/tags.ts";
 import { insertWordBreaks } from "../src/utils/excerpt.ts";
+import { stripHtmlTags } from "./lib/library-snapshot.mjs";
 
 const rootDir = process.cwd();
 const distDir = join(rootDir, "dist");
-
-const stripTags = (html) =>
-  html
-    .replace(/<script\b[\s\S]*?<\/script>/gi, " ")
-    .replace(/<style\b[\s\S]*?<\/style>/gi, " ")
-    .replace(/<wbr\s*\/?>/gi, "")
-    .replace(/<[^>]+>/g, " ")
-    .replace(/&amp;/g, "&")
-    .replace(/&rsquo;/g, "'")
-    .replace(/&ldquo;/g, '"')
-    .replace(/&rdquo;/g, '"')
-    .replace(/&rarr;/g, "→")
-    .replace(/&larr;/g, "←")
-    .replace(/&nbsp;/g, " ")
-    .replace(/\s+/g, " ")
-    .trim();
+const stripTags = (html) => stripHtmlTags(html, { stripWbr: true });
 
 const DISPLAY_DATE_RE = /^\d{2} [A-Z][a-z]{2} \d{4}$/;
-
-const REMOVED_UNFINISHED_BOOK_SLUGS = [
-  "a-dream-of-spring-a-song-of-ice-and-fire-7",
-  "a-fine-balance",
-  "big-magic",
-  "black-box-thinking-why-some-people-never-learn-from-their-mistakes-but-some-do",
-  "build-your-dream-network-forging-powerful-relationships-in-a-hyper-connected-world",
-  "design-justice-community-led-practices-to-build-the-worlds-we-need",
-  "don-t-overthink-it-make-easier-decisions-stop-second-guessing-and-bring-more-joy-to-your-life",
-  "elon-musk-tesla-spacex-and-the-quest-for-a-fantastic-future",
-  "essentialism-the-disciplined-pursuit-of-less",
-  "from-third-world-to-first-the-singapore-story-1965-2000",
-  "genghis-khan-and-the-making-of-the-modern-world",
-  "house-of-earth-and-blood-crescent-city-1",
-  "how-to-break-up-with-your-phone-the-30-day-plan-to-take-back-your-life",
-  "leading-business-and-leadership-skills-from-the-iconic-football-manager",
-  "make-time-how-to-focus-on-what-matters-every-day",
-  "man-s-search-for-meaning",
-  "moonwalking-with-einstein-the-art-and-science-of-remembering-everything",
-  "outliers-the-story-of-success",
-  "quiet",
-  "rebecca",
-  "weapons-of-math-destruction-how-big-data-increases-inequality-and-threatens-democracy",
-  "why-we-sleep-unlocking-the-power-of-sleep-and-dreams",
-];
 
 // Spec section 11 row 1: /newsletter -> redirects to /archive?type=newsletter
 test("spec §11: /newsletter redirects to /archive?type=newsletter and is excluded from sitemap", async () => {
@@ -184,15 +145,26 @@ test("spec §11: /contact is a real page (no refresh redirect or noindex) and is
   assert.match(sitemap, /<loc>https:\/\/ritikpatni\.me\/contact<\/loc>/);
 });
 
-// Spec section 11 row 8: unfinished /library/books/<slug> redirect to /library; real highlights stay
-test("spec §11: unfinished book URLs redirect to /library while real-content highlights stay", async () => {
-  const redirects = await readFile(join(distDir, "_redirects"), "utf8");
-  for (const slug of REMOVED_UNFINISHED_BOOK_SLUGS) {
-    assert.ok(!existsSync(join(distDir, "library/books", `${slug}.html`)));
-    assert.match(
-      redirects,
-      new RegExp(`^/library/books/${slug.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\s+/library\\s+301\\s*$`, "m"),
-    );
+// Spec section 11 row 8: unfinished /library/books/<slug> redirect to /library; finished ones keep their page; real highlights stay
+test("spec §11: unfinished book URLs redirect to /library while finished books and real-content highlights stay", async () => {
+  const [publicRedirects, distRedirects, libraryRaw] = await Promise.all([
+    readFile(join(rootDir, "public/_redirects"), "utf8"),
+    readFile(join(distDir, "_redirects"), "utf8"),
+    readFile(join(rootDir, "src/data/library.json"), "utf8"),
+  ]);
+  const finishedSlugs = new Set((JSON.parse(libraryRaw).books || []).map((b) => b.slug));
+  const redirectSlugs = [...publicRedirects.matchAll(/^\/library\/books\/([^\s]+)\s+\/library\s+301\s*$/gm)].map((m) => m[1]);
+  assert.ok(redirectSlugs.length > 0);
+  for (const slug of redirectSlugs) {
+    const re = new RegExp(`^/library/books/${slug.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\s+/library\\s+301\\s*$`, "m");
+    const pageExists = existsSync(join(distDir, "library/books", `${slug}.html`));
+    if (finishedSlugs.has(slug)) {
+      assert.ok(pageExists);
+      assert.doesNotMatch(distRedirects, re);
+    } else {
+      assert.ok(!pageExists);
+      assert.match(distRedirects, re);
+    }
   }
   assert.ok(existsSync(join(distDir, "library/highlights/why-we-sleep.html")));
 });

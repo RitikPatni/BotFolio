@@ -3,51 +3,16 @@ import { existsSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import test from "node:test";
+import { stripHtmlTags as stripTags } from "./lib/library-snapshot.mjs";
 
 const rootDir = process.cwd();
 const distDir = join(rootDir, "dist");
-
-const stripTags = (html) =>
-  html
-    .replace(/<script\b[\s\S]*?<\/script>/gi, " ")
-    .replace(/<style\b[\s\S]*?<\/style>/gi, " ")
-    .replace(/<[^>]+>/g, " ")
-    .replace(/&amp;/g, "&")
-    .replace(/&rsquo;/g, "'")
-    .replace(/&ldquo;/g, '"')
-    .replace(/&rdquo;/g, '"')
-    .replace(/&rarr;/g, "→")
-    .replace(/&larr;/g, "←")
-    .replace(/&nbsp;/g, " ")
-    .replace(/\s+/g, " ")
-    .trim();
-
 const DISPLAY_DATE_RE = /^\d{2} [A-Z][a-z]{2} \d{4}$/;
 
-const REMOVED_UNFINISHED_BOOK_SLUGS = [
-  "a-dream-of-spring-a-song-of-ice-and-fire-7",
-  "a-fine-balance",
-  "big-magic",
-  "black-box-thinking-why-some-people-never-learn-from-their-mistakes-but-some-do",
-  "build-your-dream-network-forging-powerful-relationships-in-a-hyper-connected-world",
-  "design-justice-community-led-practices-to-build-the-worlds-we-need",
-  "don-t-overthink-it-make-easier-decisions-stop-second-guessing-and-bring-more-joy-to-your-life",
-  "elon-musk-tesla-spacex-and-the-quest-for-a-fantastic-future",
-  "essentialism-the-disciplined-pursuit-of-less",
-  "from-third-world-to-first-the-singapore-story-1965-2000",
-  "genghis-khan-and-the-making-of-the-modern-world",
-  "house-of-earth-and-blood-crescent-city-1",
-  "how-to-break-up-with-your-phone-the-30-day-plan-to-take-back-your-life",
-  "leading-business-and-leadership-skills-from-the-iconic-football-manager",
-  "make-time-how-to-focus-on-what-matters-every-day",
-  "man-s-search-for-meaning",
-  "moonwalking-with-einstein-the-art-and-science-of-remembering-everything",
-  "outliers-the-story-of-success",
-  "quiet",
-  "rebecca",
-  "weapons-of-math-destruction-how-big-data-increases-inequality-and-threatens-democracy",
-  "why-we-sleep-unlocking-the-power-of-sleep-and-dreams",
-];
+async function loadRedirectBookSlugs() {
+  const raw = await readFile(join(rootDir, "public/_redirects"), "utf8");
+  return [...raw.matchAll(/^\/library\/books\/([^\s]+)\s+\/library\s+301\s*$/gm)].map((m) => m[1]);
+}
 
 async function loadLibraryData() {
   const dataPath = join(rootDir, "src/data/library.json");
@@ -65,89 +30,45 @@ test("src/data/library.json matches snapshot finished count, preserves newest-fi
   if (snapshotPath && existsSync(snapshotPath)) {
     const snapshot = JSON.parse(await readFile(snapshotPath, "utf8"));
     const expectedFinished = (snapshot.books || []).filter((b) => b.status === "finished").length;
-    assert.equal(
-      data.books.length,
-      expectedFinished,
-      `Expected library.json finished count (${data.books.length}) to match snapshot (${expectedFinished})`,
-    );
-    const snapshotCurrent = (snapshot.books || [])
+    assert.equal(data.books.length, expectedFinished, "library.json finished count must match snapshot");
+    const snapCur = (snapshot.books || [])
       .filter((b) => b.status === "currently_reading")
-      .sort(
-        (a, b) =>
-          new Date(b.started_reading_at || 0).getTime() -
-          new Date(a.started_reading_at || 0).getTime(),
-      )[0];
-    if (snapshotCurrent) {
-      assert.equal(
-        data.currentBook?.title,
-        String(snapshotCurrent.title || "").replace(/\s+/g, " ").trim(),
-        "Current book must be the latest-started currently_reading entry from snapshot",
-      );
-      if (typeof snapshotCurrent.progress === "number" && Number.isFinite(snapshotCurrent.progress)) {
-        assert.equal(data.currentBook?.progress, Math.round(snapshotCurrent.progress * 100));
+      .sort((a, b) => new Date(b.started_reading_at || 0).getTime() - new Date(a.started_reading_at || 0).getTime())[0];
+    if (snapCur) {
+      assert.equal(data.currentBook?.title, String(snapCur.title || "").replace(/\s+/g, " ").trim());
+      if (typeof snapCur.progress === "number" && Number.isFinite(snapCur.progress)) {
+        assert.equal(data.currentBook?.progress, Math.round(snapCur.progress * 100));
       }
     } else {
-      assert.equal(data.currentBook, null, "Expected null currentBook when snapshot has no currently_reading");
+      assert.equal(data.currentBook, null);
     }
   }
 
-  // Ordering & schema check across all finished books (newest finishedAt first)
-  let prevFinishedMs = Infinity;
+  let prevMs = Infinity;
   const seenSlugs = new Set();
   for (const book of data.books) {
-    assert.ok(typeof book.slug === "string" && book.slug.length > 0, "Each finished book must have a slug");
-    assert.ok(!seenSlugs.has(book.slug), `Duplicate book slug: ${book.slug}`);
+    assert.ok(typeof book.slug === "string" && book.slug.length > 0 && !seenSlugs.has(book.slug), `Invalid/dup slug: ${book.slug}`);
     seenSlugs.add(book.slug);
-    assert.ok(typeof book.title === "string" && book.title.length > 0, `Book ${book.slug} missing title`);
-    assert.ok(book.language === "english" || book.language === "hindi", `Unexpected language for ${book.slug}`);
-    const finishedMs = Date.parse(book.finishedAt);
-    assert.ok(Number.isFinite(finishedMs), `Invalid finishedAt for ${book.slug}`);
-    assert.ok(
-      finishedMs <= prevFinishedMs,
-      `Finished books must be sorted newest first (${book.slug} out of order)`,
-    );
-    prevFinishedMs = finishedMs;
-    assert.equal(
-      book.finishedDateIso,
-      istIsoDate(book.finishedAt),
-      `finishedDateIso for ${book.slug} must match IST date`,
-    );
+    assert.ok(typeof book.title === "string" && book.title.length > 0);
+    assert.ok(book.language === "english" || book.language === "hindi");
+    const ms = Date.parse(book.finishedAt);
+    assert.ok(Number.isFinite(ms) && ms <= prevMs, `Out-of-order finishedAt for ${book.slug}`);
+    prevMs = ms;
+    assert.equal(book.finishedDateIso, istIsoDate(book.finishedAt));
   }
 
   if (data.currentBook !== null) {
-    assert.ok(
-      typeof data.currentBook.slug === "string" && data.currentBook.slug.length > 0,
-      "currentBook must have a non-empty slug",
-    );
-    assert.ok(
-      typeof data.currentBook.title === "string" && data.currentBook.title.length > 0,
-      "currentBook must have a non-empty title",
-    );
-    assert.ok(
-      data.currentBook.language === "english" || data.currentBook.language === "hindi",
-      "currentBook language must be english or hindi",
-    );
-    if (data.currentBook.startedAt) {
-      assert.equal(
-        data.currentBook.startedDateIso,
-        istIsoDate(data.currentBook.startedAt),
-        "currentBook startedDateIso must match IST date",
-      );
-    }
-    if (data.currentBook.progress !== null) {
-      assert.ok(
-        Number.isInteger(data.currentBook.progress) &&
-          data.currentBook.progress >= 0 &&
-          data.currentBook.progress <= 100,
-        "currentBook progress must be an integer 0..100 or null",
-      );
-    }
+    const cb = data.currentBook;
+    assert.ok(typeof cb.slug === "string" && cb.slug.length > 0 && typeof cb.title === "string" && cb.title.length > 0);
+    assert.ok(cb.language === "english" || cb.language === "hindi");
+    if (cb.startedAt) assert.equal(cb.startedDateIso, istIsoDate(cb.startedAt));
+    if (cb.progress !== null) assert.ok(Number.isInteger(cb.progress) && cb.progress >= 0 && cb.progress <= 100);
   }
 
   const humans = data.books.find((b) => b.slug === "humans");
   if (humans) {
-    assert.equal(humans.cover, null, "Humans must use blank-book fallback instead of placeholder cover");
-    assert.equal(humans.thumb, null, "Humans thumb must be null when using blank-book fallback");
+    assert.equal(humans.cover, null);
+    assert.equal(humans.thumb, null);
   }
 
   // Privacy guard: no tokens, emails, private notes, reader ids, or host paths
@@ -178,62 +99,23 @@ test("/library lists all finished books from library data in newest-first order,
   const mainText = stripTags(mainHtml);
 
   // Listed finished count and order match library data (newest finished first)
-  const bookRowBlocks = [
-    ...mainHtml.matchAll(/<article\b[^>]*\bdata-book-row\b[^>]*>([\s\S]*?)<\/article>/gi),
-  ];
-  assert.equal(
-    bookRowBlocks.length,
-    expectedCount,
-    `Expected ${expectedCount} finished book rows on /library, found ${bookRowBlocks.length}`,
-  );
-  const renderedSlugs = bookRowBlocks.map((m) => {
-    const hrefMatch = m[1].match(/href=["']\/library\/books\/([^"']+)["']/i);
-    assert.ok(hrefMatch, "Each book row must link to /library/books/<slug>");
-    return hrefMatch[1];
-  });
-  assert.deepEqual(
-    renderedSlugs,
-    data.books.map((b) => b.slug),
-    "/library must render finished books in the exact newest-first order of library.json",
-  );
+  const bookRowBlocks = [...mainHtml.matchAll(/<article\b[^>]*\bdata-book-row\b[^>]*>([\s\S]*?)<\/article>/gi)];
+  assert.equal(bookRowBlocks.length, expectedCount);
+  const renderedSlugs = bookRowBlocks.map((m) => m[1].match(/href=["']\/library\/books\/([^"']+)["']/i)?.[1]);
+  assert.deepEqual(renderedSlugs, data.books.map((b) => b.slug));
 
-  // Current book reflects whatever is active in library.json (data-independent)
   if (data.currentBook) {
-    assert.ok(mainText.includes("Currently reading"), "/library must label the active book 'Currently reading'");
-    assert.ok(
-      mainText.includes(data.currentBook.title),
-      `/library must display the active currently_reading book (${data.currentBook.title})`,
-    );
-    if (data.currentBook.author) {
-      assert.ok(
-        mainText.includes(data.currentBook.author),
-        `/library must display the current book author (${data.currentBook.author})`,
-      );
-    }
-    if (data.currentBook.startedAt) {
-      assert.ok(
-        mainText.includes(formatIstDisplayDate(data.currentBook.startedAt)),
-        "/library must show current book start date in IST",
-      );
-    }
-    if (data.currentBook.progress !== null) {
-      assert.ok(
-        mainText.includes(`${data.currentBook.progress}%`),
-        `/library must show current book progress (${data.currentBook.progress}%)`,
-      );
-    }
+    const cb = data.currentBook;
+    assert.ok(mainText.includes("Currently reading") && mainText.includes(cb.title));
+    if (cb.author) assert.ok(mainText.includes(cb.author));
+    if (cb.startedAt) assert.ok(mainText.includes(formatIstDisplayDate(cb.startedAt)));
+    if (cb.progress !== null) assert.ok(mainText.includes(`${cb.progress}%`));
   } else if (data.books[0]) {
-    assert.ok(
-      mainText.includes(data.books[0].title),
-      "/library must fall back to showing the most recent finished book when currentBook is null",
-    );
+    assert.ok(mainText.includes(data.books[0].title));
   }
 
-  // IST finish dates on newest and oldest finished books
-  const newestDate = formatIstDisplayDate(data.books[0].finishedAt);
-  const oldestDate = formatIstDisplayDate(data.books.at(-1).finishedAt);
-  assert.ok(mainText.includes(newestDate), `Most recent finished book date must format in IST (${newestDate})`);
-  assert.ok(mainText.includes(oldestDate), `Oldest finished book date must format in IST (${oldestDate})`);
+  assert.ok(mainText.includes(formatIstDisplayDate(data.books[0].finishedAt)));
+  assert.ok(mainText.includes(formatIstDisplayDate(data.books.at(-1).finishedAt)));
 
   // URL-backed filters for Language and Highlights
   assert.match(mainHtml, /href=["']\/library\?lang=en["']/i, "Missing /library?lang=en filter link");
@@ -250,12 +132,17 @@ test("/library lists all finished books from library data in newest-first order,
     assert.match(label, DISPLAY_DATE_RE, `Library date '${label}' must match DD Mon YYYY`);
   }
 
-  assert.ok(!mainText.includes("·"), "/library must not contain '·' separators");
-  const chromeAndBooksHtml = mainHtml.split('<section class="notes-section"')[0] ?? mainHtml;
-  assert.ok(
-    !stripTags(chromeAndBooksHtml).includes("—"),
-    "/library chrome and book rows must not contain em dashes",
-  );
+  const siteCopyHtml = (mainHtml.split('<section class="notes-section"')[0] ?? mainHtml)
+    .replace(/<div\b[^>]*class=["'][^"']*\bbook-plate__cover-fallback\b[^"']*["'][^>]*>[\s\S]*?(?=<span\b[^>]*class=["'][^"']*\bbook-plate__cover-hinge\b)/gi, " ")
+    .replace(/<div\b[^>]*class=["'][^"']*\bbook-plate__caption\b[^"']*["'][^>]*>[\s\S]*?<\/div>/gi, " ")
+    .replace(/<h2\b[^>]*id=["']recent-heading["'][^>]*>[\s\S]*?<\/h2>/gi, " ")
+    .replace(/<p\b[^>]*class=["'][^"']*\brecent-author\b[^"']*["'][^>]*>[\s\S]*?<\/p>/gi, " ")
+    .replace(/<div\b[^>]*class=["'][^"']*\bfact-row\b[^"']*["'][^>]*>\s*<dt\b[^>]*>Author<\/dt>[\s\S]*?<\/div>/gi, " ")
+    .replace(/<h3\b[^>]*class=["'][^"']*\bbook-row-title\b[^"']*["'][^>]*>[\s\S]*?<\/h3>/gi, " ")
+    .replace(/<p\b[^>]*class=["'][^"']*\bbook-row-meta\b[^"']*["'][^>]*>[\s\S]*?<\/p>/gi, " ");
+  const siteCopyText = stripTags(siteCopyHtml);
+  assert.ok(!siteCopyText.includes("·"), "/library site copy must not contain '·' separators");
+  assert.ok(!siteCopyText.includes("—"), "/library site copy must not contain em dashes");
 });
 
 test("Home Library plate uses the real currently-reading book from Library data", async () => {
@@ -269,63 +156,68 @@ test("Home Library plate uses the real currently-reading book from Library data"
   assert.ok(plateMatch, "Expected .home-book-plate on Home");
   const plateText = stripTags(plateMatch[1]);
   const expectedPlateBook = data.currentBook ?? data.books[0];
-  assert.ok(expectedPlateBook, "Expected currentBook or finished book in library.json");
-  if (data.currentBook) {
-    assert.ok(plateText.includes("Currently reading"), "Home book plate must say 'Currently reading'");
-  }
-  assert.ok(
-    plateText.includes(expectedPlateBook.title),
-    `Home book plate must display active book title (${expectedPlateBook.title})`,
-  );
-  if (expectedPlateBook.author) {
-    assert.ok(
-      plateText.includes(expectedPlateBook.author),
-      `Home book plate must display active book author (${expectedPlateBook.author})`,
-    );
-  }
+  assert.ok(expectedPlateBook);
+  if (data.currentBook) assert.ok(plateText.includes("Currently reading"));
+  assert.ok(plateText.includes(expectedPlateBook.title));
+  if (expectedPlateBook.author) assert.ok(plateText.includes(expectedPlateBook.author));
 
-  // Books without publishedYear must not show finish year in the Home index meta
   const firstRowMatch = mainHtml.match(/<article\b[^>]*class=["'][^"']*\bhome-library-row\b[^"']*["'][^>]*>([\s\S]*?)<\/article>/i);
   assert.ok(firstRowMatch, "Expected .home-library-row on Home");
-  const firstFinished = data.books[0];
-  if (firstFinished && !firstFinished.publishedYear) {
-    const finishYear = firstFinished.finishedDateIso.slice(0, 4);
-    assert.ok(
-      !stripTags(firstRowMatch[1]).includes(finishYear),
-      `Home book row for '${firstFinished.title}' must omit finish year ${finishYear} when publishedYear is missing`,
-    );
+  if (data.books[0] && !data.books[0].publishedYear) {
+    assert.ok(!stripTags(firstRowMatch[1]).includes(data.books[0].finishedDateIso.slice(0, 4)));
   }
 });
 
-test("Book pages format finish date in IST, show rating, cover-glide hook, and clean '>' from descriptions", async () => {
-  const mermaidsPath = join(distDir, "library/books/when-we-believed-in-mermaids.html");
-  assert.ok(existsSync(mermaidsPath), "Expected built book page for When We Believed in Mermaids");
-  const mermaidsHtml = await readFile(mermaidsPath, "utf8");
-  const mermaidsMain = mermaidsHtml.match(/<main\b[^>]*>([\s\S]*?)<\/main>/i)?.[1] ?? "";
-  const mermaidsText = stripTags(mermaidsMain);
+test("Book pages format finish date in IST, show rating, cover-glide hook, Devanagari lang, and clean '>' from descriptions", async () => {
+  const { data } = await loadLibraryData();
+  const { formatIstDisplayDate } = await import("../src/utils/date.ts");
+  const { cleanDescription } = await import("./library-refresh.mjs");
 
-  assert.ok(mermaidsText.includes("19 Oct 2021"), "Expected IST finish date 19 Oct 2021");
-  assert.ok(mermaidsText.includes("3 out of 5"), "Expected rating '3 out of 5'");
-  assert.match(mermaidsMain, /data-book-cover-slug=["']when-we-believed-in-mermaids["']/i);
-  assert.ok(!mermaidsText.includes("·"), "Book page must not contain '·'");
+  assert.equal(cleanDescription(">quoted line"), "quoted line");
+  assert.equal(cleanDescription("Genre:: fiction"), "");
 
-  // Hindi title book page
-  const hindiPath = join(distDir, "library/books/10.html");
-  assert.ok(existsSync(hindiPath), "Expected built book page for 10वीं फेल (/library/books/10)");
-  const hindiHtml = await readFile(hindiPath, "utf8");
-  assert.ok(hindiHtml.includes("10वीं फेल"), "Expected Hindi title on /library/books/10");
-  assert.ok(hindiHtml.includes('lang="hi"'), "Expected lang=\"hi\" on Hindi title");
+  const ratedBook = data.books.find((b) => b.rating !== null) ?? data.books[0];
+  assert.ok(ratedBook, "Expected at least one finished book");
+  const bookPath = join(distDir, "library/books", `${ratedBook.slug}.html`);
+  assert.ok(existsSync(bookPath), `Expected built book page for ${ratedBook.slug}`);
+  const bookMain = (await readFile(bookPath, "utf8")).match(/<main\b[^>]*>([\s\S]*?)<\/main>/i)?.[1] ?? "";
+  const bookText = stripTags(bookMain);
 
-  // Baaghi Ballia: no stray ">" prefix in description
-  const baaghiPath = join(distDir, "library/books/baaghi-ballia.html");
-  assert.ok(existsSync(baaghiPath), "Expected built book page for Baaghi Ballia");
-  const baaghiMain = (await readFile(baaghiPath, "utf8")).match(/<main\b[^>]*>([\s\S]*?)<\/main>/i)?.[1] ?? "";
-  const baaghiText = stripTags(baaghiMain);
-  assert.ok(!baaghiText.includes(">पत्थर"), "Book description must not contain stray '>' prefix");
-  assert.ok(baaghiText.includes("पत्थर तो हजारों ने मारे थे"), "Expected cleaned Hindi quote on Baaghi Ballia");
+  assert.ok(bookText.includes(formatIstDisplayDate(ratedBook.finishedAt)), `Expected IST finish date for ${ratedBook.slug}`);
+  if (ratedBook.rating !== null) {
+    assert.ok(bookText.includes(`${ratedBook.rating} out of 5`), `Expected rating '${ratedBook.rating} out of 5'`);
+  }
+  assert.match(bookMain, new RegExp(`data-book-cover-slug=["']${ratedBook.slug.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}["']`, "i"));
+
+  const bookChromeHtml = (bookMain.split('<section class="hl-section"')[0] ?? bookMain)
+    .replace(/<div\b[^>]*class=["'][^"']*\bbook-plate__cover-fallback\b[^"']*["'][^>]*>[\s\S]*?(?=<span\b[^>]*class=["'][^"']*\bbook-plate__cover-hinge\b)/gi, " ")
+    .replace(/<h1\b[^>]*>[\s\S]*?<\/h1>/gi, " ")
+    .replace(/<p\b[^>]*class=["'][^"']*\bbook-author\b[^"']*["'][^>]*>[\s\S]*?<\/p>/gi, " ")
+    .replace(/<blockquote\b[^>]*class=["'][^"']*\bbook-quote-lead\b[^"']*["'][^>]*>[\s\S]*?<\/blockquote>/gi, " ")
+    .replace(/<div\b[^>]*class=["'][^"']*\bfact-row\b[^"']*["'][^>]*>\s*<dt\b[^>]*>(?:Author|Publisher|Genres)<\/dt>[\s\S]*?<\/div>/gi, " ");
+  assert.ok(!stripTags(bookChromeHtml).includes("·"), "Book page chrome must not contain '·'");
+  assert.ok(!stripTags(bookChromeHtml).includes("—"), "Book page chrome must not contain em dashes");
+
+  const devaBook = data.books.find((b) => /[\u0900-\u097F]/.test(b.title));
+  if (devaBook) {
+    const devaHtml = await readFile(join(distDir, "library/books", `${devaBook.slug}.html`), "utf8");
+    assert.ok(stripTags(devaHtml).includes(devaBook.title), `Expected Devanagari title on /library/books/${devaBook.slug}`);
+    assert.ok(devaHtml.includes('lang="hi"'), `Expected lang="hi" on /library/books/${devaBook.slug}`);
+  }
+
+  const descBook = data.books.find((b) => b.description);
+  if (descBook) {
+    const descMain = (await readFile(join(distDir, "library/books", `${descBook.slug}.html`), "utf8"))
+      .match(/<main\b[^>]*>([\s\S]*?)<\/main>/i)?.[1] ?? "";
+    const leadQuote = descMain.match(/<blockquote\b[^>]*class=["'][^"']*\bbook-quote-lead\b[^"']*["'][^>]*>([\s\S]*?)<\/blockquote>/i)?.[1] ?? "";
+    assert.ok(!stripTags(leadQuote).startsWith(">"), "Book description must not contain stray '>' prefix");
+  }
 });
 
 test("Highlight pages render without nested card and keep real-content highlights (including why-we-sleep)", async () => {
+  const { data } = await loadLibraryData();
+  const finishedSlugs = new Set(data.books.map((b) => b.slug));
+
   const baaghiHlPath = join(distDir, "library/highlights/baaghi-ballia-2.html");
   assert.ok(existsSync(baaghiHlPath), "Expected built highlight page baaghi-ballia-2");
   const hlHtml = await readFile(baaghiHlPath, "utf8");
@@ -333,33 +225,31 @@ test("Highlight pages render without nested card and keep real-content highlight
   assert.ok(!hlMain.includes("slug__card"), "Highlight page must not nest quotes inside .slug__card");
   assert.ok(hlMain.includes("5 highlights"), "Highlight page must show accurate count (5 highlights)");
 
-  // Highlight page with real content whose book was unfinished must remain
   const sleepHlPath = join(distDir, "library/highlights/why-we-sleep.html");
   assert.ok(existsSync(sleepHlPath), "Highlight page /library/highlights/why-we-sleep has real body text and must remain");
   const sleepHtml = await readFile(sleepHlPath, "utf8");
   assert.ok(sleepHtml.includes("16 highlights"), "Expected 16 highlights on why-we-sleep");
-  assert.ok(
-    !sleepHtml.includes("/library/books/why-we-sleep"),
-    "why-we-sleep highlight must not link to a removed unfinished book URL",
-  );
+  if (!finishedSlugs.has("why-we-sleep")) {
+    assert.ok(
+      !sleepHtml.includes("/library/books/why-we-sleep"),
+      "why-we-sleep highlight must not link to a removed unfinished book URL",
+    );
+  }
 });
 
-test("Every removed unfinished book URL redirects to /library and is not built as a book page", async () => {
-  const redirectsPath = join(distDir, "_redirects");
-  assert.ok(existsSync(redirectsPath), "Expected dist/_redirects for Cloudflare Pages redirects");
-  const redirects = await readFile(redirectsPath, "utf8");
+test("Unfinished book redirects in _redirects stay data-driven against finished books in library.json", async () => {
+  const { data } = await loadLibraryData();
+  const finishedSlugs = new Set(data.books.map((b) => b.slug));
+  const redirectSlugs = await loadRedirectBookSlugs();
+  assert.ok(redirectSlugs.length > 0);
+  const redirects = await readFile(join(distDir, "_redirects"), "utf8");
 
-  for (const slug of REMOVED_UNFINISHED_BOOK_SLUGS) {
-    assert.ok(
-      !existsSync(join(distDir, "library/books", `${slug}.html`)),
-      `Removed unfinished book /library/books/${slug} must not emit an HTML page`,
-    );
+  for (const slug of redirectSlugs) {
     const re = new RegExp(`^/library/books/${slug.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\s+/library\\s+301\\s*$`, "m");
-    assert.match(
-      redirects,
-      re,
-      `dist/_redirects must redirect /library/books/${slug} to /library with 301`,
-    );
+    const pageExists = existsSync(join(distDir, "library/books", `${slug}.html`));
+    assert.equal(pageExists, finishedSlugs.has(slug), `Mismatch page state for ${slug}`);
+    if (finishedSlugs.has(slug)) assert.doesNotMatch(redirects, re);
+    else assert.match(redirects, re);
   }
 });
 

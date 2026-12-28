@@ -1,26 +1,13 @@
 #!/usr/bin/env node
 /**
- * Fetch public finished + latest currently_reading books from the Readwise Books
- * API using a rotating OAuth token file and publish an explicit-allowlist
- * library-snapshot.json as a single orphan commit on the library-data branch
- * of notritikpatni/BotFolio.
- *
- * Designed for Linux cron with Node 22 plain stdlib (zero external dependencies).
- *
- * Environment:
- *   READWISE_TOKEN_FILE         Required path to OAuth token JSON file (mode 0600)
- *   LIBRARY_PUBLISH_REMOTE      Target git remote (default: https://github.com/notritikpatni/BotFolio.git)
- *   LIBRARY_PUBLISH_BRANCH      Target git branch (default: library-data)
- *   LIBRARY_PUBLISH_DIR         Optional git staging directory (default: temp dir)
- *   LIBRARY_PUBLISH_LOCK_FILE   Optional lock file path (default: <READWISE_TOKEN_FILE>.lock)
- *   LIBRARY_MIN_FINISHED        Minimum plausible finished count (default: 10)
- *   LIBRARY_MAX_FINISHED_DROP   Maximum allowed drop vs existing snapshot (default: 5)
- *   LIBRARY_PUBLISH_API_ORIGIN  Optional API origin override for tests (default: https://readwise.io)
+ * Fetch public finished + latest currently_reading books from Readwise Books
+ * and publish library-snapshot.json as a single orphan commit on library-data.
+ * Node 22 plain stdlib (zero deps). Run in cron under flock -n:
+ *   flock -n /run/lock/library-publish.lock node scripts/library-publish.mjs
  */
 
 import { execFile } from "node:child_process";
-import { randomBytes } from "node:crypto";
-import { chmod, mkdir, mkdtemp, open, readFile, rename, rm, writeFile } from "node:fs/promises";
+import { chmod, mkdtemp, open, readFile, rename, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import process from "node:process";
@@ -28,679 +15,295 @@ import { pathToFileURL } from "node:url";
 import { promisify } from "node:util";
 
 const execFileAsync = promisify(execFile);
-
-const DEFAULT_API_ORIGIN = "https://readwise.io";
+const DEFAULT_API = "https://readwise.io";
 const DEFAULT_REMOTE = "https://github.com/notritikpatni/BotFolio.git";
 const DEFAULT_BRANCH = "library-data";
-const DEFAULT_MIN_FINISHED = 10;
-const DEFAULT_MAX_FINISHED_DROP = 5;
-const MAX_BOOKS = 2000;
-const MAX_PAGES = 100;
-const LOCK_STALE_MS = 30 * 60 * 1000;
-const REFRESH_MARGIN_MS = 5 * 60 * 1000;
-const CONTROL_CHAR_RE = /[\x00-\x1f\x7f]/;
-
-const ALLOWED_COVER_HOSTS = new Set([
-  "bookwise.com",
-  "www.bookwise.com",
-  "readwise.io",
-  "dfzgmkfntut7m.cloudfront.net",
-  "d34adp677peecb.cloudfront.net",
-  "i.gr-assets.com",
-  "m.media-amazon.com",
-  "images-na.ssl-images-amazon.com",
-  "covers.openlibrary.org",
+const DEFAULT_GIT_TIMEOUT_MS = 30_000;
+const CTRL_RE = /[\x00-\x1f\x7f]/;
+const ISBN_RE = /^[0-9Xx-]{10,20}$/;
+const COVER_HOSTS = new Set([
+  "bookwise.com", "www.bookwise.com", "readwise.io", "dfzgmkfntut7m.cloudfront.net",
+  "d34adp677peecb.cloudfront.net", "i.gr-assets.com", "m.media-amazon.com",
+  "images-na.ssl-images-amazon.com", "covers.openlibrary.org",
 ]);
 
-function isAllowedCoverUrl(value) {
-  if (typeof value !== "string" || value.length === 0 || value.length > 1024) {
-    return false;
-  }
-  if (CONTROL_CHAR_RE.test(value) || value.endsWith("/none-none")) {
-    return false;
-  }
+const isAllowedCoverUrl = (v) => {
+  if (typeof v !== "string" || !v || v.length > 1024 || CTRL_RE.test(v) || v.endsWith("/none-none")) return false;
   try {
-    const parsed = new URL(value);
-    if (parsed.protocol !== "https:") return false;
-    if (parsed.username || parsed.password || parsed.port) return false;
-    return ALLOWED_COVER_HOSTS.has(parsed.hostname.toLowerCase());
-  } catch {
-    return false;
-  }
-}
+    const u = new URL(v);
+    return u.protocol === "https:" && !u.username && !u.password && !u.port && COVER_HOSTS.has(u.hostname.toLowerCase());
+  } catch { return false; }
+};
+const normTitle = (v) => String(v || "").toLowerCase().replace(/\s+/g, " ").replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+const cleanStr = (v, max) => {
+  if (typeof v !== "string") return null;
+  const s = v.replace(/\s+/g, " ").trim();
+  return !s || CTRL_RE.test(s) ? null : s.length > max ? s.slice(0, max).trim() : s;
+};
+const cleanIso = (v) => { const s = cleanStr(v, 64); return s && Number.isFinite(Date.parse(s)) ? s : null; };
+const inRange = (v, lo, hi, int = false) =>
+  typeof v === "number" && Number.isFinite(v) && (!int || Number.isInteger(v)) && v >= lo && v <= hi ? v : null;
+const parseObtainedAt = (raw) =>
+  typeof raw === "number" && Number.isFinite(raw) && raw > 0
+    ? raw < 1e12 ? { ms: raw * 1000, fmt: "epoch_sec" } : { ms: raw, fmt: "epoch_ms" }
+    : typeof raw === "string" && Number.isFinite(Date.parse(raw)) ? { ms: Date.parse(raw), fmt: "iso" } : { ms: 0, fmt: "iso" };
+const formatObtainedAt = (ms, fmt) => (fmt === "epoch_sec" ? Math.floor(ms / 1000) : fmt === "epoch_ms" ? ms : new Date(ms).toISOString());
 
-function parseObtainedAt(raw) {
-  if (typeof raw === "number" && Number.isFinite(raw) && raw > 0) {
-    if (raw < 1e12) return { ms: raw * 1000, format: "epoch_sec" };
-    return { ms: raw, format: "epoch_ms" };
-  }
-  if (typeof raw === "string" && raw.trim()) {
-    const ms = Date.parse(raw);
-    if (Number.isFinite(ms)) return { ms, format: "iso" };
-  }
-  return { ms: 0, format: "iso" };
-}
+export const pendingTokenPath = (f) => path.join(path.dirname(f), `.${path.basename(f)}.pending`);
 
-function formatObtainedAt(nowMs, format) {
-  if (format === "epoch_sec") return Math.floor(nowMs / 1000);
-  if (format === "epoch_ms") return nowMs;
-  return new Date(nowMs).toISOString();
-}
-
-function isProcessAlive(pid) {
-  if (!Number.isInteger(pid) || pid <= 0) return false;
-  try {
-    process.kill(pid, 0);
-    return true;
-  } catch (err) {
-    if (err && err.code === "EPERM") return true;
-    return false;
-  }
-}
-
-async function acquireLock(lockPath) {
-  const dir = path.dirname(lockPath);
-  await mkdir(dir, { recursive: true });
-
-  for (let attempt = 0; attempt < 2; attempt += 1) {
-    try {
-      const fh = await open(lockPath, "wx", 0o600);
-      try {
-        await fh.writeFile(
-          `${JSON.stringify({ pid: process.pid, startedAt: new Date().toISOString() })}\n`,
-          "utf8",
-        );
-        await fh.sync();
-      } finally {
-        await fh.close();
-      }
-      await chmod(lockPath, 0o600);
-      return async () => {
-        await rm(lockPath, { force: true });
-      };
-    } catch (err) {
-      if (!err || err.code !== "EEXIST") throw err;
-      let stale = false;
-      try {
-        const raw = await readFile(lockPath, "utf8");
-        const parsed = JSON.parse(raw);
-        const startedMs = Date.parse(parsed.startedAt || "");
-        const ageMs = Number.isFinite(startedMs) ? Date.now() - startedMs : Infinity;
-        if (!isProcessAlive(parsed.pid) && ageMs >= 0) {
-          stale = true;
-        } else if (ageMs > LOCK_STALE_MS && !isProcessAlive(parsed.pid)) {
-          stale = true;
-        }
-      } catch {
-        // Unreadable lock file: do not assume stale unless second attempt fails
-      }
-      if (stale && attempt === 0) {
-        await rm(lockPath, { force: true });
-        continue;
-      }
-      throw new Error(`Another library-publish run holds lock ${lockPath}`);
-    }
-  }
-  throw new Error(`Unable to acquire lock ${lockPath}`);
-}
-
-async function writeTokenFileAtomic(tokenFile, tokenObj) {
-  const dir = path.dirname(tokenFile);
-  const tmpPath = path.join(
-    dir,
-    `.${path.basename(tokenFile)}.tmp.${process.pid}.${randomBytes(6).toString("hex")}`,
-  );
-  const serialized = `${JSON.stringify(tokenObj, null, 2)}\n`;
-  let fh = null;
-  try {
-    fh = await open(tmpPath, "wx", 0o600);
-    await fh.writeFile(serialized, "utf8");
-    await fh.sync();
-    await fh.close();
-    fh = null;
-    await chmod(tmpPath, 0o600);
-    await rename(tmpPath, tokenFile);
-  } catch (err) {
-    if (fh) {
-      try {
-        await fh.close();
-      } catch {
-        // ignore
-      }
-    }
-    await rm(tmpPath, { force: true }).catch(() => {});
-    throw err;
-  }
-}
-
-async function readTokenFile(tokenFile) {
-  let raw;
-  try {
-    raw = await readFile(tokenFile, "utf8");
-  } catch {
-    throw new Error(`Unable to read READWISE_TOKEN_FILE (${tokenFile})`);
-  }
-  let parsed;
-  try {
-    parsed = JSON.parse(raw);
-  } catch {
-    throw new Error("READWISE_TOKEN_FILE is not valid JSON");
-  }
-  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
-    throw new Error("READWISE_TOKEN_FILE must contain a JSON object");
-  }
-  if (typeof parsed.client_id !== "string" || !parsed.client_id.trim()) {
-    throw new Error("Token file missing client_id");
-  }
-  if (typeof parsed.refresh_token !== "string" || !parsed.refresh_token.trim()) {
-    throw new Error("Token file missing refresh_token");
-  }
-  if (parsed.access_token !== undefined && typeof parsed.access_token !== "string") {
-    throw new Error("Token file access_token must be a string");
-  }
-  const scope = typeof parsed.scope === "string" && parsed.scope.trim() ? parsed.scope.trim() : "read";
-  const expiresIn =
-    typeof parsed.expires_in === "number" && Number.isFinite(parsed.expires_in) && parsed.expires_in > 0
-      ? parsed.expires_in
-      : 0;
-  const obtained = parseObtainedAt(parsed.obtained_at);
-
+function parseToken(raw, label) {
+  let p;
+  try { p = JSON.parse(raw); } catch { throw new Error(`${label} is not valid JSON`); }
+  if (!p || typeof p !== "object" || Array.isArray(p)) throw new Error(`${label} must be an object`);
+  if (typeof p.client_id !== "string" || !p.client_id.trim()) throw new Error(`${label} missing client_id`);
+  if (typeof p.refresh_token !== "string" || !p.refresh_token.trim()) throw new Error(`${label} missing refresh_token`);
+  if (p.access_token !== undefined && typeof p.access_token !== "string") throw new Error(`${label} invalid access_token`);
+  const { ms, fmt } = parseObtainedAt(p.obtained_at);
   return {
-    access_token: parsed.access_token || "",
-    refresh_token: parsed.refresh_token,
-    client_id: parsed.client_id,
-    ...(typeof parsed.client_secret === "string" && parsed.client_secret
-      ? { client_secret: parsed.client_secret }
-      : {}),
-    expires_in: expiresIn,
-    obtained_at: parsed.obtained_at,
-    obtainedMs: obtained.ms,
-    obtainedFormat: obtained.format,
-    scope,
+    access_token: p.access_token || "", refresh_token: p.refresh_token, client_id: p.client_id,
+    ...(typeof p.client_secret === "string" && p.client_secret ? { client_secret: p.client_secret } : {}),
+    expires_in: typeof p.expires_in === "number" && Number.isFinite(p.expires_in) && p.expires_in > 0 ? p.expires_in : 0,
+    obtained_at: p.obtained_at, obtainedMs: ms, obtainedFormat: fmt,
+    scope: typeof p.scope === "string" && p.scope.trim() ? p.scope.trim() : "read",
   };
 }
 
-function needsProactiveRefresh(token, nowMs = Date.now()) {
-  if (!token.access_token) return true;
-  if (!token.expires_in || !token.obtainedMs) return true;
-  const margin = Math.min(REFRESH_MARGIN_MS, Math.floor((token.expires_in * 1000) / 2));
-  return nowMs >= token.obtainedMs + token.expires_in * 1000 - margin;
+async function writeAndSync(filePath, content) {
+  const fh = await open(filePath, "w", 0o600);
+  try { if (content) await fh.writeFile(content, "utf8"); await fh.sync(); } finally { await fh.close(); }
+  await chmod(filePath, 0o600);
 }
 
-async function refreshOAuthToken(tokenFile, token, apiOrigin) {
-  const tokenUrl = `${apiOrigin}/o/token/`;
-  const form = new URLSearchParams({
-    grant_type: "refresh_token",
-    refresh_token: token.refresh_token,
-    client_id: token.client_id,
-    scope: token.scope || "read",
-  });
-  if (token.client_secret) {
-    form.set("client_secret", token.client_secret);
+export async function readTokenFile(tokenFile) {
+  const pending = pendingTokenPath(tokenFile);
+  const pendingRaw = await readFile(pending, "utf8").catch(() => null);
+  if (pendingRaw !== null) {
+    try {
+      const recovered = parseToken(pendingRaw, "Pending token");
+      if (recovered.access_token.trim()) { await rename(pending, tokenFile).catch(() => {}); return recovered; }
+    } catch { /* empty preflight file */ }
+    await rm(pending, { force: true }).catch(() => {});
   }
+  const raw = await readFile(tokenFile, "utf8").catch(() => { throw new Error("Unable to read READWISE_TOKEN_FILE"); });
+  return parseToken(raw, "READWISE_TOKEN_FILE");
+}
+
+export async function refreshOAuthToken(tokenFile, token, apiOrigin, { renameFn = rename } = {}) {
+  const pending = pendingTokenPath(tokenFile);
+  try { await writeAndSync(pending, ""); } catch { throw new Error("Unable to create pending token file before OAuth refresh"); }
+
+  const form = new URLSearchParams({ grant_type: "refresh_token", refresh_token: token.refresh_token, client_id: token.client_id, scope: token.scope || "read" });
+  if (token.client_secret) form.set("client_secret", token.client_secret);
 
   let res;
   try {
-    res = await fetch(tokenUrl, {
-      method: "POST",
-      headers: {
-        "content-type": "application/x-www-form-urlencoded",
-        accept: "application/json",
-      },
-      body: form.toString(),
-      redirect: "error",
-      signal: AbortSignal.timeout(20_000),
+    res = await fetch(`${apiOrigin}/o/token/`, {
+      method: "POST", headers: { "content-type": "application/x-www-form-urlencoded", accept: "application/json" },
+      body: form.toString(), redirect: "error", signal: AbortSignal.timeout(20_000),
     });
-  } catch {
-    throw new Error("OAuth token endpoint request failed");
-  }
-
+  } catch { await rm(pending, { force: true }).catch(() => {}); throw new Error("OAuth token endpoint request failed"); }
   if (!res.ok) {
-    // Drain/cancel body without ever reading or logging its contents.
-    await res.body?.cancel().catch(() => {});
+    await res.body?.cancel().catch(() => {}); await rm(pending, { force: true }).catch(() => {});
     throw new Error(`OAuth token refresh failed with HTTP ${res.status}`);
   }
-
   let body;
-  try {
-    body = await res.json();
-  } catch {
-    throw new Error("OAuth token endpoint returned non-JSON response");
-  }
-
+  try { body = await res.json(); } catch { await rm(pending, { force: true }).catch(() => {}); throw new Error("OAuth token endpoint returned non-JSON"); }
   if (!body || typeof body !== "object" || typeof body.access_token !== "string" || !body.access_token.trim()) {
-    throw new Error("OAuth token endpoint response missing access_token");
+    await rm(pending, { force: true }).catch(() => {}); throw new Error("OAuth response missing access_token");
   }
 
   const nowMs = Date.now();
-  const nextExpiresIn =
-    typeof body.expires_in === "number" && Number.isFinite(body.expires_in) && body.expires_in > 0
-      ? body.expires_in
-      : token.expires_in || 3600;
-  const nextScope =
-    typeof body.scope === "string" && body.scope.trim() ? body.scope.trim() : token.scope || "read";
-  const nextRefreshToken =
-    typeof body.refresh_token === "string" && body.refresh_token.trim()
-      ? body.refresh_token
-      : token.refresh_token;
-
   const persisted = {
     access_token: body.access_token,
-    refresh_token: nextRefreshToken,
+    refresh_token: typeof body.refresh_token === "string" && body.refresh_token.trim() ? body.refresh_token : token.refresh_token,
     client_id: token.client_id,
     ...(token.client_secret ? { client_secret: token.client_secret } : {}),
-    expires_in: nextExpiresIn,
+    expires_in: typeof body.expires_in === "number" && Number.isFinite(body.expires_in) && body.expires_in > 0 ? body.expires_in : token.expires_in || 3600,
     obtained_at: formatObtainedAt(nowMs, token.obtainedFormat),
-    scope: nextScope,
+    scope: typeof body.scope === "string" && body.scope.trim() ? body.scope.trim() : token.scope || "read",
   };
-
-  await writeTokenFileAtomic(tokenFile, persisted);
-
-  return {
-    ...persisted,
-    obtainedMs: nowMs,
-    obtainedFormat: token.obtainedFormat,
-  };
+  await writeAndSync(pending, `${JSON.stringify(persisted, null, 2)}\n`);
+  try { await renameFn(pending, tokenFile); }
+  catch { throw new Error("Unable to rename pending token file (preserved for startup recovery)"); }
+  return { ...persisted, obtainedMs: nowMs, obtainedFormat: token.obtainedFormat };
 }
 
-function validateBooksPageUrl(rawUrl, allowedOrigin, isDefaultOrigin) {
-  let parsed;
+function validatePageUrl(rawUrl, origin, isDefault) {
+  let u;
+  try { u = new URL(rawUrl); } catch { throw new Error("Invalid pagination URL"); }
+  if (u.origin !== origin || (isDefault && (u.protocol !== "https:" || u.hostname !== "readwise.io")) || u.username || u.password) {
+    throw new Error("Refusing pagination URL outside allowed origin");
+  }
+  if (!/^\/books\/api\/v1\/books\/?$/.test(u.pathname)) throw new Error("Unexpected pagination path");
+  return u.href;
+}
+
+async function fetchBooksPage(url, accessToken) {
   try {
-    parsed = new URL(rawUrl);
-  } catch {
-    throw new Error("Invalid pagination URL from Readwise Books API");
-  }
-  if (parsed.origin !== allowedOrigin) {
-    throw new Error(`Refusing pagination URL outside allowed origin (${parsed.origin})`);
-  }
-  if (isDefaultOrigin && (parsed.protocol !== "https:" || parsed.hostname !== "readwise.io")) {
-    throw new Error("Refusing pagination URL outside https://readwise.io");
-  }
-  if (parsed.username || parsed.password) {
-    throw new Error("Refusing pagination URL containing credentials");
-  }
-  if (!/^\/books\/api\/v1\/books\/?$/.test(parsed.pathname)) {
-    throw new Error(`Unexpected pagination path: ${parsed.pathname}`);
-  }
-  return parsed.href;
+    return await fetch(url, { headers: { authorization: `Bearer ${accessToken}`, accept: "application/json" }, redirect: "error", signal: AbortSignal.timeout(30_000) });
+  } catch { throw new Error("Readwise Books API request failed"); }
 }
 
-async function fetchAllBooks({ tokenFile, token, apiOrigin, isDefaultOrigin }) {
-  let activeToken = token;
-  let refreshedOn401 = false;
+async function fetchAllBooks({ tokenFile, token, apiOrigin, isDefault }) {
+  const needsRefresh = !token.access_token || !token.expires_in || !token.obtainedMs ||
+    Date.now() >= token.obtainedMs + token.expires_in * 1000 - Math.min(300_000, Math.floor((token.expires_in * 1000) / 2));
+  let active = needsRefresh ? await refreshOAuthToken(tokenFile, token, apiOrigin) : token;
+  let retried = false;
+  const all = [];
+  const seen = new Set();
+  let next = `${apiOrigin}/books/api/v1/books?limit=200`;
 
-  if (needsProactiveRefresh(activeToken)) {
-    activeToken = await refreshOAuthToken(tokenFile, activeToken, apiOrigin);
-  }
-
-  const allBooks = [];
-  const seenUrls = new Set();
-  let nextUrl = `${apiOrigin}/books/api/v1/books?limit=200`;
-  let pageCount = 0;
-
-  while (nextUrl !== null) {
-    pageCount += 1;
-    if (pageCount > MAX_PAGES) {
-      throw new Error(`Exceeded maximum pagination limit (${MAX_PAGES} pages)`);
+  for (let page = 1; next !== null; page += 1) {
+    if (page > 100) throw new Error("Exceeded pagination limit");
+    const url = validatePageUrl(next, apiOrigin, isDefault);
+    if (seen.has(url)) throw new Error("Pagination loop detected");
+    seen.add(url);
+    let res = await fetchBooksPage(url, active.access_token);
+    if (res.status === 401 && !retried) {
+      await res.body?.cancel().catch(() => {}); retried = true;
+      active = await refreshOAuthToken(tokenFile, active, apiOrigin);
+      res = await fetchBooksPage(url, active.access_token);
     }
-    const validatedUrl = validateBooksPageUrl(nextUrl, apiOrigin, isDefaultOrigin);
-    if (seenUrls.has(validatedUrl)) {
-      throw new Error("Pagination loop detected in Readwise Books API response");
-    }
-    seenUrls.add(validatedUrl);
-
-    let res = await fetch(validatedUrl, {
-      method: "GET",
-      headers: {
-        authorization: `Bearer ${activeToken.access_token}`,
-        accept: "application/json",
-      },
-      redirect: "error",
-      signal: AbortSignal.timeout(30_000),
-    });
-
-    if (res.status === 401 && !refreshedOn401) {
-      await res.body?.cancel().catch(() => {});
-      refreshedOn401 = true;
-      activeToken = await refreshOAuthToken(tokenFile, activeToken, apiOrigin);
-      res = await fetch(validatedUrl, {
-        method: "GET",
-        headers: {
-          authorization: `Bearer ${activeToken.access_token}`,
-          accept: "application/json",
-        },
-        redirect: "error",
-        signal: AbortSignal.timeout(30_000),
-      });
-    }
-
-    if (!res.ok) {
-      await res.body?.cancel().catch(() => {});
-      throw new Error(`Readwise Books API request failed with HTTP ${res.status}`);
-    }
-
+    if (!res.ok) { await res.body?.cancel().catch(() => {}); throw new Error(`Readwise Books API request failed with HTTP ${res.status}`); }
     let payload;
-    try {
-      payload = await res.json();
-    } catch {
-      throw new Error("Readwise Books API returned invalid JSON");
-    }
-
-    if (!payload || typeof payload !== "object" || !Array.isArray(payload.results)) {
-      throw new Error("Readwise Books API response missing results array");
-    }
-    allBooks.push(...payload.results);
-    if (allBooks.length > MAX_BOOKS * 5) {
-      throw new Error("Readwise Books API returned implausibly many records");
-    }
-
-    if (payload.next === null || payload.next === undefined) {
-      nextUrl = null;
-    } else if (typeof payload.next === "string" && payload.next.length > 0) {
-      nextUrl = payload.next;
-    } else {
-      throw new Error("Readwise Books API returned invalid next cursor");
-    }
+    try { payload = await res.json(); } catch { throw new Error("Readwise Books API returned invalid JSON"); }
+    if (!payload || typeof payload !== "object" || !Array.isArray(payload.results)) throw new Error("API response missing results");
+    all.push(...payload.results);
+    if (all.length > 10_000) throw new Error("API returned too many records");
+    if (payload.next == null) next = null;
+    else if (typeof payload.next === "string" && payload.next) next = payload.next;
+    else throw new Error("Invalid next cursor");
   }
-
-  return allBooks;
-}
-
-function cleanString(value, maxLen) {
-  if (typeof value !== "string") return null;
-  const cleaned = value.replace(/\s+/g, " ").trim();
-  if (!cleaned || CONTROL_CHAR_RE.test(cleaned)) return null;
-  return cleaned.length > maxLen ? cleaned.slice(0, maxLen).trim() : cleaned;
-}
-
-function cleanIsoDate(value) {
-  if (typeof value !== "string") return null;
-  const trimmed = value.trim();
-  if (!trimmed || trimmed.length > 64 || CONTROL_CHAR_RE.test(trimmed)) return null;
-  const ms = Date.parse(trimmed);
-  if (!Number.isFinite(ms)) return null;
-  return trimmed;
+  return all;
 }
 
 function projectBook(raw) {
-  const product = raw.product && typeof raw.product === "object" ? raw.product : null;
-  const title = cleanString(raw.title, 300) ?? cleanString(product?.title, 300);
+  if (!raw || typeof raw !== "object") return null;
+  const prod = raw.product && typeof raw.product === "object" ? raw.product : null;
+  const title = cleanStr(raw.title, 300) ?? cleanStr(prod?.title, 300);
   if (!title) return null;
-
   const status = raw.status === "currently_reading" ? "currently_reading" : "finished";
-  const author = cleanString(raw.author, 300) ?? cleanString(product?.author, 300);
-  const rawCover = product?.cover_url ?? null;
-  const cover_url = isAllowedCoverUrl(rawCover) ? rawCover : null;
-  const started_reading_at = cleanIsoDate(raw.started_reading_at);
-  const finished_reading_at = status === "finished" ? cleanIsoDate(raw.finished_reading_at) : null;
-
-  if (status === "finished" && !finished_reading_at) {
-    return null;
-  }
-
-  const progress =
-    typeof raw.progress === "number" && Number.isFinite(raw.progress) && raw.progress >= 0 && raw.progress <= 1
-      ? raw.progress
-      : null;
-
-  const manualPages =
-    typeof raw.manual_total_pages === "number" &&
-    Number.isInteger(raw.manual_total_pages) &&
-    raw.manual_total_pages >= 1 &&
-    raw.manual_total_pages <= 50000
-      ? raw.manual_total_pages
-      : null;
-  const productPages =
-    typeof product?.page_count === "number" &&
-    Number.isInteger(product.page_count) &&
-    product.page_count >= 1 &&
-    product.page_count <= 50000
-      ? product.page_count
-      : null;
-  const pages = manualPages ?? productPages;
-
-  const rating =
-    typeof raw.rating === "number" && Number.isFinite(raw.rating) && raw.rating >= 0 && raw.rating <= 5
-      ? raw.rating
-      : null;
-
-  const format = cleanString(product?.format, 64);
-  const rawIsbn = cleanString(product?.isbn, 32);
-  const isbn = rawIsbn && /^[0-9Xx-]{10,20}$/.test(rawIsbn) ? rawIsbn : null;
-
+  const finished_reading_at = status === "finished" ? cleanIso(raw.finished_reading_at) : null;
+  if (status === "finished" && !finished_reading_at) return null;
+  const rawIsbn = cleanStr(prod?.isbn, 32);
   return {
-    status,
-    title,
-    author,
-    cover_url,
-    started_reading_at,
-    finished_reading_at,
-    progress,
-    pages,
-    rating,
-    format,
-    isbn,
+    status, title, author: cleanStr(raw.author, 300) ?? cleanStr(prod?.author, 300),
+    cover_url: isAllowedCoverUrl(prod?.cover_url) ? prod.cover_url : null,
+    started_reading_at: cleanIso(raw.started_reading_at), finished_reading_at,
+    progress: inRange(raw.progress, 0, 1),
+    pages: inRange(raw.manual_total_pages, 1, 50000, true) ?? inRange(prod?.page_count, 1, 50000, true),
+    rating: inRange(raw.rating, 0, 5), format: cleanStr(prod?.format, 64),
+    isbn: rawIsbn && ISBN_RE.test(rawIsbn) ? rawIsbn : null,
   };
 }
 
-export function buildPublicSnapshot(rawBooks, { exportedDate, minFinished = DEFAULT_MIN_FINISHED } = {}) {
-  const publicBooks = rawBooks.filter(
-    (b) => b && typeof b === "object" && b.is_private === false,
-  );
-
-  const currentlyReadingCandidates = publicBooks
-    .filter((b) => b.status === "currently_reading")
-    .map(projectBook)
-    .filter(Boolean)
-    .sort((a, b) => {
-      const timeDiff =
-        (b.started_reading_at ? Date.parse(b.started_reading_at) : 0) -
-        (a.started_reading_at ? Date.parse(a.started_reading_at) : 0);
-      if (timeDiff !== 0) return timeDiff;
-      return a.title.localeCompare(b.title, "en");
-    });
-
-  const latestCurrent = currentlyReadingCandidates.length > 0 ? currentlyReadingCandidates[0] : null;
-
-  const finishedBooks = publicBooks
-    .filter((b) => b.status === "finished")
-    .map(projectBook)
-    .filter(Boolean)
-    .sort((a, b) => {
-      const timeDiff = Date.parse(b.finished_reading_at) - Date.parse(a.finished_reading_at);
-      if (timeDiff !== 0) return timeDiff;
-      const titleDiff = a.title.localeCompare(b.title, "en");
-      if (titleDiff !== 0) return titleDiff;
-      return (a.isbn || "").localeCompare(b.isbn || "", "en");
-    });
-
-  if (finishedBooks.length < minFinished) {
-    throw new Error(
-      `Refusing to publish implausible snapshot: ${finishedBooks.length} finished books (minimum ${minFinished})`,
-    );
-  }
-  if (finishedBooks.length > MAX_BOOKS) {
-    throw new Error(`Refusing to publish implausible snapshot: ${finishedBooks.length} finished books`);
-  }
-
-  const books = latestCurrent ? [latestCurrent, ...finishedBooks] : finishedBooks;
-  const exported = exportedDate || new Date().toISOString().slice(0, 10);
-
-  return {
-    exported,
-    books,
-  };
+export function buildPublicSnapshot(rawBooks, { exportedDate, minFinished = 10 } = {}) {
+  const apiFinished = rawBooks.filter((b) => b && typeof b === "object" && b.status === "finished" && projectBook(b)).length;
+  if (apiFinished < minFinished) throw new Error(`Refusing snapshot: ${apiFinished} finished books in API (min ${minFinished})`);
+  const pub = rawBooks.filter((b) => b && typeof b === "object" && b.is_private === false);
+  const current = pub.filter((b) => b.status === "currently_reading").map(projectBook).filter(Boolean)
+    .sort((a, b) => (b.started_reading_at ? Date.parse(b.started_reading_at) : 0) - (a.started_reading_at ? Date.parse(a.started_reading_at) : 0) || a.title.localeCompare(b.title, "en"))[0] ?? null;
+  const finished = pub.filter((b) => b.status === "finished").map(projectBook).filter(Boolean)
+    .sort((a, b) => Date.parse(b.finished_reading_at) - Date.parse(a.finished_reading_at) || a.title.localeCompare(b.title, "en") || (a.isbn || "").localeCompare(b.isbn || "", "en"));
+  if (finished.length > 2000) throw new Error(`Refusing snapshot: ${finished.length} finished books`);
+  return { exported: exportedDate || new Date().toISOString().slice(0, 10), books: current ? [current, ...finished] : finished };
 }
 
-function assertSafeTargetRemote(remote) {
-  if (typeof remote !== "string" || !remote.trim()) {
-    throw new Error("Target git remote is required");
-  }
-  if (/(?:^|[/:])RitikPatni\/BotFolio(?:\.git)?\/?$/i.test(remote.trim())) {
-    throw new Error("Refusing to push library-data to RitikPatni/BotFolio");
-  }
+export function assertSafeTargetRemote(remote) {
+  const s = typeof remote === "string" ? remote.trim() : "";
+  if (!s || CTRL_RE.test(s) || s.startsWith("-")) throw new Error("Invalid target git remote");
+  if (/(?:^|[/:])RitikPatni\/BotFolio(?:\.git)?\/?$/i.test(s)) throw new Error("Refusing to push to RitikPatni/BotFolio");
+  if (/^[a-z][a-z0-9+.-]*:\/\//i.test(s)) {
+    let u;
+    try { u = new URL(s); } catch { throw new Error("Invalid target git remote URL"); }
+    if (u.username || u.password) throw new Error("Refusing target git remote containing credentials");
+    if (/^\/RitikPatni\/BotFolio(?:\.git)?\/?$/i.test(u.pathname)) throw new Error("Refusing to push to RitikPatni/BotFolio");
+  } else if (/^[^/]*:[^/@]*@/.test(s)) throw new Error("Refusing target git remote containing credentials");
 }
 
-async function runGit(args, cwd) {
-  const { stdout } = await execFileAsync("git", args, {
-    cwd,
-    env: {
-      ...process.env,
-      GIT_TERMINAL_PROMPT: "0",
-    },
-  });
-  return stdout;
-}
-
-async function publishSnapshotToGit(snapshot, { remote, branch, workDir, maxFinishedDrop }) {
-  assertSafeTargetRemote(remote);
-
-  let tempDir = null;
-  const repoDir = workDir
-    ? (await mkdir(workDir, { recursive: true }), workDir)
-    : (tempDir = await mkdtemp(path.join(os.tmpdir(), "library-publish-")));
-
+async function runGit(args, cwd, timeoutMs = DEFAULT_GIT_TIMEOUT_MS) {
   try {
-    // Clean any existing files in repoDir if reusing a custom directory
-    if (!tempDir) {
-      await rm(path.join(repoDir, ".git"), { recursive: true, force: true });
-      await rm(path.join(repoDir, "library-snapshot.json"), { force: true });
-    }
+    return (await execFileAsync("git", args, { cwd, timeout: timeoutMs, killSignal: "SIGTERM", env: { ...process.env, GIT_TERMINAL_PROMPT: "0" } })).stdout;
+  } catch (err) {
+    const sub = args[0] || "git";
+    if (err && (err.killed || err.signal === "SIGTERM" || err.code === "ETIMEDOUT")) throw new Error(`git ${sub} timed out after ${timeoutMs}ms`);
+    throw new Error(`git ${sub} failed${err && typeof err.code === "number" ? ` (exit ${err.code})` : ""}`);
+  }
+}
 
-    await runGit(["init", "-q"], repoDir);
-    await runGit(["config", "user.name", process.env.GIT_AUTHOR_NAME || "library-publish"], repoDir);
-    await runGit(
-      ["config", "user.email", process.env.GIT_AUTHOR_EMAIL || "library-publish@users.noreply.github.com"],
-      repoDir,
-    );
+function countMissingFromApi(existingBooks, rawBooks) {
+  const pool = rawBooks.filter((r) => r && typeof r === "object").map((r) => {
+    const isbn = cleanStr(r.product?.isbn, 32);
+    return { isbn: isbn && ISBN_RE.test(isbn) ? isbn : null, t1: normTitle(r.title), t2: normTitle(r.product?.title), used: false };
+  });
+  let missing = 0;
+  for (const b of existingBooks) {
+    if (!b || b.status !== "finished") continue;
+    const bt = normTitle(b.title);
+    let idx = pool.findIndex((p) => !p.used && bt && (p.t1 === bt || p.t2 === bt));
+    if (idx === -1 && b.isbn) idx = pool.findIndex((p) => !p.used && p.isbn === b.isbn);
+    if (idx !== -1) pool[idx].used = true; else missing += 1;
+  }
+  return missing;
+}
 
-    const lsOut = (await runGit(["ls-remote", "--heads", remote, branch], repoDir)).trim();
-    if (lsOut) {
-      await runGit(
-        ["fetch", "--depth", "1", remote, `refs/heads/${branch}:refs/remotes/origin/${branch}`],
-        repoDir,
-      );
-      let existingRaw = null;
-      try {
-        existingRaw = await runGit(["show", `refs/remotes/origin/${branch}:library-snapshot.json`], repoDir);
-      } catch {
-        existingRaw = null;
-      }
-
-      if (existingRaw !== null) {
-        let existing = null;
-        try {
-          existing = JSON.parse(existingRaw);
-        } catch {
-          existing = null;
+async function publishSnapshotToGit(snapshot, rawBooks, { remote, branch, maxMissing, gitTimeoutMs }) {
+  assertSafeTargetRemote(remote);
+  if (!/^[A-Za-z0-9._/-]+$/.test(branch) || branch.startsWith("-") || branch.includes("..")) throw new Error("Invalid git branch");
+  const repoDir = await mkdtemp(path.join(os.tmpdir(), "library-publish-"));
+  try {
+    await runGit(["init", "-q"], repoDir, gitTimeoutMs);
+    await runGit(["config", "user.name", process.env.GIT_AUTHOR_NAME || "library-publish"], repoDir, gitTimeoutMs);
+    await runGit(["config", "user.email", process.env.GIT_AUTHOR_EMAIL || "library-publish@users.noreply.github.com"], repoDir, gitTimeoutMs);
+    if ((await runGit(["ls-remote", "--heads", remote, branch], repoDir, gitTimeoutMs)).trim()) {
+      await runGit(["fetch", "--depth", "1", remote, `refs/heads/${branch}:refs/remotes/origin/${branch}`], repoDir, gitTimeoutMs);
+      let existing = null;
+      try { existing = JSON.parse(await runGit(["show", `refs/remotes/origin/${branch}:library-snapshot.json`], repoDir, gitTimeoutMs)); } catch { existing = null; }
+      if (existing && Array.isArray(existing.books)) {
+        const missing = countMissingFromApi(existing.books, rawBooks);
+        if (missing > maxMissing) throw new Error(`Refusing publish: ${missing} published books missing from API (max ${maxMissing})`);
+        const nextFinished = snapshot.books.filter((b) => b.status === "finished").length;
+        if (JSON.stringify(existing.books) === JSON.stringify(snapshot.books)) {
+          const age = typeof existing.exported === "string"
+            ? Math.floor((Date.parse(`${snapshot.exported}T00:00:00Z`) - Date.parse(`${existing.exported}T00:00:00Z`)) / 86_400_000) : Infinity;
+          if (Number.isFinite(age) && age < 7) return { changed: false, finishedCount: nextFinished };
         }
-
-        if (existing && Array.isArray(existing.books)) {
-          const existingFinished = existing.books.filter((b) => b && b.status === "finished").length;
-          const nextFinished = snapshot.books.filter((b) => b.status === "finished").length;
-          if (existingFinished - nextFinished > maxFinishedDrop) {
-            throw new Error(
-              `Refusing to publish: finished count dropped from ${existingFinished} to ${nextFinished} (max drop ${maxFinishedDrop})`,
-            );
-          }
-          if (JSON.stringify(existing.books) === JSON.stringify(snapshot.books)) {
-            return { changed: false, finishedCount: nextFinished };
-          }
-        }
       }
     }
-
-    await runGit(["checkout", "--orphan", branch], repoDir);
-    const snapshotPath = path.join(repoDir, "library-snapshot.json");
-    await writeFile(snapshotPath, `${JSON.stringify(snapshot, null, 2)}\n`, "utf8");
-    await runGit(["add", "library-snapshot.json"], repoDir);
-    await runGit(["commit", "-q", "-m", "Update library snapshot"], repoDir);
-
-    const commitCount = (await runGit(["rev-list", "--count", "HEAD"], repoDir)).trim();
-    if (commitCount !== "1") {
-      throw new Error(`Expected single orphan commit, found ${commitCount}`);
-    }
-
-    await runGit(["push", "--force", remote, `HEAD:refs/heads/${branch}`], repoDir);
-    const finishedCount = snapshot.books.filter((b) => b.status === "finished").length;
-    return { changed: true, finishedCount };
+    await runGit(["checkout", "--orphan", branch], repoDir, gitTimeoutMs);
+    await writeFile(path.join(repoDir, "library-snapshot.json"), `${JSON.stringify(snapshot, null, 2)}\n`, "utf8");
+    await runGit(["add", "library-snapshot.json"], repoDir, gitTimeoutMs);
+    await runGit(["commit", "-q", "-m", "Update library snapshot"], repoDir, gitTimeoutMs);
+    if ((await runGit(["rev-list", "--count", "HEAD"], repoDir, gitTimeoutMs)).trim() !== "1") throw new Error("Expected single orphan commit");
+    await runGit(["push", "--force", remote, `HEAD:refs/heads/${branch}`], repoDir, gitTimeoutMs);
+    return { changed: true, finishedCount: snapshot.books.filter((b) => b.status === "finished").length };
   } finally {
-    if (tempDir) {
-      await rm(tempDir, { recursive: true, force: true }).catch(() => {});
-    }
+    await rm(repoDir, { recursive: true, force: true }).catch(() => {});
   }
 }
 
 export async function main() {
   const tokenFile = process.env.READWISE_TOKEN_FILE?.trim();
-  if (!tokenFile) {
-    throw new Error("READWISE_TOKEN_FILE environment variable is required");
-  }
-
+  if (!tokenFile) throw new Error("READWISE_TOKEN_FILE is required");
   const remote = process.env.LIBRARY_PUBLISH_REMOTE?.trim() || DEFAULT_REMOTE;
   const branch = process.env.LIBRARY_PUBLISH_BRANCH?.trim() || DEFAULT_BRANCH;
-  const workDir = process.env.LIBRARY_PUBLISH_DIR?.trim() || "";
-  const lockPath = process.env.LIBRARY_PUBLISH_LOCK_FILE?.trim() || `${tokenFile}.lock`;
-  const apiOriginRaw = process.env.LIBRARY_PUBLISH_API_ORIGIN?.trim() || DEFAULT_API_ORIGIN;
-  const apiOrigin = new URL(apiOriginRaw).origin;
-  const isDefaultOrigin = !process.env.LIBRARY_PUBLISH_API_ORIGIN?.trim();
-
-  const minFinished = Number.parseInt(process.env.LIBRARY_MIN_FINISHED || String(DEFAULT_MIN_FINISHED), 10);
-  const maxFinishedDrop = Number.parseInt(
-    process.env.LIBRARY_MAX_FINISHED_DROP || String(DEFAULT_MAX_FINISHED_DROP),
-    10,
-  );
+  const apiOrigin = new URL(process.env.LIBRARY_PUBLISH_API_ORIGIN?.trim() || DEFAULT_API).origin;
+  const isDefault = !process.env.LIBRARY_PUBLISH_API_ORIGIN?.trim();
+  const minFinished = Number.parseInt(process.env.LIBRARY_MIN_FINISHED || "10", 10);
+  const maxMissing = Number.parseInt(process.env.LIBRARY_MAX_FINISHED_DROP || "5", 10);
+  const gitTimeoutMs = Number.parseInt(process.env.LIBRARY_GIT_TIMEOUT_MS || String(DEFAULT_GIT_TIMEOUT_MS), 10);
   const exportedDate = process.env.LIBRARY_EXPORTED_DATE?.trim() || new Date().toISOString().slice(0, 10);
-
-  if (!Number.isInteger(minFinished) || minFinished < 1) {
-    throw new Error("LIBRARY_MIN_FINISHED must be a positive integer");
-  }
-  if (!Number.isInteger(maxFinishedDrop) || maxFinishedDrop < 0) {
-    throw new Error("LIBRARY_MAX_FINISHED_DROP must be a non-negative integer");
-  }
-
+  if (!Number.isInteger(minFinished) || minFinished < 1) throw new Error("LIBRARY_MIN_FINISHED must be >= 1");
+  if (!Number.isInteger(maxMissing) || maxMissing < 0) throw new Error("LIBRARY_MAX_FINISHED_DROP must be >= 0");
+  if (!Number.isInteger(gitTimeoutMs) || gitTimeoutMs < 50) throw new Error("LIBRARY_GIT_TIMEOUT_MS must be >= 50");
   assertSafeTargetRemote(remote);
-
-  const releaseLock = await acquireLock(lockPath);
-  try {
-    const token = await readTokenFile(tokenFile);
-    const rawBooks = await fetchAllBooks({
-      tokenFile,
-      token,
-      apiOrigin,
-      isDefaultOrigin,
-    });
-    const snapshot = buildPublicSnapshot(rawBooks, {
-      exportedDate,
-      minFinished,
-    });
-    const result = await publishSnapshotToGit(snapshot, {
-      remote,
-      branch,
-      workDir,
-      maxFinishedDrop,
-    });
-    console.log(
-      JSON.stringify({
-        ok: true,
-        changed: result.changed,
-        branch,
-        finishedCount: result.finishedCount,
-        hasCurrentBook: snapshot.books.some((b) => b.status === "currently_reading"),
-      }),
-    );
-  } finally {
-    await releaseLock();
-  }
+  const token = await readTokenFile(tokenFile);
+  const rawBooks = await fetchAllBooks({ tokenFile, token, apiOrigin, isDefault });
+  const snapshot = buildPublicSnapshot(rawBooks, { exportedDate, minFinished });
+  const result = await publishSnapshotToGit(snapshot, rawBooks, { remote, branch, maxMissing, gitTimeoutMs });
+  console.log(JSON.stringify({ ok: true, changed: result.changed, branch, finishedCount: result.finishedCount, hasCurrentBook: snapshot.books.some((b) => b.status === "currently_reading") }));
 }
 
-const isEntrypoint =
-  process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href;
-
-if (isEntrypoint) {
-  main().catch((err) => {
-    // Print only the high-level error message (never token values or response bodies).
-    console.error(err instanceof Error ? err.message : "library-publish failed");
-    process.exit(1);
-  });
+if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {
+  main().catch((err) => { console.error(err instanceof Error ? err.message : "library-publish failed"); process.exit(1); });
 }

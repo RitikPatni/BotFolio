@@ -4,6 +4,12 @@ on:
   schedule:
     - cron: "17 * * * *"
   workflow_dispatch:
+    inputs:
+      allow_large_drop:
+        description: "Allow finished book count to drop by more than half"
+        type: boolean
+        required: false
+        default: false
 
 permissions:
   contents: write
@@ -14,95 +20,76 @@ concurrency:
 
 jobs:
   refresh:
-    if: github.event_name == 'workflow_dispatch' || github.repository == 'RitikPatni/BotFolio'
+    if: github.repository == 'RitikPatni/BotFolio'
     runs-on: ubuntu-latest
     timeout-minutes: 15
-
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
+      - uses: actions/checkout@v4
         with:
           ref: main
+          persist-credentials: false
 
       - name: Download library snapshot
         id: fetch
         shell: bash
         run: |
           set -euo pipefail
-          URL="https://raw.githubusercontent.com/notritikpatni/BotFolio/library-data/library-snapshot.json"
-          SNAPSHOT_FILE="${RUNNER_TEMP}/library-snapshot.json"
-          HTTP_CODE=$(curl -sS --max-time 30 --max-filesize 1048576 -o "$SNAPSHOT_FILE" -w "%{http_code}" "$URL")
-          if [ "$HTTP_CODE" = "404" ]; then
-            echo "Snapshot branch or file not found (HTTP 404); clean no-op."
-            echo "found=false" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
-          if [ "$HTTP_CODE" != "200" ]; then
-            echo "Unexpected HTTP status $HTTP_CODE downloading snapshot." >&2
-            exit 1
-          fi
-          echo "found=true" >> "$GITHUB_OUTPUT"
-          echo "path=$SNAPSHOT_FILE" >> "$GITHUB_OUTPUT"
+          SNAP="${RUNNER_TEMP}/library-snapshot.json"
+          CODE=$(curl -sS --max-time 30 --max-filesize 1048576 -o "$SNAP" -w "%{http_code}" \
+            "https://raw.githubusercontent.com/notritikpatni/BotFolio/library-data/library-snapshot.json")
+          [ "$CODE" = "200" ] || { echo "Snapshot download failed (HTTP $CODE)." >&2; exit 1; }
+          echo "path=$SNAP" >> "$GITHUB_OUTPUT"
 
-      - name: Setup Node.js
-        if: steps.fetch.outputs.found == 'true'
-        uses: actions/setup-node@v4
+      - uses: actions/setup-node@v4
         with:
           node-version: "22.23.4"
           cache: npm
 
-      - name: Install dependencies
-        if: steps.fetch.outputs.found == 'true'
-        run: npm ci
-
-      - name: Validate snapshot
-        if: steps.fetch.outputs.found == 'true'
-        run: node scripts/library-validate.mjs --input "${{ steps.fetch.outputs.path }}" --existing src/data/library.json
+      - run: npm ci
 
       - name: Refresh library data and covers
-        if: steps.fetch.outputs.found == 'true'
         id: refresh
+        env:
+          ALLOW_LARGE_DROP: ${{ inputs.allow_large_drop == true }}
         shell: bash
         run: |
           set -euo pipefail
-          PREV_LIBRARY="${RUNNER_TEMP}/prev-library.json"
-          cp src/data/library.json "$PREV_LIBRARY"
-          node scripts/library-refresh.mjs --input "${{ steps.fetch.outputs.path }}" --strict --download-covers
+          PREV="${RUNNER_TEMP}/prev-library.json"
+          cp src/data/library.json "$PREV"
+          FLAGS=(--input "${{ steps.fetch.outputs.path }}" --strict --download-covers)
+          [ "$ALLOW_LARGE_DROP" = "true" ] && FLAGS+=(--allow-large-drop)
+          node scripts/library-refresh.mjs "${FLAGS[@]}"
           CHANGED=$(node --input-type=module -e '
             import fs from "node:fs";
             import { hasMeaningfulLibraryChange } from "./scripts/lib/library-snapshot.mjs";
-            const prev = JSON.parse(fs.readFileSync(process.argv[1], "utf8"));
-            const next = JSON.parse(fs.readFileSync(process.argv[2], "utf8"));
-            process.stdout.write(hasMeaningfulLibraryChange(prev, next) ? "true" : "false");
-          ' "$PREV_LIBRARY" src/data/library.json)
-          COVERS_CHANGED=$(git status --porcelain -- public/covers)
-          if [ "$CHANGED" != "true" ] && [ -z "$COVERS_CHANGED" ]; then
-            echo "Only exported date changed (or no changes); clean no-op."
+            process.stdout.write(String(hasMeaningfulLibraryChange(JSON.parse(fs.readFileSync(process.argv[1], "utf8")), JSON.parse(fs.readFileSync(process.argv[2], "utf8")))));
+          ' "$PREV" src/data/library.json)
+          COVERS=$(git status --porcelain -- public/covers)
+          if [ "$CHANGED" != "true" ] && [ -z "$COVERS" ]; then
             git checkout -- src/data/library.json
             echo "changed=false" >> "$GITHUB_OUTPUT"
             exit 0
           fi
           echo "changed=true" >> "$GITHUB_OUTPUT"
 
-      - name: Install poppler-utils
-        if: steps.fetch.outputs.found == 'true' && steps.refresh.outputs.changed == 'true'
+      - if: steps.refresh.outputs.changed == 'true'
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends poppler-utils
 
-      - name: Run site QA
-        if: steps.fetch.outputs.found == 'true' && steps.refresh.outputs.changed == 'true'
+      - if: steps.refresh.outputs.changed == 'true'
         run: npm run qa:site
 
       - name: Commit and push
-        if: steps.fetch.outputs.found == 'true' && steps.refresh.outputs.changed == 'true'
+        if: steps.refresh.outputs.changed == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         shell: bash
         run: |
           set -euo pipefail
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add src/data/library.json public/covers
-          if git diff --cached --quiet; then
-            echo "No staged changes to commit."
-            exit 0
-          fi
+          git add -A src/data/library.json public/covers
+          git diff --cached --quiet && exit 0
           git commit -m "chore(library): refresh reading data from Readwise"
-          git push origin HEAD:main
+          AUTH=$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)
+          GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0="http.https://github.com/.extraheader" \
+            GIT_CONFIG_VALUE_0="AUTHORIZATION: basic ${AUTH}" git push origin HEAD:main
