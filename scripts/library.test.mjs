@@ -56,8 +56,9 @@ async function loadLibraryData() {
   return { raw, data: JSON.parse(raw) };
 }
 
-test("src/data/library.json matches snapshot finished count, has latest currently_reading, and no private/secret fields", async () => {
+test("src/data/library.json matches snapshot finished count, preserves newest-first ordering, has valid currently_reading, and no private/secret fields", async () => {
   const { raw, data } = await loadLibraryData();
+  const { istIsoDate } = await import("../src/utils/date.ts");
 
   assert.ok(Array.isArray(data.books) && data.books.length > 0, "Expected finished books in library.json");
   const snapshotPath = process.env.LIBRARY_SNAPSHOT_PATH;
@@ -69,24 +70,90 @@ test("src/data/library.json matches snapshot finished count, has latest currentl
       expectedFinished,
       `Expected library.json finished count (${data.books.length}) to match snapshot (${expectedFinished})`,
     );
+    const snapshotCurrent = (snapshot.books || [])
+      .filter((b) => b.status === "currently_reading")
+      .sort(
+        (a, b) =>
+          new Date(b.started_reading_at || 0).getTime() -
+          new Date(a.started_reading_at || 0).getTime(),
+      )[0];
+    if (snapshotCurrent) {
+      assert.equal(
+        data.currentBook?.title,
+        String(snapshotCurrent.title || "").replace(/\s+/g, " ").trim(),
+        "Current book must be the latest-started currently_reading entry from snapshot",
+      );
+      if (typeof snapshotCurrent.progress === "number" && Number.isFinite(snapshotCurrent.progress)) {
+        assert.equal(data.currentBook?.progress, Math.round(snapshotCurrent.progress * 100));
+      }
+    } else {
+      assert.equal(data.currentBook, null, "Expected null currentBook when snapshot has no currently_reading");
+    }
   }
-  assert.equal(
-    data.currentBook?.title,
-    "दीवार में एक खिड़की रहती थी",
-    "Current book must be the latest-started currently_reading entry",
-  );
-  assert.equal(data.currentBook?.author, "विनोद कुमार शुक्ल");
-  assert.equal(data.currentBook?.progress, 78);
+
+  // Ordering & schema check across all finished books (newest finishedAt first)
+  let prevFinishedMs = Infinity;
+  const seenSlugs = new Set();
+  for (const book of data.books) {
+    assert.ok(typeof book.slug === "string" && book.slug.length > 0, "Each finished book must have a slug");
+    assert.ok(!seenSlugs.has(book.slug), `Duplicate book slug: ${book.slug}`);
+    seenSlugs.add(book.slug);
+    assert.ok(typeof book.title === "string" && book.title.length > 0, `Book ${book.slug} missing title`);
+    assert.ok(book.language === "english" || book.language === "hindi", `Unexpected language for ${book.slug}`);
+    const finishedMs = Date.parse(book.finishedAt);
+    assert.ok(Number.isFinite(finishedMs), `Invalid finishedAt for ${book.slug}`);
+    assert.ok(
+      finishedMs <= prevFinishedMs,
+      `Finished books must be sorted newest first (${book.slug} out of order)`,
+    );
+    prevFinishedMs = finishedMs;
+    assert.equal(
+      book.finishedDateIso,
+      istIsoDate(book.finishedAt),
+      `finishedDateIso for ${book.slug} must match IST date`,
+    );
+  }
+
+  if (data.currentBook !== null) {
+    assert.ok(
+      typeof data.currentBook.slug === "string" && data.currentBook.slug.length > 0,
+      "currentBook must have a non-empty slug",
+    );
+    assert.ok(
+      typeof data.currentBook.title === "string" && data.currentBook.title.length > 0,
+      "currentBook must have a non-empty title",
+    );
+    assert.ok(
+      data.currentBook.language === "english" || data.currentBook.language === "hindi",
+      "currentBook language must be english or hindi",
+    );
+    if (data.currentBook.startedAt) {
+      assert.equal(
+        data.currentBook.startedDateIso,
+        istIsoDate(data.currentBook.startedAt),
+        "currentBook startedDateIso must match IST date",
+      );
+    }
+    if (data.currentBook.progress !== null) {
+      assert.ok(
+        Number.isInteger(data.currentBook.progress) &&
+          data.currentBook.progress >= 0 &&
+          data.currentBook.progress <= 100,
+        "currentBook progress must be an integer 0..100 or null",
+      );
+    }
+  }
 
   const humans = data.books.find((b) => b.slug === "humans");
-  assert.ok(humans, "Expected humans in library.json");
-  assert.equal(humans.cover, null, "Humans must use blank-book fallback instead of placeholder cover");
-  assert.equal(humans.thumb, null, "Humans thumb must be null when using blank-book fallback");
+  if (humans) {
+    assert.equal(humans.cover, null, "Humans must use blank-book fallback instead of placeholder cover");
+    assert.equal(humans.thumb, null, "Humans thumb must be null when using blank-book fallback");
+  }
 
   // Privacy guard: no tokens, emails, private notes, reader ids, or host paths
   assert.doesNotMatch(
     raw,
-    /\/root\/|@gmail|readwise_token|api_key|private_note|reader_id|user_id/i,
+    /\/root\/|@gmail|readwise_token|access_token|refresh_token|client_id|api_key|private_note|is_private|reader_id|user_id|list_ids/i,
     "library.json must not contain tokens, host paths, emails, or private fields",
   );
 });
@@ -100,8 +167,9 @@ test("IST finish date formatting avoids UTC day-early shift", async () => {
   assert.equal(istIsoDate("2024-05-01T18:30:00Z"), "2024-05-02");
 });
 
-test("/library lists all finished books from library data, shows latest currently-reading book, IST dates, URL filters, and no stray separators", async () => {
+test("/library lists all finished books from library data in newest-first order, shows active currently-reading book, IST dates, URL filters, and no stray separators", async () => {
   const { data } = await loadLibraryData();
+  const { formatIstDisplayDate } = await import("../src/utils/date.ts");
   const expectedCount = data.books.length;
   const html = await readFile(join(distDir, "library.html"), "utf8");
   const mainMatch = html.match(/<main\b[^>]*>([\s\S]*?)<\/main>/i);
@@ -109,27 +177,63 @@ test("/library lists all finished books from library data, shows latest currentl
   const mainHtml = mainMatch[1];
   const mainText = stripTags(mainHtml);
 
-  // Listed finished count equals library data / snapshot count
-  const bookRows = mainHtml.match(/<article\b[^>]*\bdata-book-row\b/gi) ?? [];
+  // Listed finished count and order match library data (newest finished first)
+  const bookRowBlocks = [
+    ...mainHtml.matchAll(/<article\b[^>]*\bdata-book-row\b[^>]*>([\s\S]*?)<\/article>/gi),
+  ];
   assert.equal(
-    bookRows.length,
+    bookRowBlocks.length,
     expectedCount,
-    `Expected ${expectedCount} finished book rows on /library, found ${bookRows.length}`,
+    `Expected ${expectedCount} finished book rows on /library, found ${bookRowBlocks.length}`,
+  );
+  const renderedSlugs = bookRowBlocks.map((m) => {
+    const hrefMatch = m[1].match(/href=["']\/library\/books\/([^"']+)["']/i);
+    assert.ok(hrefMatch, "Each book row must link to /library/books/<slug>");
+    return hrefMatch[1];
+  });
+  assert.deepEqual(
+    renderedSlugs,
+    data.books.map((b) => b.slug),
+    "/library must render finished books in the exact newest-first order of library.json",
   );
 
-  // Current book is the latest-started currently_reading entry
-  assert.ok(mainText.includes("Currently reading"), "/library must label the active book 'Currently reading'");
-  assert.ok(
-    mainText.includes("दीवार में एक खिड़की रहती थी"),
-    "/library must display the latest-started currently_reading book",
-  );
-  assert.ok(mainText.includes("विनोद कुमार शुक्ल"), "/library must display the current book author");
-  assert.ok(mainText.includes("18 Dec 2026"), "/library must show current book start date in IST");
-  assert.ok(mainText.includes("78%"), "/library must show current book progress");
+  // Current book reflects whatever is active in library.json (data-independent)
+  if (data.currentBook) {
+    assert.ok(mainText.includes("Currently reading"), "/library must label the active book 'Currently reading'");
+    assert.ok(
+      mainText.includes(data.currentBook.title),
+      `/library must display the active currently_reading book (${data.currentBook.title})`,
+    );
+    if (data.currentBook.author) {
+      assert.ok(
+        mainText.includes(data.currentBook.author),
+        `/library must display the current book author (${data.currentBook.author})`,
+      );
+    }
+    if (data.currentBook.startedAt) {
+      assert.ok(
+        mainText.includes(formatIstDisplayDate(data.currentBook.startedAt)),
+        "/library must show current book start date in IST",
+      );
+    }
+    if (data.currentBook.progress !== null) {
+      assert.ok(
+        mainText.includes(`${data.currentBook.progress}%`),
+        `/library must show current book progress (${data.currentBook.progress}%)`,
+      );
+    }
+  } else if (data.books[0]) {
+    assert.ok(
+      mainText.includes(data.books[0].title),
+      "/library must fall back to showing the most recent finished book when currentBook is null",
+    );
+  }
 
-  // IST finish dates (e.g., 2024-05-01T18:30:00Z -> 02 May 2024; 2018-10-13T18:30:00Z -> 14 Oct 2018)
-  assert.ok(mainText.includes("02 May 2024"), "Most recent finished book date must format in Asia/Kolkata (02 May 2024)");
-  assert.ok(mainText.includes("14 Oct 2018"), "The White Tiger finish date must format in Asia/Kolkata (14 Oct 2018)");
+  // IST finish dates on newest and oldest finished books
+  const newestDate = formatIstDisplayDate(data.books[0].finishedAt);
+  const oldestDate = formatIstDisplayDate(data.books.at(-1).finishedAt);
+  assert.ok(mainText.includes(newestDate), `Most recent finished book date must format in IST (${newestDate})`);
+  assert.ok(mainText.includes(oldestDate), `Oldest finished book date must format in IST (${oldestDate})`);
 
   // URL-backed filters for Language and Highlights
   assert.match(mainHtml, /href=["']\/library\?lang=en["']/i, "Missing /library?lang=en filter link");
@@ -155,6 +259,7 @@ test("/library lists all finished books from library data, shows latest currentl
 });
 
 test("Home Library plate uses the real currently-reading book from Library data", async () => {
+  const { data } = await loadLibraryData();
   const html = await readFile(join(distDir, "index.html"), "utf8");
   const mainMatch = html.match(/<main\b[^>]*>([\s\S]*?)<\/main>/i);
   assert.ok(mainMatch, "Expected <main> in dist/index.html");
@@ -163,17 +268,25 @@ test("Home Library plate uses the real currently-reading book from Library data"
   const plateMatch = mainHtml.match(/<article\b[^>]*class=["'][^"']*\bhome-book-plate\b[^"']*["'][^>]*>([\s\S]*?)<\/article>/i);
   assert.ok(plateMatch, "Expected .home-book-plate on Home");
   const plateText = stripTags(plateMatch[1]);
-  assert.ok(plateText.includes("Currently reading"), "Home book plate must say 'Currently reading'");
+  const expectedPlateBook = data.currentBook ?? data.books[0];
+  assert.ok(expectedPlateBook, "Expected currentBook or finished book in library.json");
+  if (data.currentBook) {
+    assert.ok(plateText.includes("Currently reading"), "Home book plate must say 'Currently reading'");
+  }
   assert.ok(
-    plateText.includes("दीवार में एक खिड़की रहती थी"),
-    "Home book plate must display the currently-reading Hindi book",
+    plateText.includes(expectedPlateBook.title),
+    `Home book plate must display active book title (${expectedPlateBook.title})`,
   );
-  assert.ok(plateText.includes("विनोद कुमार शुक्ल"), "Home book plate must display the author");
+  if (expectedPlateBook.author) {
+    assert.ok(
+      plateText.includes(expectedPlateBook.author),
+      `Home book plate must display active book author (${expectedPlateBook.author})`,
+    );
+  }
 
   // Books without publishedYear must not show finish year in the Home index meta
   const firstRowMatch = mainHtml.match(/<article\b[^>]*class=["'][^"']*\bhome-library-row\b[^"']*["'][^>]*>([\s\S]*?)<\/article>/i);
   assert.ok(firstRowMatch, "Expected .home-library-row on Home");
-  const { data } = await loadLibraryData();
   const firstFinished = data.books[0];
   if (firstFinished && !firstFinished.publishedYear) {
     const finishYear = firstFinished.finishedDateIso.slice(0, 4);

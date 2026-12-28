@@ -10,9 +10,15 @@
  */
 
 import { existsSync } from "node:fs";
-import { mkdir, readdir, readFile, writeFile } from "node:fs/promises";
+import { mkdir, readdir, readFile, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 import process from "node:process";
+import {
+  MAX_SNAPSHOT_BYTES,
+  fetchAllowedCoverBuffer,
+  isAllowedCoverUrl,
+  validateSnapshotBytes,
+} from "./lib/library-snapshot.mjs";
 
 const repoRoot = process.cwd();
 const booksDir = path.join(repoRoot, "src", "content", "books");
@@ -271,9 +277,7 @@ function inferLanguage(slug, rawTitle, mdLanguage) {
 }
 
 function isUsableCoverUrl(url) {
-  if (!url || typeof url !== "string") return false;
-  if (url.endsWith("/none-none")) return false;
-  return /^https?:\/\//i.test(url);
+  return isAllowedCoverUrl(url);
 }
 
 async function loadExistingMarkdownBooks() {
@@ -331,6 +335,9 @@ function matchExistingBook(snapBook, mdBooks) {
 }
 
 async function downloadAndOptimizeCover(slug, candidateUrls, sharp) {
+  if (!/^[a-z0-9][a-z0-9-]*$/.test(slug)) {
+    return { cover: null, thumb: null };
+  }
   const platePath = path.join(coversDir, `${slug}.webp`);
   const thumbPath = path.join(thumbsDir, `${slug}.webp`);
 
@@ -344,15 +351,7 @@ async function downloadAndOptimizeCover(slug, candidateUrls, sharp) {
   for (const url of candidateUrls) {
     if (!isUsableCoverUrl(url)) continue;
     try {
-      const response = await fetch(url, {
-        redirect: "follow",
-        signal: AbortSignal.timeout(15000),
-      });
-      if (!response.ok) continue;
-      const contentType = response.headers.get("content-type") || "";
-      if (!contentType.startsWith("image/") && !contentType.includes("octet-stream")) continue;
-      const buffer = Buffer.from(await response.arrayBuffer());
-      if (buffer.length < 400) continue;
+      const buffer = await fetchAllowedCoverBuffer(url);
 
       await sharp(buffer)
         .resize({ width: 260, withoutEnlargement: true })
@@ -387,15 +386,33 @@ async function main() {
     (inputIdx !== -1 ? args[inputIdx + 1] : null) ||
     process.env.LIBRARY_SNAPSHOT_PATH;
   const downloadCovers = args.includes("--download-covers");
+  const strict = args.includes("--strict");
 
   if (!inputPath) {
     console.error(
-      "Usage: node scripts/library-refresh.mjs --input <snapshot.json> [--download-covers]",
+      "Usage: node scripts/library-refresh.mjs --input <snapshot.json> [--download-covers] [--strict]",
     );
     process.exit(1);
   }
 
-  const snapshot = JSON.parse(await readFile(inputPath, "utf8"));
+  let snapshot;
+  if (strict) {
+    const fileStat = await stat(inputPath);
+    if (fileStat.size > MAX_SNAPSHOT_BYTES) {
+      throw new Error(`Snapshot exceeds max size (${fileStat.size} > ${MAX_SNAPSHOT_BYTES} bytes)`);
+    }
+    let existingFinishedCount = null;
+    if (existsSync(outputJsonPath)) {
+      const existing = JSON.parse(await readFile(outputJsonPath, "utf8"));
+      if (Array.isArray(existing.books)) {
+        existingFinishedCount = existing.books.length;
+      }
+    }
+    const rawBuf = await readFile(inputPath);
+    snapshot = validateSnapshotBytes(rawBuf, { existingFinishedCount }).snapshot;
+  } else {
+    snapshot = JSON.parse(await readFile(inputPath, "utf8"));
+  }
   const mdBooks = await loadExistingMarkdownBooks();
 
   let sharp = null;
