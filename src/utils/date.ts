@@ -25,6 +25,33 @@ const threeLetterMonths = (value: string) => value.replace("Sept", "Sep");
 export const formatDisplayDate = (value: DateInput) =>
   threeLetterMonths(DISPLAY_DATE_FORMATTER.format(toDate(value)));
 
+const UPDATED_DATE_PATTERN = /^(\d{4})-(\d{2})-(\d{2})$/;
+
+/* Shared "Updated DD Mon YYYY" label for /now, /ai, and /colophon. Validates
+   calendar dates strictly so impossible dates like 2026-02-30 fail at build. */
+export const formatUpdatedDate = (updatedAt: string): string => {
+  const match = UPDATED_DATE_PATTERN.exec(updatedAt);
+  if (!match) {
+    throw new Error(
+      `Invalid updatedAt value (expected YYYY-MM-DD): ${updatedAt}`,
+    );
+  }
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  const date = new Date(Date.UTC(year, month - 1, day));
+  if (
+    month < 1 ||
+    month > 12 ||
+    date.getUTCFullYear() !== year ||
+    date.getUTCMonth() !== month - 1 ||
+    date.getUTCDate() !== day
+  ) {
+    throw new Error(`Invalid updatedAt calendar date: ${updatedAt}`);
+  }
+  return `Updated ${formatDisplayDate(date)}`;
+};
+
 const DAY_MONTH_FORMATTER = new Intl.DateTimeFormat("en-GB", {
   day: "2-digit",
   month: "short",
@@ -38,6 +65,33 @@ export const formatDayMonth = (value: DateInput) =>
 /* Machine-readable date for <time datetime>. */
 export const isoDate = (value: DateInput) =>
   toDate(value).toISOString().slice(0, 10);
+
+const IST_DISPLAY_FORMATTER = new Intl.DateTimeFormat("en-GB", {
+  day: "2-digit",
+  month: "short",
+  year: "numeric",
+  timeZone: "Asia/Kolkata",
+});
+
+const IST_PARTS_FORMATTER = new Intl.DateTimeFormat("en-CA", {
+  year: "numeric",
+  month: "2-digit",
+  day: "2-digit",
+  timeZone: "Asia/Kolkata",
+});
+
+/* Readwise Books finish dates are stored as IST midnight in UTC (e.g. 18:30Z);
+   format in Asia/Kolkata so they never render a day early. */
+export const formatIstDisplayDate = (value: DateInput) =>
+  threeLetterMonths(IST_DISPLAY_FORMATTER.format(toDate(value)));
+
+export const istIsoDate = (value: DateInput) => {
+  const parts = IST_PARTS_FORMATTER.formatToParts(toDate(value));
+  const get = (type: string) => parts.find((p) => p.type === type)?.value ?? "";
+  return `${get("year")}-${get("month")}-${get("day")}`;
+};
+
+export const istYear = (value: DateInput) => Number(istIsoDate(value).slice(0, 4));
 
 /* Calendar day in UTC, the zone every displayed date uses, as a sortable
    number (20261220), so a time of day never makes two dates differ. */

@@ -8,50 +8,46 @@ web
 
 ## Users
 
-Primary: Ritik Patni himself — the site is a personal archive first. Years of weekly notes, reading lists, books, highlights, and photography live here as a record. Audience second: visitors (recruiters, peers, readers) who arrive and get a considered impression of the work.
+Primary: Ritik Patni — the site is a personal archive first, holding writing, weekly reading lists, newsletter issues, finished books, reading highlights, and wildlife/macro photography. Secondary: visitors (recruiters, peers, readers) looking for engineering work, resume, writing, or photography.
 
 ## Product Purpose
 
-A dual-identity personal site: frontend engineering and wildlife/macro photography under one roof. It archives writing (blog, weekly notes/newsletter), reading (library of books and highlights), and a photo gallery. Success means the archive stays truthful and complete, and any visitor leaves with an accurate sense of both identities.
-
-## Positioning
-
-Dual identity — engineer and photographer — executed with craft-level detail in every corner (captions, type rhythm, measured contrast, real EXIF). Both subjects live in one Field Notes identity. A neighboring portfolio can truthfully claim one of those things; not both at this fidelity.
+One personal site (`https://ritikpatni.me`) bringing together frontend engineering and wildlife/macro photography without splitting them into separate brands. It archives engineering notes, weekly reading lists, past newsletter issues, a book/highlight library, a resume (HTML + one-page A4 PDF), and a photography gallery.
 
 ## Operating Context
 
-- Astro static site (RitikPatni/BotFolio), built and shipped primarily through AI agents (Hermes, Codex) opening PRs from the `notritikpatni` fork; Ritik reviews and merges.
-- Content workflow: weekly newsletter cadence, reading-list curation, photography added via `src/assets/photography`.
-- Deployed to Cloudflare Pages; ~220 static pages per build, emitted as files (`build.format: 'file'`) so canonical URLs are slashless.
+- **Stack:** Astro 7 static site (`trailingSlash: 'never'`, `build.format: 'file'`) emitting slashless canonical routes, styled with Sass and Open Props, indexed at build time by Pagefind 1.6.0, with Shiki syntax highlighting and PhotoSwipe v5 on `/photography`.
+- **Hosting & Edge Functions:** Deployed to Cloudflare Pages (`public/_headers`, `public/_redirects`) with two Pages Functions:
+  - `functions/api/likes.js`: per-post like counter backed by Cloudflare D1 (`migrations/0001_likes.sql`, `migrations/0002_likes_cleanup_indexes.sql`), capping browser tokens at 10 likes per post per 30 days.
+  - `functions/api/pageviews.js`: edge-cached lifetime pageview total fetched from self-hosted Umami (`analytics.ritikpatni.me`), silently omitted in the footer on error.
+- **Analytics:** Self-hosted Umami (`https://analytics.ritikpatni.me/script.js`), restricted to production hosts via `data-domains="ritikpatni.me,www.ritikpatni.me"` so preview and test hosts are not counted.
+- **Syndication & Discovery:** Plain RSS 2.0 (`/rss.xml`), AT Protocol `Standard.site` document records (`scripts/standard-site-publish.mjs`), `/subscribe`, `/sitemap.xml`, `/llms.txt`, `/llms-full.txt`, and `public/robots.txt`.
+- **Workflow:** PR-based development from the fork into the target branch; Ritik reviews and merges. Automated QA runs via `npm run qa:site` (`.github/workflows/site-qa.yml`) plus gallery, frontmatter, and cover parity workflows.
 
-## Capabilities and Constraints
+## Capabilities and Architecture
 
-- One identity, one navigation: a single-row sticky header (brand · Home, Journal, Notes, Gallery, Library, Uses, About · theme toggle) on every route. Light/dark theme toggle. The theme belongs to the visitor: a stored choice wins, then the system preference, with light as the no-JS fallback. No route, including `/photography`, forces a theme.
-- Content collections with frontmatter parity checks: blog, newsletter (weekly notes), books, highlights.
-- Static build; no client framework beyond Astro islands and vanilla JS interactions (lightbox, nav overflow hint, theme toggle).
-- Archive counts shown on the home page are computed at build time from the same data the linked pages list.
+- **Navigation:** One sticky header on every route (`Ritik Patni` home link, `Coding`, `Notes`, `Gallery`, `Library`, `Resume`, `About`, Search trigger, theme toggle, and a `Menu` drawer at `<= 44rem` carrying `More pages`: `Archive`, `Topics`, `Uses`, `Now`, `AI`, `Colophon`, `Contact`, `Socials`, `RSS`).
+- **Theme:** Visitor-owned light/dark toggle (`rp-theme` in `localStorage`, falling back to OS `prefers-color-scheme`, then light). No route forces a theme.
+- **Search:** Static full-text search across published notes, newsletter issues, books, and highlights via `/search` and a global `Cmd/Ctrl+K` `<dialog>`, with a no-JS fallback linking to `/archive` and `/tags`.
+- **Gallery (`/photography`):** 30 wildlife, bird, and macro photographs ordered newest first (undated frames last), with a lazy-loaded `/photography/manifest.json`, PhotoSwipe v5 lightbox (isolated to `/photography`), responsive WebP sizes (`960w`/`1440w`/`1920w`), pointerdown prefetching, and `#<slug>` deep links.
+- **Library (`/library`):** Finished books and currently-reading book from `src/data/library.json` (dates formatted in `Asia/Kolkata` IST) paired with Readwise highlights (`src/content/highlights/`), language and highlights URL filters, and reading stats. Removed unfinished book URLs redirect `301` to `/library`.
+- **Resume (`/resume`):** Single source of truth in `src/content/resume/resume.md` driving both the web page and the committed single-page A4 PDF (`public/ritik-patni-resume.pdf`), hash-locked in `src/data/resume-pdf.lock.json` and checked by `npm run resume:check`.
+- **Build-time truth:** Archive counts on Home, Gallery, Library, Archive, Topics, and Search are computed at build time from the live collections and manifests.
 
-## Brand Commitments
+## Current Archive Content
 
-- **One Field Notes identity (cream paper, moss accent) for both subjects.** Engineering and photography share one visual language; the difference shows in voice (the home statement's roman → moss-italic turn), not in separate systems. This replaces the earlier "studio and field personas never merge" commitment, which was retired when the persona system was dissolved (PR #83). DESIGN.md is the design law.
+Real published content in this repository:
 
-## Evidence on Hand
+- **Notes (`/blog`):** 70 published entries (32 published blog posts / weekly reading lists, plus 38 published newsletter issues; 12 blog drafts and 4 newsletter drafts excluded from builds).
+- **Gallery (`/photography`):** 30 frames (16 Birds, 13 Wildlife, 1 Macro) with real EXIF metadata.
+- **Library (`/library`):** 86 finished books and 1 currently-reading book in `src/data/library.json`, plus 56 published highlight entries.
+- **Resources & Resume:** 1 archived resource entry (`/resources/koboyo-icons-original`) and 1 resume source (`src/content/resume/resume.md`).
 
-Real content only: 35 blog posts (24 published, 11 drafts), 42 newsletter issues, 86 books, 56 highlights (collection file counts), plus a real 39-frame wildlife/macro photo gallery. The published Notes stream (blog + newsletter) is 66 entries, which is the count the home page renders. Nothing here may be fabricated — no invented testimonials, metrics, or placeholders presented as real.
+## Owner Rules and Product Principles
 
-## Product Principles
-
-1. **Archive truth first.** Real content, accurately presented; never fabricate.
-2. **Two subjects, one notebook.** Engineering and photography share one identity; they differ in voice, not in system.
-3. **Craft shows in the details.** Captions, spacing, heading order, contrast — the small things are the signature.
-4. **Ship calm.** Quiet, considered changes over loud redesigns.
-5. **Agents build, Ritik decides.** PR-based workflow with a human merge gate.
-
-## Accessibility & Inclusion
-
-WCAG AA for all functional text: every text tier (text, muted, dim) clears 4.6:1 on page and raised surfaces in both themes (measured against the built site; ratios recorded in DESIGN.md); reduced-motion respected across animations; logical heading order in authored content.
-
-## Open Decisions
-
-- Type: Schibsted Grotesk for headings, body and UI, with Newsreader italic for metadata (dates, counts, EXIF, labels). Not a binding commitment (future type explorations allowed).
-- Token system: the Field Notes tokens in `src/styles/v2-tokens.scss` are incumbent authority, but not pinned as a frozen contract — evolution allowed with intent.
+1. **Archive truth first.** Real content, counts, dates, and EXIF only; never fabricate metrics, testimonials, or placeholders.
+2. **One cohesive system.** Engineering, writing, reading, and photography share the tokens, typography, and shell documented in `DESIGN.md`.
+3. **Libraries are welcome where they help.** Use focused, maintainable libraries when they produce a better result than hand-rolled code (such as PhotoSwipe v5 on `/photography` and Pagefind for search) while keeping bundles scoped to the routes that need them.
+4. **Resume stays one A4 page.** `public/ritik-patni-resume.pdf` prints forced-light white paper on one A4 page and is guarded against privacy leaks and drift by `npm run resume:check`.
+5. **Accessible and respectful of preferences.** WCAG AA contrast (including retuned Shiki Night Owl code tokens), keyboard navigation, semantic landmarks, per-region `prefers-reduced-motion`, and no-JS fallbacks are verified by `npm run qa:site`.
+6. **Human merge gate.** Agents open PRs and run verification; Ritik reviews and merges.

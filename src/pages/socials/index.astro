@@ -2,12 +2,18 @@
 import BaseLayout from "../../layouts/BaseLayout/BaseLayout.astro";
 import JsonLd from "../../components/JsonLd.astro";
 import SocialIcon from "../../components/SocialIcon.astro";
+import EmailCopyButton from "../../components/EmailCopyButton.astro";
 import { SOCIALS_PAGE, SOCIALS_ROWS } from "../../data/socials";
 import { buildWebPage } from "../../utils/structuredData";
-import "./_socials.scss";
+import "../../styles/_small-pages.scss";
 ---
 
-<BaseLayout title={SOCIALS_PAGE.title} description={SOCIALS_PAGE.lead} path="/socials">
+<BaseLayout
+  title={SOCIALS_PAGE.title}
+  description={SOCIALS_PAGE.lead}
+  path="/socials"
+  footerVariant="compact"
+>
   <JsonLd
     slot="head"
     data={buildWebPage({
@@ -17,69 +23,99 @@ import "./_socials.scss";
       description: SOCIALS_PAGE.lead,
     })}
   />
-  <div class="socials">
-    <header class="socials__hero page-hero">
-      <div class="page-hero__inner">
-        <h1 class="socials__title page-hero__title">{SOCIALS_PAGE.title}</h1>
-        <p class="socials__lead">{SOCIALS_PAGE.lead}</p>
-      </div>
-    </header>
+  <div class="small-page">
+    <div class="small-inner">
+      <header class="page-head">
+        <h1 class="page-title">{SOCIALS_PAGE.title}</h1>
+        <p class="page-lead">{SOCIALS_PAGE.lead}</p>
+      </header>
 
-    <section class="socials__ledger" aria-label="Social links">
-      <ul class="socials__list">
-        {SOCIALS_ROWS.map((row) => {
-          const emailParts = row.isEmail ? row.detail.split("@") : null;
-          const item = (
-            <li class="socials__item">
-              <a
-                class="socials__row"
-                href={row.href}
-                rel={row.isEmail ? undefined : "me noopener noreferrer"}
+      <section class="sp-sections sp-section--full" aria-label="Social links">
+        <ul class="sp-link-list">
+          {SOCIALS_ROWS.map((row) => {
+            const emailParts = row.isEmail ? row.detail.split("@") : null;
+            const item = (
+              <li
+                class:list={[
+                  "sp-link-li",
+                  row.isEmail && "sp-link-li--with-action",
+                ]}
               >
-                <span class="socials__name">
-                  <SocialIcon name={row.icon} class="socials__icon" />
-                  <span class="socials__label">{row.label}</span>
-                </span>
-                {emailParts && emailParts.length === 2 ? (
-                  <span class="socials__detail socials__detail--email">{emailParts[0]}@<wbr />{emailParts[1]}</span>
-                ) : (
-                  <span class="socials__detail">{row.detail}</span>
-                )}
-                <svg
-                  class="socials__arrow"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  stroke-width="1.75"
-                  stroke-linecap="round"
-                  stroke-linejoin="round"
-                  aria-hidden="true"
-                  focusable="false"
+                <a
+                  class:list={[
+                    "sp-link-row",
+                    row.isEmail && "sp-link-row--with-action",
+                  ]}
+                  href={row.href}
+                  rel={row.isInternal ? undefined : "me noopener noreferrer"}
                 >
-                  <path d="M7 17L17 7" />
-                  <path d="M7 7h10v10" />
-                </svg>
-              </a>
-            </li>
-          );
+                  <span class="sp-link-name">
+                    <SocialIcon name={row.icon} class="sp-social-icon" />
+                    <span>{row.label}</span>
+                  </span>
+                  {emailParts && emailParts.length === 2 ? (
+                    <span class="sp-link-detail sp-link-detail--email">
+                      {emailParts[0]}@<wbr />{emailParts[1]}
+                    </span>
+                  ) : (
+                    <span class="sp-link-detail">{row.detail}</span>
+                  )}
+                  <svg
+                    class="sp-row-arrow"
+                    width="18"
+                    height="18"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="1.75"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    aria-hidden="true"
+                    focusable="false"
+                  >
+                    {row.isInternal ? (
+                      <>
+                        <path d="M5 12h14" />
+                        <path d="m13 6 6 6-6 6" />
+                      </>
+                    ) : (
+                      <>
+                        <path d="M7 17 17 7" />
+                        <path d="M7 7h10v10" />
+                      </>
+                    )}
+                  </svg>
+                </a>
+                {row.isEmail && (
+                  <div class="sp-link-copy">
+                    <EmailCopyButton email={row.detail} surface="page" />
+                  </div>
+                )}
+              </li>
+            );
 
-          return row.isEmail ? (
-            <>
-              {/* Opt out of Cloudflare Email Obfuscation so SPA navigations keep the address intact. */}
-              <Fragment set:html="<!--email_off-->" />
-              {item}
-              <Fragment set:html="<!--/email_off-->" />
-            </>
-          ) : (
-            item
-          );
-        })}
-      </ul>
+            return row.isEmail ? (
+              <>
+                {/* Opt out of Cloudflare Email Obfuscation so SPA navigations keep the address intact. */}
+                <Fragment set:html="<!--email_off-->" />
+                {item}
+                <Fragment set:html="<!--/email_off-->" />
+              </>
+            ) : (
+              item
+            );
+          })}
+        </ul>
+      </section>
 
-      <p class="socials__footer-note">
-        {SOCIALS_PAGE.footerPrompt}{" "}
-        <a class="socials__contact-link" href={SOCIALS_PAGE.footerLink.href}>{SOCIALS_PAGE.footerLink.text}</a>.
-      </p>
-    </section>
+      <div class="sp-footnote-wrap">
+        <p class="sp-footnote">
+          {SOCIALS_PAGE.footerPrompt}{" "}
+          <a class="sp-inline-link" href={SOCIALS_PAGE.footerLink.href}>
+            {SOCIALS_PAGE.footerLink.text}
+          </a>.
+        </p>
+      </div>
+    </div>
   </div>
 </BaseLayout>

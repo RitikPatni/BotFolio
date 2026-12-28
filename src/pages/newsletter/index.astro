@@ -1,87 +1,28 @@
 ---
-import BaseLayout from "../../layouts/BaseLayout/BaseLayout.astro";
-import { getCollection } from "astro:content";
-import { readingTimeMinutes } from "../../utils/readingTime";
-import { dateTimestamp, formatDisplayDate } from "../../utils/date";
-import { excerpt } from "../../utils/excerpt";
-import { slugOf } from "../../utils/slug";
-import { PUBLICATION_URI, STANDARD_SITE_DID } from "../../utils/standardSite.mjs";
-
-const entries = (await getCollection("newsletter"))
-  .filter((item) => !item.data.draft)
-  .sort((a, b) => dateTimestamp(b.data.date) - dateTimestamp(a.data.date))
-  .map((item) => ({
-    slug: slugOf(item),
-    title: item.data.title,
-    description: excerpt(item.data.description),
-    date: item.data.date,
-    readingTime: readingTimeMinutes(item.body ?? ""),
-  }));
-import "./_newsletter.scss";
+// Newsletter index merged into /archive?type=newsletter (spec §11).
+// Kept out of sitemap and marked noindex; canonical points to the target.
+const target = "/archive?type=newsletter";
+const canonical = new URL(target, Astro.site ?? "https://ritikpatni.me").toString();
 ---
-
-<BaseLayout title="Newsletter" path="/newsletter">
-  <div class="newsletter">
-    <section class="newsletter__hero page-hero page-hero--standard">
-      <div class="page-hero__inner">
-        <h1 class="newsletter__title page-hero__title">Newsletter Archive</h1>
-        <p class="newsletter__lead page-hero__lead">
-          Complete Buttondown archive mirrored into this site.
-        </p>
-      </div>
-    </section>
-
-    <section class="newsletter__list">
-      {
-        entries.length === 0 ? (
-          <article class="newsletter__card">
-            <p>No newsletter entries yet.</p>
-          </article>
-        ) : (
-          entries.map((item) => (
-            <article class="newsletter__item card-link">
-              <h2 class="newsletter__item-title">
-                <a class="card-link__target" href={`/newsletter/${item.slug}`}>{item.title}</a>
-              </h2>
-              <p class="newsletter__meta newsletter__meta--spaced">
-                {formatDisplayDate(item.date)}&emsp;{item.readingTime} min read
-              </p>
-              <p class="newsletter__description">{item.description}</p>
-            </article>
-          ))
-        )
-      }
-    </section>
-
-    <section class="newsletter__subscribe">
-      <h2 class="newsletter__subscribe-title">Subscribe</h2>
-      <p class="newsletter__subscribe-lead">
-        Two independent ways to follow new writing. Pick either; they don't
-        depend on each other.
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Newsletter moved to Archive</title>
+    <meta name="robots" content="noindex, follow" />
+    <link rel="canonical" href={canonical} />
+    <meta http-equiv="refresh" content={`0;url=${target}`} />
+    <script is:inline>window.location.replace("/archive?type=newsletter");</script>
+  </head>
+  <body>
+    <main>
+      <h1>Newsletter moved to Archive</h1>
+      <p>
+        Old newsletter issues now live in the{" "}
+        <a href={target}>Archive (Newsletter)</a>. To follow new writing, visit{" "}
+        <a href="/subscribe">Subscribe</a>.
       </p>
-      <ul class="newsletter__subscribe-list">
-        <li>
-          <strong>RSS</strong> for any feed reader. The full archive is
-          available as a standard RSS feed:{" "}
-          <a href="/rss.xml">ritikpatni.me/rss.xml</a>.
-        </li>
-        <li>
-          <strong>AT Protocol (Standard.site)</strong> for AT-native clients.
-          Every post on <a href="/blog">Notes</a> is published as a <code>site.standard.document</code> record
-          to the channel below; an AT Proto reader can subscribe directly and
-          receive new posts without polling this site.
-          <br />
-          <span class="newsletter__subscribe-aturi">
-            Publication: <code>{PUBLICATION_URI}</code>
-          </span>
-          <br />
-          <a
-            href={`https://bsky.social/xrpc/com.atproto.repo.listRecords?repo=${STANDARD_SITE_DID}&collection=site.standard.document`}
-          >
-            View published records
-          </a>
-        </li>
-      </ul>
-    </section>
-  </div>
-</BaseLayout>
+    </main>
+  </body>
+</html>

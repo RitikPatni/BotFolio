@@ -58,7 +58,7 @@ export const CONTACT_CHANNELS: ContactChannel[] = [
   },
   {
     icon: "code",
-    helper: "Playful CSS challenges and front-end problem solving.",
+    helper: "Playful CSS challenges and frontend problem solving.",
     intents: ["frontend", "css", "general"],
   },
   {

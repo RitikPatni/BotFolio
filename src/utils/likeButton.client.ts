@@ -9,6 +9,8 @@ const ACTION_RETENTION_MS = 30 * 24 * 60 * 60_000;
 const MAX_TIMER_DELAY_MS = 2_147_000_000;
 const HOLD_START_DELAY_MS = 400; // hold this long before repeats begin
 const HOLD_REPEAT_MS = 300;      // cadence between repeated likes
+const FAILURE_DISMISS_MS = 10_000;
+const PHONE_BREAKPOINT_QUERY = "(max-width: 44rem)";
 const storageKey = (slug: string) => `botfolio:likes:${slug}`;
 const VISITOR_STORAGE_KEY = "botfolio:like-visitor";
 const VISITOR_TOKEN_PATTERN = /^[0-9a-f]{64}$/;
@@ -24,10 +26,21 @@ type LikeQueue = {
   confirmedMine: number;
   lastAcceptedAt: number;
 };
+type FailureState = {
+  button: HTMLButtonElement;
+  hint: HTMLElement;
+  timer: number | null;
+  remainingMs: number;
+  startedAt: number;
+  paused: boolean;
+};
 const EMPTY_PERSONAL_STATE: PersonalState = { count: 0, lastAcceptedAt: 0 };
 const fallbackMine = new Map<string, PersonalState>();
 const resetTimers = new WeakMap<HTMLButtonElement, number>();
+const failureStates = new Map<HTMLButtonElement, FailureState>();
 const likeQueues = new WeakMap<HTMLButtonElement, LikeQueue>();
+const pageCleanups = new Set<() => void>();
+let failureGlobalListenersAttached = false;
 
 function createVisitorToken(): string {
   const bytes = crypto.getRandomValues(new Uint8Array(32));
@@ -192,7 +205,14 @@ export function renderPersonalState(button: HTMLButtonElement, slug: string, ani
   button.classList.toggle("floating-like__button--liked", mine > 0);
   button.disabled = maxed;
   const hint = button.parentElement?.querySelector<HTMLElement>("[data-like-hint]");
-  if (hint) hint.textContent = maxed ? "You’ve reached your 10-like limit for this post." : "";
+  if (hint) {
+    if (maxed) {
+      dismissLikeFailure(button);
+      hint.textContent = "You’ve reached your 10-like limit for this post.";
+    } else if (!failureStates.has(button)) {
+      hint.textContent = "";
+    }
+  }
 }
 
 async function sendLike(slug: string): Promise<{ ok: boolean; status: number; data: LikesResponse } | null> {
@@ -218,10 +238,216 @@ async function sendLike(slug: string): Promise<{ ok: boolean; status: number; da
   }
 }
 
+function syncFailurePlacement(button: HTMLButtonElement, hint: HTMLElement): void {
+  const dock = button.closest?.<HTMLElement>("[data-floating-like]");
+  const isInlineFlow = Boolean(
+    dock
+    && typeof window.getComputedStyle === "function"
+    && window.getComputedStyle(dock).position !== "fixed"
+  );
+  if (!isInlineFlow) {
+    hint.classList?.remove("floating-like__status--below");
+    hint.style?.removeProperty("--like-error-max-block");
+    return;
+  }
+
+  const buttonRect = button.getBoundingClientRect?.();
+  const viewportHeight = window.innerHeight || document.documentElement?.clientHeight || 0;
+  if (!buttonRect || viewportHeight <= 0) {
+    hint.classList?.remove("floating-like__status--below");
+    hint.style?.removeProperty("--like-error-max-block");
+    return;
+  }
+
+  const header = document.querySelector<HTMLElement>(".base-layout__header");
+  const headerBottom = header ? Math.max(0, header.getBoundingClientRect?.().bottom ?? 0) : 0;
+  const gap = 8;
+  const margin = 12;
+  const spaceAbove = Math.max(0, buttonRect.top - headerBottom - gap - margin);
+  const spaceBelow = Math.max(0, viewportHeight - buttonRect.bottom - gap - margin);
+  const openBelow = spaceBelow > spaceAbove;
+  const available = Math.max(48, Math.floor(openBelow ? spaceBelow : spaceAbove));
+
+  hint.classList?.toggle("floating-like__status--below", openBelow);
+  hint.style?.setProperty("--like-error-max-block", `${available}px`);
+}
+
+function syncFailureScrollable(hint: HTMLElement): void {
+  const isFloating = Boolean(hint.classList?.contains("floating-like__status"));
+  const scrollable = isFloating
+    && typeof hint.scrollHeight === "number"
+    && typeof hint.clientHeight === "number"
+    && hint.scrollHeight > hint.clientHeight + 1;
+  hint.classList?.toggle("floating-like__status--scrollable", scrollable);
+  if (hint.dataset) {
+    if (scrollable) hint.dataset.likeErrorScrollable = "true";
+    else delete hint.dataset.likeErrorScrollable;
+  }
+}
+
+function startFailureTimer(state: FailureState): void {
+  if (state.timer !== null) {
+    window.clearTimeout(state.timer);
+    state.timer = null;
+  }
+  if (state.remainingMs <= 0) {
+    dismissLikeFailure(state.button);
+    return;
+  }
+  state.startedAt = Date.now();
+  state.timer = window.setTimeout(() => {
+    state.timer = null;
+    dismissLikeFailure(state.button);
+  }, state.remainingMs);
+}
+
+function pauseLikeFailure(state: FailureState): void {
+  if (state.paused) return;
+  state.paused = true;
+  if (state.timer !== null) {
+    window.clearTimeout(state.timer);
+    state.timer = null;
+  }
+  const elapsed = Math.max(0, Date.now() - state.startedAt);
+  state.remainingMs = Math.max(0, state.remainingMs - elapsed);
+}
+
+function resumeLikeFailure(state: FailureState): void {
+  if (!state.paused) return;
+  state.paused = false;
+  startFailureTimer(state);
+}
+
+function resumeAllLikeFailures(): void {
+  for (const state of Array.from(failureStates.values())) {
+    resumeLikeFailure(state);
+  }
+}
+
+function syncAllFailureScrollable(): void {
+  for (const state of failureStates.values()) {
+    syncFailurePlacement(state.button, state.hint);
+    syncFailureScrollable(state.hint);
+  }
+}
+
+function onFailurePointerMove(event: Event): void {
+  const pointerEvent = event as PointerEvent;
+  if (pointerEvent.pointerType === "touch") return;
+  const { clientX, clientY } = pointerEvent;
+  if (typeof clientX !== "number" || typeof clientY !== "number") return;
+  for (const state of Array.from(failureStates.values())) {
+    const rect = state.hint.getBoundingClientRect?.();
+    const inside = Boolean(
+      rect
+      && rect.width > 0
+      && rect.height > 0
+      && clientX >= rect.left
+      && clientX <= rect.right
+      && clientY >= rect.top
+      && clientY <= rect.bottom
+    );
+    if (inside) pauseLikeFailure(state);
+    else resumeLikeFailure(state);
+  }
+}
+
+function attachFailureGlobalListeners(): void {
+  if (failureGlobalListenersAttached) return;
+  document.addEventListener?.("pointermove", onFailurePointerMove);
+  document.addEventListener?.("pointerleave", resumeAllLikeFailures);
+  window.addEventListener?.("blur", resumeAllLikeFailures);
+  window.addEventListener?.("resize", syncAllFailureScrollable);
+  failureGlobalListenersAttached = true;
+}
+
+function detachFailureGlobalListeners(): void {
+  if (!failureGlobalListenersAttached) return;
+  document.removeEventListener?.("pointermove", onFailurePointerMove);
+  document.removeEventListener?.("pointerleave", resumeAllLikeFailures);
+  window.removeEventListener?.("blur", resumeAllLikeFailures);
+  window.removeEventListener?.("resize", syncAllFailureScrollable);
+  failureGlobalListenersAttached = false;
+}
+
+function dismissLikeFailure(button: HTMLButtonElement): void {
+  const existing = failureStates.get(button);
+  const hadActiveFailure = existing !== undefined;
+  if (existing) {
+    if (existing.timer !== null) {
+      window.clearTimeout(existing.timer);
+      existing.timer = null;
+    }
+    failureStates.delete(button);
+    if (failureStates.size === 0) detachFailureGlobalListeners();
+  }
+  const hint = button.parentElement?.querySelector<HTMLElement>("[data-like-hint]");
+  if (!hint) return;
+  const wasVisible = hadActiveFailure
+    || hint.dataset?.likeErrorVisible === "true"
+    || Boolean(hint.classList?.contains("floating-like__status--error"));
+  hint.classList?.remove(
+    "floating-like__status--error",
+    "floating-like__status--scrollable",
+    "floating-like__status--below",
+  );
+  hint.style?.removeProperty("--like-error-max-block");
+  hint.classList?.add("visually-hidden");
+  if (hint.dataset) {
+    delete hint.dataset.likeErrorVisible;
+    delete hint.dataset.likeErrorScrollable;
+  }
+  if (wasVisible) {
+    const maxed = button.disabled && Number(button.dataset.likeMine) >= MAX_MINE;
+    hint.textContent = maxed ? "You’ve reached your 10-like limit for this post." : "";
+  }
+}
+
+function dismissAllLikeFailures(): void {
+  for (const button of Array.from(failureStates.keys())) {
+    dismissLikeFailure(button);
+  }
+}
+
 function showLikeFailure(queue: LikeQueue, message: string): void {
   queue.button.dataset.likeQueueFailed = "true";
+  if (!queue.button.isConnected) {
+    dismissLikeFailure(queue.button);
+    return;
+  }
+  const existing = failureStates.get(queue.button);
+  if (existing) {
+    if (existing.timer !== null) {
+      window.clearTimeout(existing.timer);
+      existing.timer = null;
+    }
+    failureStates.delete(queue.button);
+  }
   const hint = queue.button.parentElement?.querySelector<HTMLElement>("[data-like-hint]");
-  if (hint) hint.textContent = message;
+  if (hint) {
+    hint.textContent = message;
+    hint.classList?.remove("visually-hidden");
+    if (hint.classList?.contains("floating-like__status")) {
+      hint.classList.add("floating-like__status--error");
+    }
+    if (hint.dataset) hint.dataset.likeErrorVisible = "true";
+    syncFailurePlacement(queue.button, hint);
+    syncFailureScrollable(hint);
+
+    const state: FailureState = {
+      button: queue.button,
+      hint,
+      timer: null,
+      remainingMs: FAILURE_DISMISS_MS,
+      startedAt: Date.now(),
+      paused: false,
+    };
+    failureStates.set(queue.button, state);
+    attachFailureGlobalListeners();
+    startFailureTimer(state);
+  } else if (failureStates.size === 0) {
+    detachFailureGlobalListeners();
+  }
   shake(queue.button);
 }
 
@@ -245,6 +471,7 @@ async function drainLikeQueue(queue: LikeQueue): Promise<void> {
         const lastAcceptedAt = typeof result.data.resetAt === "number" && Number.isSafeInteger(result.data.resetAt)
           ? result.data.resetAt - ACTION_RETENTION_MS
           : Date.now();
+        dismissLikeFailure(queue.button);
         clearPendingLikes(queue, MAX_MINE, lastAcceptedAt);
         break;
       }
@@ -253,6 +480,7 @@ async function drainLikeQueue(queue: LikeQueue): Promise<void> {
         queue.pending -= 1;
         queue.confirmedMine = Math.min(queue.confirmedMine + 1, MAX_MINE);
         queue.lastAcceptedAt = Date.now();
+        dismissLikeFailure(queue.button);
         storeMine(queue.slug, queue.confirmedMine, queue.lastAcceptedAt);
         renderPersonalState(queue.button, queue.slug, true);
         if (action.completesPersonalProgress) completeHeart(queue.button);
@@ -315,12 +543,21 @@ function refreshPersonalStates(): void {
 
 let capResetListenersInstalled = false;
 
+function cleanupLikePage(): void {
+  dismissAllLikeFailures();
+  for (const cleanup of Array.from(pageCleanups)) {
+    cleanup();
+  }
+  pageCleanups.clear();
+}
+
 export async function initLikeButtons(): Promise<void> {
   if (!capResetListenersInstalled) {
     window.addEventListener("focus", refreshPersonalStates);
     document.addEventListener("visibilitychange", () => {
       if (!document.hidden) refreshPersonalStates();
     });
+    document.addEventListener("astro:before-swap", cleanupLikePage);
     capResetListenersInstalled = true;
   }
 
@@ -334,14 +571,59 @@ export async function initLikeButtons(): Promise<void> {
     renderPersonalState(button, slug);
 
     const dock = button.closest<HTMLElement>("[data-floating-like]");
-    const article = document.querySelector(".slug-prose");
-    if (dock && article && "IntersectionObserver" in window) {
-      const observer = new IntersectionObserver(([entry]) => {
-        dock.hidden = !entry.isIntersecting;
-      }, { threshold: 0.01 });
-      observer.observe(article);
-    } else if (dock) {
-      dock.hidden = false;
+    const article = document.querySelector<HTMLElement>(".slug-prose");
+    if (dock) {
+      const phoneQuery = typeof window.matchMedia === "function"
+        ? window.matchMedia(PHONE_BREAKPOINT_QUERY)
+        : null;
+      let isPhone = phoneQuery?.matches ?? false;
+      let articleIntersecting = false;
+      let observer: IntersectionObserver | null = null;
+
+      const isArticleInViewport = (): boolean => {
+        if (!article) return true;
+        const rect = article.getBoundingClientRect?.();
+        if (!rect) return articleIntersecting;
+        const viewportHeight = window.innerHeight || document.documentElement?.clientHeight || 0;
+        const viewportWidth = window.innerWidth || document.documentElement?.clientWidth || 0;
+        return rect.bottom > 0 && rect.top < viewportHeight && rect.right > 0 && rect.left < viewportWidth;
+      };
+
+      const syncDockVisibility = (): void => {
+        if (dock.isConnected === false) return;
+        if (isPhone || !article || !observer) {
+          dock.hidden = false;
+          return;
+        }
+        dock.hidden = !articleIntersecting;
+      };
+
+      if (article && "IntersectionObserver" in window) {
+        observer = new IntersectionObserver(([entry]) => {
+          articleIntersecting = Boolean(entry?.isIntersecting);
+          syncDockVisibility();
+        }, { threshold: 0.01 });
+        observer.observe(article);
+      }
+
+      if (isPhone || !article || !observer) {
+        syncDockVisibility();
+      }
+
+      const onPhoneQueryChange = (event: MediaQueryListEvent): void => {
+        isPhone = event.matches;
+        if (!isPhone) {
+          articleIntersecting = isArticleInViewport();
+        }
+        syncDockVisibility();
+        syncAllFailureScrollable();
+      };
+      phoneQuery?.addEventListener?.("change", onPhoneQueryChange);
+
+      pageCleanups.add(() => {
+        observer?.disconnect();
+        phoneQuery?.removeEventListener?.("change", onPhoneQueryChange);
+      });
     }
 
     // Hold-to-repeat queues each action at the configured cadence. A separate
@@ -388,6 +670,12 @@ export async function initLikeButtons(): Promise<void> {
     window.addEventListener("pointerup", stopHold);
     window.addEventListener("pointercancel", stopHold);
     window.addEventListener("blur", stopHold);
+    pageCleanups.add(() => {
+      stopHold();
+      window.removeEventListener?.("pointerup", stopHold);
+      window.removeEventListener?.("pointercancel", stopHold);
+      window.removeEventListener?.("blur", stopHold);
+    });
     // Touch long-press must not open the browser context menu here.
     button.addEventListener("contextmenu", (event) => event.preventDefault());
 

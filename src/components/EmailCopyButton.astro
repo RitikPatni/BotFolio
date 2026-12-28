@@ -1,0 +1,166 @@
+---
+import "./EmailCopyButton.scss";
+
+interface Props {
+  email: string;
+  surface?: "paper" | "page";
+}
+
+const { email, surface = "paper" } = Astro.props;
+---
+
+<span
+  class:list={["email-copy", surface === "page" && "email-copy--page"]}
+  data-email-copy
+>
+  <button
+    class="email-copy__button"
+    type="button"
+    data-copy-email={email}
+    aria-label={`Copy email address ${email}`}
+    hidden
+  >
+    <svg
+      class="email-copy__check"
+      width="15"
+      height="15"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      stroke-width="2.2"
+      stroke-linecap="round"
+      stroke-linejoin="round"
+      aria-hidden="true"
+      focusable="false"
+    >
+      <path d="M20 6 9 17l-5-5" />
+    </svg>
+    <span data-copy-label>Copy</span>
+  </button>
+  <span
+    class="visually-hidden"
+    role="status"
+    aria-live="polite"
+    aria-atomic="true"
+    data-copy-status
+  />
+</span>
+
+{/* Reveal Copy button synchronously before first paint so JS visitors see zero CLS
+    while no-JS visitors never get an inert button. */}
+<script is:inline data-astro-rerun>
+  (() => {
+    document
+      .querySelectorAll("[data-copy-email][hidden]")
+      .forEach((button) => {
+        button.hidden = false;
+      });
+  })();
+</script>
+
+<script>
+  type EmailCopyWindow = Window & {
+    __rpEmailCopyBound?: boolean;
+  };
+
+  const RESET_DELAY_MS = 2000;
+  const resetTimers = new WeakMap<HTMLButtonElement, number>();
+
+  const revealCopyButtons = () => {
+    document
+      .querySelectorAll<HTMLButtonElement>("[data-copy-email][hidden]")
+      .forEach((button) => {
+        button.hidden = false;
+      });
+  };
+
+  const announceCopyResult = (
+    button: HTMLButtonElement,
+    state: "copied" | "failed",
+    message: string,
+  ) => {
+    const existing = resetTimers.get(button);
+    if (existing !== undefined) {
+      window.clearTimeout(existing);
+    }
+
+    const label = button.querySelector<HTMLElement>("[data-copy-label]");
+    const status = button
+      .closest("[data-email-copy]")
+      ?.querySelector<HTMLElement>("[data-copy-status]");
+
+    if (label) {
+      label.textContent = message;
+    }
+    button.dataset.copyState = state;
+
+    if (status) {
+      if (status.textContent === message) {
+        status.textContent = "";
+        window.requestAnimationFrame(() => {
+          if (status.isConnected) {
+            status.textContent = message;
+          }
+        });
+      } else {
+        status.textContent = message;
+      }
+    }
+
+    const timer = window.setTimeout(() => {
+      resetTimers.delete(button);
+      if (!button.isConnected) {
+        return;
+      }
+      if (label) {
+        label.textContent = "Copy";
+      }
+      delete button.dataset.copyState;
+      if (status?.isConnected) {
+        status.textContent = "";
+      }
+    }, RESET_DELAY_MS);
+
+    resetTimers.set(button, timer);
+  };
+
+  const bindEmailCopy = () => {
+    revealCopyButtons();
+
+    const win = window as EmailCopyWindow;
+    if (win.__rpEmailCopyBound) {
+      return;
+    }
+    win.__rpEmailCopyBound = true;
+
+    document.addEventListener("astro:page-load", revealCopyButtons);
+
+    document.addEventListener("click", async (event) => {
+      const target = event.target;
+      const button =
+        target instanceof Element
+          ? target.closest<HTMLButtonElement>("[data-copy-email]")
+          : null;
+      if (!button) {
+        return;
+      }
+
+      const email = button.getAttribute("data-copy-email");
+      if (!email) {
+        return;
+      }
+
+      try {
+        if (!navigator.clipboard?.writeText) {
+          throw new Error("Clipboard API unavailable");
+        }
+        await navigator.clipboard.writeText(email);
+        announceCopyResult(button, "copied", "Copied");
+      } catch {
+        announceCopyResult(button, "failed", "Copy failed");
+      }
+    });
+  };
+
+  bindEmailCopy();
+</script>

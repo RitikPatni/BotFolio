@@ -44,7 +44,7 @@ export const COLOPHON_PAGE: ColophonPageData = {
       id: "colophon-type",
       title: "Type",
       items: [
-        "Schibsted Grotesk and Newsreader, served from this site.",
+        "EB Garamond (headings), Schibsted Grotesk (body), IBM Plex Mono (dates, details), and Tiro Devanagari Hindi (Hindi), served from this site.",
       ],
     },
     {

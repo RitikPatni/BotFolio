@@ -1,464 +1,246 @@
 ---
 name: BotFolio — Ritik Patni
-description: Personal archive of a frontend engineer and wildlife/macro photographer, set in one Ledger identity (stone greys, one rust accent, Schibsted Grotesk + Newsreader italic)
+description: Personal site and archive of Ritik Patni (frontend engineer and wildlife/macro photographer), built with Astro, four self-hosted fonts, warm parchment/darkroom-olive tokens, and Direction B motion.
 colors:
-  # Light theme (the default) — src/styles/v2-tokens.scss:8-21
-  stone: "#eeefed"
-  stone-soft: "#f8f8f7"
-  stone-deep: "#e2e3e0"
-  graphite: "#18191a"
-  graphite-muted: "#43474a"
-  graphite-dim: "#5b5f62"
-  line: "rgba(24, 25, 26, 0.18)"
-  rust: "#a8401e"
-  rust-deep: "#8a3216"
-  rust-wash: "#efc9b8"
-  # Dark theme (the reader's system preference or stored choice; no route forces it) — src/styles/v2-tokens.scss:81-94
-  slate: "#141516"
-  slate-soft: "#1b1d1e"
-  slate-deep: "#0d0e0f"
-  chalk: "#ebebe8"
-  chalk-muted: "#b0b2b1"
-  chalk-dim: "#919493"
-  line-dark: "rgba(235, 235, 232, 0.12)"
-  rust-dark: "#ef8f68"
-  rust-dark-end: "#d97650"
-  rust-dark-text: "#f4a888"
-  rust-dark-wash: "#3a2219"
-  # Night Owl code-highlight theme (Shiki, astro.config.mjs) — content styling, never chrome.
-  # The comment colour is retuned from Night Owl's #637777 (3.87:1) to the Ledger chalk-dim stone.
-  night-owl-bg: "#011627"
-  night-owl-text: "#d6deeb"
-  night-owl-punct: "#d9f5dd"
-  night-owl-punct-dim: "#5f7e97"
-  night-owl-comment: "#919493"
-  night-owl-slate: "#b2ccd6"
-  night-owl-variable: "#d7dbe0"
-  night-owl-tag: "#80cbc4"
-  night-owl-attr: "#7fdbca"
-  night-owl-attr-alt: "#caece6"
-  night-owl-function: "#c792ea"
-  night-owl-name: "#82aaff"
-  night-owl-import: "#c5e378"
-  night-owl-string: "#ecc48d"
-  night-owl-number: "#f78c6c"
-  night-owl-string-alt: "#ffeb95"
-  night-owl-title: "#baebe2"
-  night-owl-alert: "#ff6363"
-  night-owl-accent: "#faf39f"
-  # Utility
-  scroll-mask-black: "#000"
+  # Light theme (default / no-JS fallback) — src/styles/v2-tokens.scss
+  color-bg-light: "#f5efe8"
+  color-bg-deep-light: "#ede3d8"
+  color-bg-mat-light: "#eae0d5"
+  color-surface-light: "#fbf7f2"
+  color-paper: "#e8dacf"
+  color-paper-soft: "#f3eae2"
+  color-text-light: "#11150f"
+  color-text-muted-light: "#403b2a"
+  color-text-subtle-light: "#5c4736"
+  color-accent-light: "#6b4226"
+  color-accent-strong-light: "#725946"
+  color-border-light: "#c4b1a0"
+  color-border-strong: "#725946"
+  color-border-paper: "#9d7d64"
+  # Dark theme (OS prefers-color-scheme: dark or stored rp-theme=dark) — src/styles/v2-tokens.scss
+  color-bg-dark: "#11150f"
+  color-bg-deep-dark: "#0c100b"
+  color-bg-mat-dark: "#050405"
+  color-surface-dark: "#1a1f17"
+  color-text-dark: "#e8dacf"
+  color-text-muted-dark: "#caaa90"
+  color-text-subtle-dark: "#b58b66"
+  color-accent-dark: "#caaa90"
+  color-accent-strong-dark: "#b58b66"
+  color-border-dark: "#4a4b37"
+  # Sandstone paper ink (shared across themes)
+  color-paper-text: "#050405"
+  color-paper-body: "#11150f"
+  color-paper-muted: "#372b1e"
+  color-paper-subtle: "#403b2a"
+  # Gallery lightbox (dark room in both themes)
+  color-lightbox-bg: "#050405"
+  color-lightbox-text: "#f7f4ed"
+  color-lightbox-muted: "#d9d3c4"
+  # Code blocks (Shiki Night Owl with AA retuned tokens in astro.config.mjs)
+  color-code-bg: "#011627"
+  color-code-text: "#d6deeb"
+  color-code-comment: "#6d8484"
+  color-code-keyword: "#c792ea"
+  color-code-string: "#ecc48d"
+  color-code-fn: "#82aaff"
+  color-code-num: "#f78c6c"
+  color-code-punct: "#7fdbca"
 typography:
-  display:
-    fontFamily: "Schibsted Grotesk, Helvetica Neue, system-ui, sans-serif"
-    fontSize: "clamp(2.3rem, 5.4vw, 4.9rem)"
-    fontWeight: 400
-    lineHeight: 1.04
-    letterSpacing: "-0.022em"
-  display-sm:
-    fontFamily: "Schibsted Grotesk, Helvetica Neue, system-ui, sans-serif"
-    fontSize: "clamp(2.1rem, 9.6vw, 3rem)"
-    fontWeight: 400
-    lineHeight: 1.04
-    letterSpacing: "-0.022em"
-  h1:
-    fontFamily: "Schibsted Grotesk, Helvetica Neue, system-ui, sans-serif"
-    fontSize: "clamp(2.5rem, 6vw, 4rem)"
-    fontWeight: 400
-    lineHeight: 1.08
-    letterSpacing: "-0.02em"
-  h2:
-    fontFamily: "Schibsted Grotesk, Helvetica Neue, system-ui, sans-serif"
-    fontSize: "clamp(1.5rem, 2.4vw, 1.875rem)"
-    fontWeight: 400
-    lineHeight: 1.08
-    letterSpacing: "-0.02em"
-  h3:
-    fontFamily: "Schibsted Grotesk, Helvetica Neue, system-ui, sans-serif"
-    fontSize: "clamp(1.05rem, 1.8vw, 1.35rem)"
-    fontWeight: 400
-    lineHeight: 1.35
-    letterSpacing: "-0.01em"
-  body:
-    fontFamily: "Schibsted Grotesk, Helvetica Neue, system-ui, sans-serif"
-    fontSize: "1rem"
-    fontWeight: 400
-    lineHeight: 1.65
-  prose:
-    fontFamily: "Schibsted Grotesk, Helvetica Neue, system-ui, sans-serif"
-    fontSize: "1.16rem"
-    fontWeight: 400
-    lineHeight: 1.65
-  lede:
-    fontFamily: "Schibsted Grotesk, Helvetica Neue, system-ui, sans-serif"
-    fontSize: "1.05rem"
-    lineHeight: 1.65
-  ledger:
-    fontFamily: "Schibsted Grotesk, Helvetica Neue, system-ui, sans-serif"
-    fontSize: "1rem"
-    fontWeight: 400
-  nav:
-    fontFamily: "Schibsted Grotesk, Helvetica Neue, system-ui, sans-serif"
-    fontSize: "0.875rem"
-    fontWeight: 400
-  caption-title:
-    fontFamily: "Schibsted Grotesk, Helvetica Neue, system-ui, sans-serif"
-    fontSize: "0.95rem"
-    fontWeight: 500
-  meta:
-    fontFamily: "Newsreader, Georgia, serif"
-    fontStyle: italic
-    fontSize: "0.98rem"
-    letterSpacing: "0"
-  count:
-    fontFamily: "Newsreader, Georgia, serif"
-    fontStyle: italic
-    fontSize: "0.94rem"
-    letterSpacing: "0"
-  label:
-    fontFamily: "Newsreader, Georgia, serif"
-    fontStyle: italic
-    fontSize: "0.9rem"
-    letterSpacing: "0"
-  index:
-    fontFamily: "Newsreader, Georgia, serif"
-    fontStyle: italic
-    fontSize: "0.96rem"
-    letterSpacing: "0"
-  caption:
-    fontFamily: "Newsreader, Georgia, serif"
-    fontStyle: italic
-    fontSize: "0.9rem"
-    lineHeight: 1.45
-    letterSpacing: "0"
-  code:
-    fontFamily: "ui-monospace, SF Mono, Menlo, Consolas, monospace"
-    fontSize: "0.875rem"
-rounded:
+  sans: '"Schibsted Grotesk Variable", "Schibsted Grotesk", -apple-system, BlinkMacSystemFont, sans-serif'
+  serif: '"EB Garamond", Georgia, "Times New Roman", serif'
+  mono: '"IBM Plex Mono", ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, monospace'
+  deva: '"Tiro Devanagari Hindi", serif'
+radii:
+  xs: "2px"
   sm: "4px"
-  md: "6px"
+  md: "4px"
   round: "999px"
-  card: "0px"
 spacing:
-  gutter: "clamp(1rem, 3vw, 2rem)"
-  layout-padding: "clamp(1rem, 3vw, 1.5rem)"
-  layout-max: "75rem"
+  target: "44px"
+  gutter-desktop: "64px"
+  gutter-tablet: "32px"
+  gutter-mobile: "20px"
+  gutter-compact: "16px"
+  layout-max-width: "80rem"
   content-max: "60rem"
-  header-h: "61px"
-  row-inset: "1rem"
-components:
-  nav-link:
-    typography: "{typography.nav}"
-    textColor: "{colors.graphite-muted}"
-    rounded: "{rounded.md}"
-  card:
-    backgroundColor: "transparent"
-    rounded: "{rounded.card}"
-  theme-toggle:
-    backgroundColor: "{colors.stone-soft}"
-    textColor: "{colors.graphite}"
-    rounded: "{rounded.round}"
-  ledger-link:
-    typography: "{typography.ledger}"
-    textColor: "{colors.graphite}"
-  strip-frame:
-    rounded: "{rounded.sm}"
+  header-h-fallback: "70px"
 ---
 
 # Design System: BotFolio — Ritik Patni
 
-This file is the design law for the shipped site. It is written in the present tense: every rule describes what the site does now, and every authority claim points at the code that enforces it. When this file and the code disagree, the code is what ships. File the gap as a bug in one or the other; don't quietly follow either side.
-
-Claim IDs `C01`–`C36`, gap-pass IDs `G01`–`G26` and true-up IDs `T01`–`T11` come from the Field Notes measurement rounds (`design/docs-round/`). Layout, motion and component-geometry claims carried over unchanged when the Ledger identity landed (#92), because Ledger swapped tokens and fonts only. Colour, contrast and type claims below were re-measured for Ledger in `design/ledger-land/` and `design/impeccable-fix-round/` (`L` IDs). `/design/` is gitignored, so those directories are local evidence, not part of the repository. Re-measure before you trust a number that looks stale.
+This file documents the shipped design system of `ritikpatni.me` directly from `src/styles/v2-tokens.scss`, the route stylesheets under `src/pages/` and `src/layouts/`, `astro.config.mjs`, and `docs/redesign/`. When this document and the code disagree, the code is what ships.
 
 ## Overview
 
-**Creative North Star: "Ledger": an engineer's working ledger that also keeps the photographs.**
+The site uses one shared visual system across engineering, writing, reading, and photography: warm parchment in light mode, darkroom olive-black in dark mode, and shared sandstone paper bands (`#e8dacf`) for editorial highlights, the contact band, and the resume hero.
 
-There is one identity: stone-grey paper, graphite ink, and one rust accent. A newsprint grotesque (Schibsted Grotesk) carries headings, reading and UI, and an italic serif (Newsreader) carries dates, counts, labels and exposure data, like notes in a field journal. Hierarchy comes from size and the grotesque/italic split, not from a second display face. Engineering and photography share the same surfaces, type and accent.
+- **Visitor-owned theme.** Theme resolves in `src/layouts/BaseLayout/BaseLayout.astro` before first paint: stored `localStorage` key `rp-theme` (`"light"` or `"dark"`), otherwise `prefers-color-scheme`, otherwise light. No-JS visitors follow OS `prefers-color-scheme: dark` automatically via CSS (`src/styles/v2-tokens.scss`). No route forces a theme.
+- **Atomic theme switching.** `baseLayout.client.ts` toggles `html[data-theme-switching]` while swapping `data-theme` so light and dark tokens switch in one paint without mismatched transitions.
+- **Libraries where they help.** Third-party libraries are welcome when they improve quality or maintainability (currently PhotoSwipe v5 on `/photography`, Pagefind for static search, Shiki for syntax highlighting, Open Props for base utility scales, and `@resvg/resvg-js` + `sharp` for build-time Open Graph cards).
+- **Real content only.** Archive counts on Home, Gallery, Library, Archive, Topics, and Search are computed at build time from the collections and manifests. Captions and EXIF come from real photo metadata.
 
-Ledger replaced the Field Notes identity (cream, moss, Newsreader + Geist) in #92. It changed tokens and fonts only: layout, card chrome, motion and the theme system are unchanged. The earlier dual-persona system stays dissolved. No route renders a persona attribute and the header has no persona switch (`C01`, `C02`).
+### Stylesheet Cascade
 
-**Key characteristics**
-- Paper first. Light is the designed-first theme and the no-JS fallback. Dark is a neutral slate theme. The theme belongs to the visitor, not the page: a stored toggle choice wins, otherwise the system `prefers-color-scheme` decides, and no route forces a theme (`BaseLayout.astro`; `T08`).
-- One accent, rust, in both themes and at both ends of every gradient token.
-- Hierarchy comes from the grotesque/italic split and from size, not from colour or weight theatrics.
-- Flat: whitespace and top hairlines structure the page. Cards have no boxes, no left rules and no shadows.
-- Truth in the details: counts are computed at build time, captions come from real EXIF, and contrast floors are measured.
+`src/layouts/BaseLayout/BaseLayout.astro` imports `src/styles/global.scss` before `BaseLayout.scss`. `global.scss` loads styles in this order:
 
-### Token authority chain
+1. `open-props/style`: base utility scales.
+2. `src/styles/primitives.scss`: shared surface, stack, button, input, and `.visually-hidden` primitives.
+3. `src/styles/v2-tokens.scss`: single source of truth for colour, radius, gutter, container, z-index, font-stack, and type-ramp tokens (plus legacy aliases mapped to the `--color-*` tokens).
+4. `src/styles/v2-typography.scss`: base heading/prose typography, metadata font rules, `tabular-nums` on dates, and the metric-matched `EB Garamond Italic Fallback` `@font-face`.
+5. `src/styles/page-hero.scss`: shared hero geometry primitives.
+6. `src/styles/v2-transitions.scss`: motion tokens and Direction B view-transition rules.
+7. `src/styles/field-notes.scss`: shared editorial baseline (heading family/weight/tracking, flat hairline cards, `.card-link` stretched hit area and focus ring).
 
-Styles load in exactly this order (`src/styles/global.scss:1-7`, imported by `src/layouts/BaseLayout/BaseLayout.astro:2`):
+## Colours
 
-1. `open-props/style`: stock scales (`--size-*`, `--font-size-*`, `--border-size-*`). These are utility only, and nothing visual is decided here.
-2. `primitives.scss`: surface/stack primitives that read the tokens.
-3. **`v2-tokens.scss`: the single token authority.** Every colour, radius, layout measure, type-ramp size and font stack is defined here (`:root` light at `:8-77`, dark override at `:81-94`).
-4. `v2-typography.scss`: base element sizes (`h2` takes `--fs-h2`, `h3` takes `--fs-h3`) and the italic metadata layer.
-5. `page-hero.scss`: the shared page hero (`.page-hero__title` takes `--fs-h1`).
-6. `v2-transitions.scss`: motion tokens (`--ease-out`, `--ease-soft`, `--dur-fast/base/slow`) and the reduced-motion collapse.
-7. **`field-notes.scss`: the rules layer, and the last word in the cascade.** The filename predates Ledger. It sets heading family, weight and tracking, body leading, hero glow, the standard page-hero padding ramp, the authoritative card chrome and the clickable-card stretch, focus ring and hover.
+All palette tokens live in `src/styles/v2-tokens.scss` via `@mixin theme-light-colors` and `@mixin theme-dark-colors`.
 
-Rules:
-- New colours, sizes and font stacks go into `v2-tokens.scss` only. Component styles consume `var(--token)`. They never hardcode a hex that already has a token.
-- **Font tokens carry their own fallbacks.** Write `font-family: var(--font-display)`, never `var(--font-display), Georgia, serif`. An appended fallback adds an undeclared family to the stack (`L03`).
-- `field-notes.scss` wins ties. Its `:root h1/h2/h3` selectors (specificity 0,1,1) outrank single-class component rules and the bare element rules in `v2-typography.scss`. To override heading weight or tracking in a component, you need specificity of (0,2,0) or more, as `_home.scss` does deliberately.
-- Route stylesheets must not set an `h2` font-size (`v2-typography.scss`).
+| Role | Token | Light | Dark |
+| --- | --- | --- | --- |
+| Page ground | `--color-bg` | `#f5efe8` | `#11150f` |
+| Deep ground | `--color-bg-deep` | `#ede3d8` | `#0c100b` |
+| Mat ground | `--color-bg-mat` | `#eae0d5` | `#050405` |
+| Raised surface | `--color-surface` | `#fbf7f2` | `#1a1f17` |
+| Sandstone paper | `--color-paper` | `#e8dacf` | `#e8dacf` |
+| Soft sandstone paper | `--color-paper-soft` | `#f3eae2` | `#f3eae2` |
+| Primary text | `--color-text` | `#11150f` | `#e8dacf` |
+| Muted text | `--color-text-muted` | `#403b2a` | `#caaa90` |
+| Subtle text | `--color-text-subtle` | `#5c4736` | `#b58b66` |
+| Accent | `--color-accent` | `#6b4226` | `#caaa90` |
+| Strong accent | `--color-accent-strong` | `#725946` | `#b58b66` |
+| Hairline border | `--color-border` | `#c4b1a0` | `#4a4b37` |
+| Strong border | `--color-border-strong` | `#725946` | `#725946` |
+| Paper border | `--color-border-paper` | `#9d7d64` | `#9d7d64` |
+| Primary button bg / fg | `--color-btn-primary-bg` / `--color-btn-primary-fg` | `#11150f` / `#f5efe8` | `#e8dacf` / `#050405` |
+| Primary button hover | `--color-btn-primary-hover` | `#372b1e` | `#caaa90` |
+| Press wash | `--color-press-bg` | `#e4d7c8` | `#242a1f` |
+| Paper press wash | `--color-press-paper-bg` | `#d9c5b4` | `#d9c5b4` |
+| Focus outline | `--color-focus` | `#11150f` | `#e8dacf` |
+| Paper focus outline | `--color-focus-paper` | `#050405` | `#11150f` |
+| Scrim | `--color-scrim` | `rgba(17, 21, 15, 0.38)` | `rgba(5, 4, 5, 0.68)` |
+| Shadows (floating layers) | `--color-shadow-near` / `--color-shadow-far` | `rgba(17, 21, 15, 0.08)` / `0.14` | `rgba(5, 4, 5, 0.28)` / `0.42` |
 
-## Colors
+Sandstone paper bands (`--color-paper`, `#e8dacf`) use dark ink in both themes: `--color-paper-text` (`#050405`), `--color-paper-body` (`#11150f`), `--color-paper-muted` (`#372b1e`), and `--color-paper-subtle` (`#403b2a`).
 
-The palette is stone and graphite plus one rust accent, retuned for dark.
+### Lightbox and Code Blocks
 
-| Role | Token | Light | Dark | Source |
-|---|---|---|---|---|
-| Page ground | `--bg` | `#eeefed` stone | `#141516` slate | `v2-tokens.scss:10`, `:83` |
-| Raised surface | `--bg-soft` | `#f8f8f7` | `#1b1d1e` | `:11`, `:84` |
-| Deep band | `--bg-deep` | `#e2e3e0` | `#0d0e0f` | `:12`, `:85` |
-| Text | `--text` | `#18191a` graphite | `#ebebe8` chalk | `:13`, `:86` |
-| Muted text | `--text-muted` | `#43474a` | `#b0b2b1` | `:14`, `:87` |
-| Dim text | `--text-dim` | `#5b5f62` | `#919493` | `:15`, `:88` |
-| Hairline | `--line` | `rgba(24,25,26,.18)` | `rgba(235,235,232,.12)` | `:16`, `:89` |
-| Accent | `--accent-start` | `#a8401e` rust | `#ef8f68` | `:17`, `:90` |
-| Accent end | `--accent-end` | `#8a3216` | `#d97650` | `:18`, `:91` |
-| Accent text | `--accent-text` | `#8a3216` | `#f4a888` | `:20`, `:93` |
-| Accent wash | `--accent-wash` | `#efc9b8` | `#3a2219` | `:19`, `:92` |
-
-`body` paints `--bg` and `--text` (`global.scss`; `C05`, `C06`).
-
-### Text hierarchy and contrast
-
-There are three text tiers plus accent text. Each has a measured floor in both themes (`L01`, `design/impeccable-fix-round/measure-type.json`):
-
-| Tier | Light on `--bg` / `--bg-soft` / `--bg-deep` | Dark on `--bg` / `--bg-soft` / `--bg-deep` | Use |
-|---|---|---|---|
-| `--text` | 15.26 / 16.57 / 13.66 | 15.31 / 14.17 / 16.18 | headings, body, prose, caption titles |
-| `--text-muted` | 8.13 / 8.83 / 7.28 | 8.57 / 7.94 / 9.06 | ledger counts, strip and gallery captions, nav links at rest, page-hero lead |
-| `--text-dim` | 5.59 / 6.07 / 5.00 | 5.97 / 5.53 / 6.31 | the italic metadata layer (dates, hero meta, figcaptions), footer copy and social links |
-| `--accent-text` | 7.14 / 7.75 / 6.40 | 9.41 / 8.70 / 9.94 | section kickers, gallery index links, accent clauses |
-
-Rules:
-- **dim < muted < text, always.** A new grey must fit between two existing tiers or it doesn't ship. Don't use opacity to make a fourth tier.
-- **4.5:1 is the floor for any functional text** in both themes. Under Ledger every tier clears it on all three grounds, including `--text-dim` on `--bg-deep` (5.00:1 light), which Field Notes failed.
-- Body prose is always `--text`. The muted tiers are for supporting metadata only.
-
-### Accent
-
-Rust is the only accent hue. Every accent token in both themes sits in one rust family.
-- `--accent-start` is for strokes and marks: the active nav underline, hover hairlines on the ledger, frames, clickable cards and book covers, focus outlines (via `--accent`), and the theme-toggle hover border.
-- `--accent-text` is for accent-coloured text: the accent clause of the home statement, section kickers and gallery index links.
-- `--accent-wash` is for the 14% hover wash on clickable cards (`field-notes.scss:127-135`; `T01`).
-- The gradient tokens are kept for compatibility only, and both ends are rust, so they read as a flat rust rule. `--gradient-hero` is `none` (`v2-tokens.scss:22-26`).
-
-### Code blocks (Night Owl)
-
-Markdown code renders through Shiki's Night Owl theme on ground `{colors.night-owl-bg}` (#011627), set in the system monospace stack. Night Owl is content styling, like a photograph on the wall. It appears only inside `<pre>`/`<code>` and is exempt from the one-accent rule, but not from the contrast floor. `astro.config.mjs` loads the theme through a `SYNTAX_RETUNE` map that swaps Night Owl's comment grey `#637777` (3.87:1) for the Ledger dark `--text-dim` stone `#919493` (5.99:1) (`L02`). To fix any other token that lands under 4.5:1, add it to that map with a Ledger stone or a same-hue lift. Don't fork the theme.
-
-### Utility
-
-`{colors.scroll-mask-black}` is the mask colour for scroll-fade `mask-image` gradients (`_home.scss`). By convention it never renders as ink.
-
-### Named rules
-
-**The One Accent Rule.** Rust is the only accent hue in both themes. If a second accent hue appears in chrome, one of them is wrong.
-
-**The Whisper Rule.** Gradients are whispers, never banners. `--gradient-hero` is `none`. Page-hero glow is capped at 0.04–0.05 opacity (`field-notes.scss:38-50`). No gradient text and no gradient fills on paper.
-
-**The Paper Rule.** Text never sits on a photograph. Every caption, control and heading sits on `--bg`, `--bg-soft` or `--bg-deep`, so contrast comes from the tokens, never from photo measurements. The one exception is the lightbox, an ink room. Its caption, counter and actions sit on a fixed ink tag (`--lb-tag`) over the 92% ink backdrop, in the bands above and below the photo and never on it. Its colours are fixed lightbox-local values, not theme tokens (`_photography.lightbox.shell.scss`; `T06`).
+- **Gallery lightbox:** Always dark in both themes (`--color-lightbox-bg: #050405`, `--color-lightbox-text: #f7f4ed`, `--color-lightbox-muted: #d9d3c4`).
+- **Code blocks:** Rendered at build time with Shiki using Night Owl on `#011627` (`--color-code-bg`) in both themes, with `wrap: false` for horizontal scrolling (`astro.config.mjs`). Three low-contrast Night Owl tokens are lifted in `AA_TOKEN_COLORS` (`astro.config.mjs`) to clear WCAG AA 4.5:1 on `#011627`: `#637777` -> `#6d8484` (comments, 4.61:1), `#5f7e97` -> `#64849e` (punctuation, 4.66:1), and `#7e57c2` -> `#906fcb` (4.65:1).
 
 ## Typography
 
-**Fonts loaded:** exactly two families, self-hosted through `@fontsource-variable` packages imported in `BaseLayout.astro`:
+Four font families are self-hosted via `@fontsource` packages imported in `src/layouts/BaseLayout/BaseLayout.astro`. Zero third-party font CDNs are used (enforced by `scripts/shell.test.mjs`).
 
-| Family | Faces requested | Token | Role |
-|---|---|---|---|
-| **Schibsted Grotesk** | variable 400–700, italic 400 | `--font-body` = `--font-display` = `--font-sans` (`v2-tokens.scss:70-72`) | headings, the home statement, body, prose, nav, ledger, caption titles |
-| **Newsreader** | variable italic (wght + opsz) | `--font-meta`, always with `font-style: italic` (`v2-tokens.scss`) | dates, counts, labels, captions, the gallery index |
+| Family | Package | Token | Role |
+| --- | --- | --- | --- |
+| **Schibsted Grotesk** | `@fontsource-variable/schibsted-grotesk` (wght + italic) | `--font-sans` | Body text, UI controls, navigation, buttons |
+| **EB Garamond** | `@fontsource/eb-garamond` (latin 400 + 400 italic) | `--font-serif` | Display statements, `h1`–`h3` headings, editorial quotes and italics |
+| **IBM Plex Mono** | `@fontsource/ibm-plex-mono` (latin 400 + 500) | `--font-mono` | Dates, counts, EXIF metadata, eyebrows, keyboard hints, code |
+| **Tiro Devanagari Hindi** | `@fontsource/tiro-devanagari-hindi` (devanagari 400) | `--font-deva` | Devanagari book titles, authors, and highlights (`lang="hi"`) |
 
-Code (`code`, `kbd`, `samp`, `pre`) uses `--font-mono`, the system monospace stack (`ui-monospace`, SF Mono, Menlo, Consolas). Nothing is downloaded for it. `--font-ui` is the body family.
+- **Preloads:** `BaseLayout.astro` preloads `schibsted-grotesk-latin-wght-normal.woff2` and `eb-garamond-latin-400-normal.woff2`; Home and Contact also preload `eb-garamond-latin-400-italic.woff2`.
+- **Fallback metric matching:** `src/styles/v2-typography.scss` defines `EB Garamond Italic Fallback` so italic lines keep stable line counts before webfont swap.
+- **Type tokens (`src/styles/v2-tokens.scss`):**
+  - `--fs-display: clamp(2.3rem, 5.4vw, 4.9rem)`
+  - `--fs-display-sm: clamp(2.1rem, 9.6vw, 3rem)`
+  - `--fs-h1: clamp(2.5rem, 6vw, 4rem)`
+  - `--fs-h2: clamp(1.5rem, 2.4vw, 1.875rem)`
+  - `--fs-h3: clamp(1.05rem, 1.8vw, 1.35rem)`
+  - `--prose-max-width: 60ch`
+- **Figures & Dates:** Root uses `font-variant-numeric: normal`; dates, counters, and metadata set `font-variant-numeric: tabular-nums`. Display dates use `DD Mon YYYY` (`src/utils/date.ts`). Chrome copy avoids `·` middot and `—` em-dash separators (checked by route tests).
 
-Measured: every heading, body, prose, nav and caption-title role computes `"Schibsted Grotesk", "Helvetica Neue", system-ui, sans-serif`. Every meta, label, caption and index role computes `"Newsreader Variable"` in italic. Mono reads as a stock pattern, so IBM Plex Mono was retired in favour of the italic serif; it, Geist, Fraunces, Fira Code, Archivo, JetBrains Mono, Geist Mono and Switzer must not return. The families named inside the CSS code sample of the "different language fonts" TIL post (Myriad Pro, Mangal) are article text, not site type.
+## Layout, Shell, and Breakpoints
 
-Rules:
-- Use only the requested faces. Schibsted is variable 400–700, so a `font-weight: 300` clamps to 400. Declaring it is a bug: write 400.
-- Form controls inherit the body family (`global.scss`). `code`, `kbd`, `samp` and `pre` use `--font-mono`.
+- **Container:** `.base-layout__container` sets `inline-size: min(100%, var(--layout-max-width))` (`80rem`), centered, with horizontal padding `--gutter`.
+- **Responsive gutters (`src/styles/v2-tokens.scss`):**
+  - Desktop (`> 64rem`): `64px` (`--spacing-gutter-desktop`)
+  - Tablet (`<= 64rem`): `32px` (`--spacing-gutter-tablet`)
+  - Mobile (`<= 44rem`): `20px` (`--spacing-gutter-mobile`)
+  - Compact (`<= 22.5rem`): `16px` (`--spacing-gutter-compact`)
+- **Radii (`src/styles/v2-tokens.scss`):** `--radius-xs: 2px`, `--radius-sm: 4px`, `--radius-md: 4px`, `--radius-round: 999px`.
+- **Touch targets:** Interactive controls use `--spacing-target: 44px` minimum block/inline target sizing.
+- **Focus rings:** `:where(a, button, input, select, textarea, [tabindex]):focus-visible` draws `2px solid var(--color-focus)` (or `--color-focus-paper` on paper bands) with `2px` offset (`BaseLayout.scss`).
+- **Header (`BaseLayout.astro`, `BaseLayout.scss`, `src/config/site.ts`):**
+  - Solid-ground sticky bar (`--color-bg`, `1px` `--color-border` bottom rule, no blur, `--header-h` fallback `70px` measured dynamically by `baseLayout.client.ts`).
+  - Left: brand link (`Ritik Patni` -> `/`). Right: 6 primary nav links (`Coding`, `Notes`, `Gallery`, `Library`, `Resume`, `About`), Search trigger (`/search`, `Cmd/Ctrl+K` dialog), theme toggle button (`#themeToggle`), and mobile `Menu`/`Close` toggle at `<= 44rem`.
+  - Mobile drawer (`#mobile-nav-panel`) holds the 6 primary links plus a `More pages` section with 9 secondary routes (`Archive`, `Topics`, `Uses`, `Now`, `AI`, `Colophon`, `Contact`, `Socials`, `RSS`). Without JS (`scripting: none`), links wrap inline so all routes stay reachable.
+- **Footer (`BaseLayout.astro`):**
+  - `footerVariant="full"` (Home, Notes, Blog posts, Library): full-width sandstone paper contact band (heading, `hi@ritikpatni.me` inside `<!--email_off-->` with shared no-JS-hidden `EmailCopyButton`, and social profile list) above the lower site-index bar, credits (`Built with Astro`, copyright year, `Updated DD Mon YYYY`), and optional `/api/pageviews` counter.
+  - `footerVariant="compact"` (Coding, Gallery, Resume, About, Contact, listing routes, small pages): lower site-index bar and credits only.
 
-### Type ramp
+## Routes and Page Patterns
 
-Shared type sizes come from this ramp. The ramp tokens live in `v2-tokens.scss:43-47`. Rendered values are given at 1440 / 390 wide.
+- **Home (`/` — `src/pages/_home/home.astro`):**
+  - Hero with statement, dual-theme Red-Headed Vulture line artwork (`/artwork/vulture-dark-red.svg` and `/artwork/vulture-light-red.svg` with pink-red head/neck colouring), real EXIF metadata, and build-time archive counts (notes, frames, books).
+  - Contact sheet band with 4 framed plates (2 landscape + 2 portrait) linking to `/photography#<slug>`.
+  - Sandstone Latest notes band featuring the explicit `featured: true` post (or newest fallback via `pickFeaturedPost`), 3 recent reading digests, and the Changeable Hawk-Eagle plate illustration.
+  - Library band with the currently-reading book plate (`src/data/library.json`) and 5 most recently finished books.
+- **Notes (`/blog`) and Posts (`/blog/[...slug]`):**
+  - Category filter links (`All`, `Blog`, `Reading lists`, `Newsletter`) backed by `?category=`, with client-side filtering that preserves modified/middle clicks for new tabs and avoids pushing history when clicking the active pill. Featured essay renders under `All` only; remaining entries group by year.
+  - Posts render in `.post-reading` / `.post-col` (`41.25rem` / `660px` prose column). At `@media (min-width: 56rem)`, wide blocks (`pre`, `.table-scroll-wrap`, `.diagram-figure`, `> picture`) overhang up to `47.5rem` (`760px`), capped to `min(47.5rem, calc(100vw - 2 * var(--gutter)))` with centered `margin-inline` so enlarged text (e.g. 200% at 1280px) never overflows horizontally.
+  - Tables are wrapped in `.table-scroll-wrap` with a mobile `Scroll sideways` cue; diagrams are wrapped in `.diagram-figure` with `data-theme`-synced `<picture>` sources and a mobile tap-to-zoom `<dialog>`.
+  - `FloatingLikeButton` (`/api/likes`) sits at the bottom-right corner (`48px` desktop, `52px` mobile) and renders real `--like-progress` heart fill even under reduced motion.
+- **Gallery (`/photography`) and Lightbox:**
+  - 30 frames grouped into `Birds`, `Wildlife`, and `Macro` (newest first; undated frames last) in a justified contact-sheet grid with corner brackets and EXIF captions.
+  - Clicking a tile opens a native `<dialog>` powered by PhotoSwipe v5 (`photoswipe`, loaded only on `/photography`) using lazy `/photography/manifest.json`.
+  - Images use responsive WebP candidates (`960w`, `1440w`, `1920w`), pointerdown prefetching (`photographyPrefetch.ts`), and cache-busted responsive retry capped at `1920w` (`photographyRetry.ts`). Original `width`/`height` stay intact for zoom.
+- **Library (`/library`, `/library/books/[...slug]`, `/library/highlights/[...slug]`):**
+  - Reads finished books and the latest-started currently-reading book from `src/data/library.json` (formatted in `Asia/Kolkata` IST) plus Readwise highlights from `src/content/highlights/`.
+  - Includes reading stats (books per year and English/Hindi split), URL-backed language filters (`All`, `English`, `Hindi`) and `With highlights` toggle, Devanagari typography (`lang="hi"`), and expandable reading notes.
+  - Unfinished books removed from the shelf return `301` to `/library` via `public/_redirects`.
+- **Coding (`/coding`):**
+  - 4 recent engineering notes (excluding reading lists), `Front-End-Web-Development-Resources` project, and 5 Elsewhere links (`GitHub`, `CSSBattle`, `Uses`, `Bookmarks`, `Colophon`).
+- **Resume (`/resume`):**
+  - Rendered from `src/content/resume/resume.md` (`src/pages/resume/index.astro`, `_resume.scss`) with a full-bleed sandstone hero band (mono eyebrow, EB Garamond H1, italic serif role, `Download PDF` button, and contact links inside `<!--email_off-->` with `EmailCopyButton`) over two-column sections (`15rem` label + `1fr` content, `65ch` prose measure) and the compact footer.
+  - Responsive layout uses em-based container queries (`64em`, `44em`, `22.4375em`) so enlarged text stacks cleanly.
+  - **Print & PDF (owner rule: strictly one A4 page):** Scoped `src/pages/resume/_resume.print.scss` (`@page` A4 portrait, `44px 52px` margins, `12px` minimum text, forced-light `#ffffff` paper regardless of active dark theme) drives `public/ritik-patni-resume.pdf`, generated via `npm run build && npm run resume:pdf` and verified against `src/data/resume-pdf.lock.json` in `npm run resume:check`.
+- **About (`/about`) and Contact (`/contact`):**
+  - `/about` pairs an intro, framed headshot plate, bio, `On this site` index, and the shared `ConnectBand`.
+  - `/contact` is a real indexable route in `/sitemap.xml` rendering the `Contact` hero and `ConnectBand`.
+- **Listing Routes (`src/styles/_listing.scss`):**
+  - `/archive` (chronological ledger across blog, newsletter, books, and highlights with `All`, `Notes`, `Newsletter`, `Library` filters and year jump chips), `/tags` and `/tags/[tag]` (topics with at least 3 published notes), `/bookmarks`, `/subscribe` (RSS 2.0 URL + AT Protocol `Standard.site` URI with copy buttons and noscript fallback), and `/search` (Pagefind 1.6.0 full-text search with skeleton loading, error alert, and noscript fallback).
+- **Small Pages (`src/styles/_small-pages.scss`):**
+  - `/uses`, `/now`, `/ai`, `/colophon`, `/socials`, and `/404` (`noindex, follow`, no canonical, Red-Headed Vulture drawing + 3 doors).
+- **Redirects and Machine Endpoints:**
+  - `/newsletter` redirects to `/archive?type=newsletter` (`noindex`); `/newsletter/[...slug]` issues stay live and restyled.
+  - `/resources` redirects to `/bookmarks` (`noindex`); `/resources/[...slug]` entries stay live and restyled.
+  - `/rss.xml` (plain RSS 2.0, no `xml-stylesheet`), `/sitemap.xml`, `/llms.txt`, `/llms-full.txt`, and `public/robots.txt`.
+  - Canonical URLs are slashless (`trailingSlash: 'never'`, `build.format: 'file'` in `astro.config.mjs`).
 
-| Level | Token / value | Rendered | Face | Where |
-|---|---|---|---|---|
-| Display | `--fs-display` `clamp(2.3rem, 5.4vw, 4.9rem)` | 77.76px at 1440 | Schibsted 400, lh 1.04, −0.022em | home statement |
-| Display sm | `--fs-display-sm` `clamp(2.1rem, 9.6vw, 3rem)` | 37.44px at 390 | same | home statement at ≤48rem |
-| H1 | `--fs-h1` `clamp(2.5rem, 6vw, 4rem)` | 64 / 40px | Schibsted 400, lh 1.08, −0.02em | every page-hero title |
-| **H2** | `--fs-h2` `clamp(1.5rem, 2.4vw, 1.875rem)` | **30 / 24px** | Schibsted 400, lh 1.08 | **every h2 on every route** |
-| H3 | `--fs-h3` `clamp(1.05rem, 1.8vw, 1.35rem)` | 21.6px at 1440 | Schibsted 400, −0.01em | base h3 |
-| Prose | 1.16rem / 1.65 | 18.56px / 30.6px | Schibsted 400 | `.prose`, `.slug-prose` paragraphs and lists |
-| Lede | 1.05rem / 1.65 | 16.8px | Schibsted 400, `--text-muted` | `.page-hero__lead` |
-| Body | 1rem / 1.65 | 16px / 26.4px | Schibsted 400 | `body`, `p`, `li` |
-| Ledger | 1rem | 16px | Schibsted 400 | home ledger links |
-| Caption title | 0.95rem | 15.2px | Schibsted 500 | strip and gallery captions |
-| Nav | 0.875rem (0.8125rem at ≤48rem) | 14 / 13px | Schibsted 400 | header links |
-| Meta | 0.98rem base, no tracking, sentence case, `--text-dim` | 15.7px | Newsreader italic | metadata layer (`v2-typography.scss`) |
-| Count | 0.94rem, no tracking | 15px | Newsreader italic, tabular | ledger counts, section kickers |
-| Index | 0.96rem, no tracking, sentence case | 15.4px | Newsreader italic | the gallery section index (`_photography.scss`) |
-| Label / caption | **0.9rem** | 14.4px | Newsreader italic | strip label, "Open the gallery →", exposure captions |
+## Icons and Open Graph Images
 
-### Tracking
+- **Favicons (`scripts/generate-favicons.mjs`):** Red-Headed Vulture silhouette with pink-red head/neck: adaptive `favicon.svg` (`#E8DACF` light / `#11150F` dark), `favicon.ico` (16x16 + 32x32), `favicon-16x16.png`, `favicon-32x32.png`, opaque `#11150F` `apple-touch-icon.png` (180x180), `icon-192.png`, `icon-512.png`, `icon-maskable-512.png`, and `site.webmanifest`.
+- **Open Graph cards (`src/pages/og/**`):** 1200x630 PNGs (`home`, `default`, `notes`, `resume`, `library`, `gallery`, `blog/[slug]`, `newsletter/[slug]`, `library/[slug]`) rendered at build time using self-hosted TTF fonts in `src/assets/og-fonts/` (verified by `scripts/icons-og.test.mjs`).
 
-The site has no all-caps text and no positive tracking: italic serif labels set solid. Headings track negative (−0.01 to −0.022em).
-- **Running text and nav rows get 0.** Body, prose, lede, ledger links and the gallery index never get positive tracking. In particular, they never get 0.05em or more (`L04`).
-- Metadata labels (meta, count, label, card badge, kicker) get no tracking either.
+## Motion and Reduced Motion
 
-Rules:
-- **The One H2 Rule.** `h2` has a single size, `--fs-h2`. Route styles must not set an h2 font-size, line-height or weight.
-- **The Floor Rule.** Functional text is at least 0.75rem (12px). 0.75rem is a floor, not a default. The italic metadata sits about 20% larger than the old mono (0.86–0.98rem), because the serif's small x-height reads smaller at the same size.
-- **The Voice Split.** Schibsted speaks and reads (titles, the statement, prose, nav, links). Newsreader italic records (dates, counts, EXIF, labels). Don't set a date in Schibsted or a heading in the italic serif. Never set Newsreader upright.
-- **Case.** Everything is sentence case, as written in the markup. No rule sets `text-transform: uppercase`: not kickers, labels, dates, badges, tags, the footer or the OG cards. All-caps eyebrows read as a stock website pattern, and the site doesn't use them. EXIF keeps its own case, so "f/6.3" stays lowercase (`T06`).
-- **Figures.** Ledger turns site-wide tabular figures off, because Schibsted's `tnum` widens punctuation (`field-notes.scss:33-35`). Counts, dates and captions set `font-variant-numeric: tabular-nums` explicitly.
-- **Italic** is the second voice. Use it only for the accent clause of the home statement, and never as decoration elsewhere.
+Full motion specification lives in `docs/redesign/motion.md`; implementation lives in `src/styles/v2-transitions.scss` and client scripts under `src/utils/`.
 
-### Known deviations (open bugs)
+- **Tokens (`src/styles/v2-transitions.scss`):**
+  - Easings: `--ease-out` `cubic-bezier(0.22, 1, 0.36, 1)`, `--ease-in-out` `cubic-bezier(0.645, 0.045, 0.355, 1)`, `--ease-sheet` `cubic-bezier(0.32, 0.72, 0, 1)`, `--ease-hover` `ease`.
+  - Durations: `--dur-press: 120ms`, `--dur-hover: 150ms`, `--dur-menu-open: 160ms`, `--dur-menu-close: 120ms`.
+- **Direction B page transitions (`ClientRouter`):** Header (`site-header`) and footer (`site-footer`) stay planted (`animation: none`); `<main>` (`page-content`) fades out over `120ms` while incoming content fades and glides `8px -> 0` over `200ms` concurrently.
+- **Shared-element transitions:**
+  - Blog list <-> post title glide (`postTitleGlide.client.ts`): `250ms` open / `200ms` Back via `transform` + `opacity` WAAPI.
+  - Library <-> book cover morph (`bookCoverGlide.client.ts`): `450ms` open / `350ms` Back via `transform` + `opacity` WAAPI.
+- **Controls and overlays:**
+  - Mobile menu: `160ms` open / `120ms` close (`opacity` + `translateY(-6px)`).
+  - Search dialog: `0ms` instant open, close, and keyboard selection.
+  - Gallery lightbox (PhotoSwipe v5): `200ms` open/close zoom (`--ease-sheet`), instant on keyboard, reduced motion, zoomed state, or error state.
+- **Safety rules (guidance and `scripts/shell.test.mjs` checks):**
+  - `scripts/shell.test.mjs` checks three CSS rules on built output: no `transition: all`, no blanket `animation-duration: 0.01ms` reduced-motion override, and every `:active` `transform: scale(...)` rule gated inside `@media (prefers-reduced-motion: no-preference)`. The remaining items below are styling guidance, not automated test assertions.
+  - Keep motion on compositor-friendly properties (`transform` and `opacity`) alongside explicit colour, `border-color`, and `background-color` state transitions; never use `transition: all`.
+  - No blanket `* { animation-duration: 0.01ms !important }`; every animated component declares per-region `@media (prefers-reduced-motion: reduce)`.
+  - All `:active` press scale rules (`scale(0.96)`–`scale(0.99)`) are gated inside `@media (prefers-reduced-motion: no-preference)` so reduced motion never scales. Most controls also gate on `:root:not([data-input-modality="keyboard"])`, except the floating like button (`src/pages/blog/_floating-like.scss`) and `.primitive-button` (`src/styles/primitives.scss`), which have only the reduced-motion gate and still scale on keyboard activation.
+  - Hover motion is gated to `@media (hover: hover) and (pointer: fine)`.
+  - Keyboard navigations and browser edge-swipe Back/Forward (`hasUAVisualTransition`) set `html[data-motion-instant]` so transitions stay `0ms`.
 
-The built site breaks the rules above in these places. Each one is a bug to fix in the code. None of them is a pattern to copy.
-- **Off-ramp title sizes.** Card and list h3 titles set their own sizes. Post-card titles render 32 / 24px featured and 24 / 17.6px regular. Journal item titles render 24px, Uses card titles 24 / 18.4px, Library item titles 15.2px and the lightbox metadata title 16px. The lightbox caption title is an `h2` sized locally to 1.05rem, which is 16.8px (`_photography.lightbox.shell.scss`; `T06`). It is the one h2 off the ramp.
-- **Below the 0.75rem floor.** Two labels on `/uses` (section index, card badge) render at 0.72rem, which is 11.52px (`uses/_uses.scss`). The lightbox metadata labels (`_photography.lightbox.metadata.scss`; `T05`) and book detail labels (`library/books/_slug.scss`) are also declared at 0.72rem.
-- **Declared weight 300.** Many route styles still declare `font-weight: 300` (page-hero title and lead, card descriptions, footer copy, newsletter and library text, lightbox text). Schibsted's variable axis clamps it to 400, so nothing renders thin, but the declarations are dead and should read 400.
+## Performance Budgets
 
-## Layout
+Baseline measurements and methodology live in `docs/redesign/baseline.md` and `scripts/perf-measure.mjs` (mobile Slow 4G, 4x CPU slowdown, cold cache, median of 3 runs):
 
-### One content edge
-
-- Header, main and footer share one container: `inline-size: min(100%, var(--layout-max-width))`, centered, inline padding `--gutter` (`BaseLayout.scss:38-44`).
-- **`--gutter: clamp(1rem, 3vw, 2rem)` is the one inline inset** (`v2-tokens.scss:44-46`). Nothing inside the container adds its own inline padding. Below 48rem, section padding is zeroed so content uses the container width (`global.scss:81-92`).
-- Result: brand, page H1 and footer copy share the same x on every route. That is 152px at 1440 and 16px at 390 (`C26`). A new section that starts anywhere else is a bug.
-- `--layout-max-width: 75rem` sets the page measure. `--content-max: 60rem` is the shared hero/section measure (`v2-tokens.scss:41-42`). `--prose-max-width: 60ch` sets reading width.
-- No route scrolls horizontally at either width (`C36`).
-
-### Header
-
-- **There is one solid row: brand · nav · theme toggle** (`BaseLayout.astro:206-230`, `BaseLayout.scss:46-64`).
-- It is sticky at `top: 0` with a `--bg` ground and a 1px `--line` bottom hairline. There is no transparency, no backdrop blur, no overlay mode and no scroll-aware state.
-- It is 61px tall on every route, theme and width when JS is enabled (`C25`); when JS is disabled at `<= 44rem`, the wrapped link row grows the header (97px at 704px, 145px at 390px and 320px). `--header-h` (fallback 61px, measured by ResizeObserver) feeds `scroll-padding-block-start` so anchor jumps clear the bar, and it feeds the home hero height (`BaseLayout.scss:1-10`).
-- Nav labels are Home, Journal, Notes, Gallery, Library, Resume, About, from one `NAV_LINKS` list (`src/config/site.ts:14-22`; `C27`). The active link gets `aria-current="page"`, `--text`, a 6% ink wash and a 2px `--accent-start` underline on desktop (`BaseLayout.scss:327-341`), or a 3px `--accent-start` left bar and italic "Current" label inside the mobile dropdown panel.
-- At `<= 44rem` (704px, safely above the ~647px 7-link overflow width), the bar shows the brand, a bordered Menu/Close toggle, and the theme toggle; the 7 links live in a full-width `--bg-soft` dropdown panel directly under the bar with a quiet `--bg-deep` scrim below it. When JS is disabled (`scripting: none`), the toggle is hidden and the links wrap to a second row so all routes stay reachable. The page itself never widens.
-- The theme toggle is a 2.25rem round button inside the bar (`BaseLayout.scss:91-109`). There is no floating toggle.
-- Theme flips are atomic: `html[data-theme-switching]` suspends all transitions for two frames (`BaseLayout.scss:198-205`), so text never shows on the wrong-polarity surface mid-flip.
-
-### Home: the Index hero
-
-Sources: `src/pages/_home/home.astro:26-124` and `src/pages/_home/_home.scss:1-197`.
-
-1. **The sentence is the hero.** An `h1`: "**Ritik Patni** builds thoughtful product surfaces — *and documents nature up close, one frame at a time.*" (`C28`). It is set at `--fs-display` with max 22ch. The name is weight 500 and the second clause is italic in `--accent-text` (`C21`, `C11`).
-2. **The ledger is the doors.** A ruled row of links: Notes · *n* posts, Gallery · *n* frames, Library · *n* books, About →. **Every count is computed at build time** from the same data the destination page lists: non-draft blog plus newsletter entries, the gallery manifest length, and non-draft books (`home.astro:26-33`). It currently renders 66 / 39 / 86 (`C29`). Never type a count in by hand.
-3. **The contact sheet closes the hero.** A `--bg-deep` band with a top hairline paints edge to edge via `border-image` outset, which adds no page scroll (`_home.scss:84-87`). Inside it:
-   - an italic label, "Contact sheet · top frames";
-   - a row of the **8 most recent frames by date** (ties keep manifest order; `home.astro:42-50`), at one shared height and natural aspect ratios, 4px radius, all `loading="lazy"`. The height is `clamp(8.5rem, 22svh, 13rem)` (208px cap) on desktop and 11rem (176px) at ≤48rem (`C30`). The row scrolls and scroll-snaps inside the content column and fades at its right edge;
-   - **Journal-style captions** under each frame: the frame title in Schibsted Grotesk 0.95rem/500, then one italic exposure line, `aperture · shutter · ISO`, taken from the frame's own EXIF. Missing fields are dropped, and a frame with no EXIF shows only its title (`home.astro:35-40`);
-   - **Clicking a frame opens the gallery viewer right on home**, paging through the strip's 8 frames (`#<slug>` in the URL; Close or Back leaves the visitor on home). The visitor only goes to `/photography` by choosing to: the nav, the ledger, or "Open the gallery →". Each frame's href, `/photography#<slug>`, is the fallback for new tabs and no-JS;
-   - **"Open the gallery →"**, the closing link under the row on the right, in the italic label style, sentence case.
-4. The hero's **minimum** height is `100svh − --header-h` (`_home.scss:11`). It grows with its content: at 1440×900 it measures 922px against an 839px minimum, and at 390×844 it measures 841px against 783px. On both, the bottom of the strip (about 60–80px) falls below the fold (`G15`). Below the hero, "Latest posts" uses the shared section header: an italic rust kicker plus an h2 on the ramp.
-
-### Gallery: the contact sheet
-
-Sources: `src/pages/photography/index.astro`, `_photography.scss:1-223` and the lightbox in `_PhotographyLightbox.astro` with `_photography.lightbox.shell.scss` and `_photography.lightbox.metadata.scss`.
-
-- **Justified rows.** Each frame is `flex: <aspect> 1 calc(<aspect> × --sheet-row-h)`, so every frame in a row shares one height at its natural shape. An `::after` filler stops the last row from stretching (`_photography.scss:80-99`). The row-height basis is `clamp(10rem, 17vw, 15rem)`, or 9rem at ≤48rem.
-- Frames are 4px radius on a `--bg-deep` well. Hover shows a 1px `--accent-start` outline at 3px offset (`_photography.scss:105-120`). The frame itself is the lightbox trigger, and there is no separate icon button (`C31`). Each `figure` is a `.card-link`, so keyboard focus draws the 2px `--accent` ring around the whole frame and its caption, not around the button (`field-notes.scss:107-115`; `T09`).
-- Captions use the same language as the home strip: a Schibsted title, then an italic exposure line, never uppercased.
-- A **ruled italic index** sits at the top: a sentence-case 0.8rem row of rust jump links with build-time counts ("39 frames · Birds 21 · …"). It has no tracking, because it is a nav row, not a label (`L04`). Each category section has a sentence-case h2 on the ramp and an italic meta line.
-- `/photography` has no theme of its own. It resolves like every route: stored choice, then system preference, then light (`BaseLayout.astro:51-75`; `T08`, which supersedes `C32`).
-- **The lightbox is an ink room** in both themes: a `::backdrop` of rgb(12 12 10 / 0.92) with an 8px blur (`_photography.lightbox.shell.scss:37-42`). A top bar on the right holds the counter chip and 44px round actions on the ink tag. Prev/next become tall edge click-zones on fine pointers (`:173-220`) and join the counter as one ‹ n / 39 › chip in the top bar on touch (`:222-263`). A bottom-left caption tag repeats the contact-sheet language (a Schibsted 1.05rem title over the italic exposure line, never uppercased; `:265-296`). The title is declared 500 but renders 400, because it is an `h2` and `:root h2` in `field-notes.scss` wins. Tapping the photo fades the actions, arrows and caption, but the counter stays (`:308-322`). "Show metadata" slides in a sheet: a 340px `--bg-soft` panel on the right on desktop, and a bottom sheet with 20px top corners at ≤48rem (`_photography.lightbox.metadata.scss:5-33`, `:51-74`; `T04`–`T06`).
-- Never crop a frame to fit a grid, and never set text on a frame.
-
-### Other pages
-
-- **Page heroes** share one block: italic meta, an H1 at `--fs-h1`, and a lede in `--text-muted` (`page-hero.scss`). They also share one block rhythm. Landing and listing pages (`/blog`, `/coding`, `/library`, `/newsletter`, `/photography`, `/about`, 404) all use `page-hero--standard`, whose padding ramp is `clamp(3rem, 7vw, 6rem)` top and `clamp(3.5rem, 8vw, 7rem)` bottom, or 96 / 112px at 1440 (`field-notes.scss:43-45`; `T10`). There is no compact listing variant: a listing page gets the same hero rhythm as its siblings. Detail pages (post, book, highlight, issue) use their own `--detail`, `--media` and `--compact` heroes. Two known outliers remain. `/resources` still carries the older `page-hero--listing` (44 / 28px), and `/uses` uses `page-hero--intro` (24 / 48px). Neither is a pattern to copy.
-- **Cards and lists** are flat. There is no box, no left rule, no radius and no shadow, only a top hairline and whitespace (`field-notes.scss:56-77`; `C33`). A ruled row always insets its content from its hairline: `border-top: 1px solid var(--line)` with a `padding: <top> 0` shorthand. The inset is 1rem for list rows (`.newsletter__item`, `.coding__item`), 1.5rem for cards and sections, and 0.75rem for `/uses` inventory rows. Text never sits flush against a hairline (`L06`).
-- **Clickable cards.** Six card families carry `.card-link`: `.post-card` (home), `.blog-card`, `.coding__item`, `.library__item`, `.library__note-item` and `.newsletter__item`. Their one title link stretches over the whole card with an inset-0 `::after`, so the whole card is the hit area, while other links inside it stay clickable on top (`field-notes.scss:79-105`). Hover is colour only. The top hairline turns `--accent-start` mixed 55% into `--line`, and a 14% `--accent-wash` tint fills the card. Nothing moves: the card box shifts 0px in both themes (`:117-135`; `T01`). The featured post has no hairline, so it shows only the wash. Uses and About cards are not links and have no hover state.
-- **Book covers** on the library shelf keep a 1px `--line` border at 4px radius. On card hover the border turns `--accent-start` mixed 45% into `--line`. There is no lift, scale or shadow, and the cover moves 0px (`library/_library.scss:146-159`; `T03`).
-- **404.** Unknown URLs return HTTP 404 with `src/pages/404.astro`: an H1 at the ramp with no eyebrow (see Section header), one lede sentence, and three ruled doors (Home, Notes, Gallery). It is `noindex, follow` with no canonical (`BaseLayout.astro:166`; `C34`, `G25`).
-- **Resume (`/resume`).** Single-column reverse-chronological layout rendered from `src/content/resume/resume.md` (`src/pages/resume/index.astro`, `_resume.scss`), spanning the full shared container (no 840px cap; rules, download button and dates end on the header's right edge) with no nav link. **Measure exception:** reading blocks (`summary`, entry descriptions, bullet and project `ul`s, and desktop skill items) cap at `58ch` from `48rem` up (an exception to `--prose-max-width`, matching the unhinted comp measure of `~567.3px` where `1ch = 9.781px` in Schibsted Grotesk v1.100; self-hosted and Google Fonts share identical glyph widths, while Linux font hinting rounds `1ch` to `10.000px`, so PDF generation and render checks run with `--font-render-hinting=none`). **Heading exception:** `h1` 52/44/38/34px at weight 400 and `h2` 26/24/22/21px at weight 450 across desktop/tablet/mobile/narrow tiers. **Breakpoint exception:** adds `64rem` and `22.5rem` alongside `48rem` using range syntax (`width < 48rem`), so exactly 768px renders as tablet. **Links:** all five company names are plain bold (`700`) and never underlined; links use `0.09em` underline thickness at `0.22em` offset (`0.3em` hover) and `3px` `:focus-visible` outline offset. **Print:** scoped `src/pages/resume/_resume.print.scss` (`@page` A4 portrait, `44px 52px` margins, `12px` minimum text, forced-light print-theme tokens, one A4 page) drives the committed PDF (`public/ritik-patni-resume.pdf`) generated via `npm run build && npm run resume:pdf` and verified for staleness in `npm run qa:site`.
-
-### URLs
-
-- **Canonical URLs are slashless.** `trailingSlash: 'never'` plus `build.format: 'file'` (`astro.config.mjs:6-11`) emit `/about.html`, which Cloudflare Pages serves at `/about`. `/about/` and `/about.html` 308 to `/about`, and every canonical has no trailing slash (`C35`).
-- Internal links are always written slashless (`/blog`, `/about#connect`).
-- `/contact` is a `noindex` redirect stub to `/about#connect`, and it is not listed in the sitemap (`src/pages/sitemap.xml.ts:24`; `G26`).
-
-### Breakpoint
-
-The main layout breakpoint is `48rem`. At or below it: the display statement switches to `--fs-display-sm`, nav links tighten, the strip height becomes 176px, the gallery row basis becomes 9rem, and section inline padding is zeroed. The header nav collapses to the Menu toggle and dropdown panel at `44rem` (704px), keeping a safety margin above the measured ~647px 7-link overflow threshold.
-
-## Elevation and depth
-
-The page is flat. Depth comes from tonal layering (`--bg` → `--bg-soft` → `--bg-deep`) and 1px hairlines, not shadows.
-- Cards, list items, the header and heroes carry **no shadow**.
-- Shadows exist only on layers that genuinely float above the page: the lightbox metadata sheet (`0 20px 60px` at 55% black, `_photography.lightbox.metadata.scss:16`; `0 -16px 50px` as the ≤48rem bottom sheet, `:66`), the gallery loading-status pill (`_photography.scss:176`) and the lightbox action tooltips (`_photography.scss:201`). The rest of the lightbox chrome (counter, actions, caption tag) has no shadow. It reads against the ink backdrop by tone alone (`T04`).
-- Book covers on the shelf get no shadow and no lift, only an accent border on hover (`T03`). The book detail page keeps a flat rust offset behind its cover (`library/books/_slug.scss:25`).
-- Page-hero glow is capped by the Whisper Rule (0.04–0.05).
-
-## Shapes
-
-- **Radii come from three tokens: 4px `--radius-sm`, 6px `--radius-md`, 999px `--radius-round`** (`v2-tokens.scss:36-38`).
-  - 4px: photographs (strip, gallery, covers) and inline code.
-  - 6px: nav links and surface primitives (`--surface-radius`).
-  - 999px: the theme toggle and pills only, never containers.
-- Cards and list rows are **0** (`field-notes.scss:69`).
-- Borders are 1px `--line` everywhere. Accent borders appear only as hover and focus states.
-- There are no clipped corners and no blob geometry. Photographs keep their native aspect ratio.
-
-## Components
-
-### Theme toggle
-A round 2.25rem button in the header bar with a `--bg-soft` ground and a 45% `--text` border, which turns `--accent-start` on hover. `aria-pressed` reflects state. The stored key is `rp-theme`.
-
-### Nav link
-Schibsted Grotesk 0.875rem in `--text-muted`, 6px radius, and a 4% `--text` wash on hover. The active link gets `--text`, a 6% wash and a 2px rust underline.
-
-### Ledger link
-Schibsted Grotesk 1rem in `--text` with a 1px `--line` underline that turns `--accent-start` on hover, while the label turns `--accent-text`. The count is Newsreader italic 0.94rem in `--text-muted`.
-
-### Contact-sheet frame (home strip and gallery)
-A natural-ratio image at 4px radius, with a transparent 1px outline at 3px offset that turns rust on hover. Keyboard focus shows the standard 2px ring. On the home strip it wraps the link, and in the gallery it wraps the whole figure, frame and caption together, through `.card-link` (`T09`). The caption is a Schibsted title plus an italic exposure line in `--text-muted`.
-
-### Section header
-A sentence-case Newsreader italic kicker in `--accent-text` (0.94rem, no tracking), then an h2 on the ramp, on the shared left edge.
-
-Kickers belong to sections below the hero only, such as home "Latest posts". **Page heroes have no eyebrow.** A hero is the H1 and its lede, plus `page-hero__meta` on detail pages. The impeccable fix round removed two hero eyebrow chips: the `/uses` "WORKBENCH / FIELD KIT" chip, which also carried a 2px left rule (the side-tab finding), and the 404 "404 · page not found" chip, which repeated the H1. Removal won over restyling because no other listing hero (`/blog`, `/coding`, `/photography`, `/library`) has one. Every listing hero now opens the same way (`L05`).
-
-### Focus
-Every link and button shows a 2px `--accent` outline with a `--size-1` offset on `:focus-visible` (`BaseLayout.scss:15-18`). Inside a `.card-link`, the title link drops its own outline and the same ring is drawn around the whole card instead (`field-notes.scss:107-115`; `T02`). On the scrolling library shelf, the ring is inset so it isn't clipped (`library/_library.scss:171-174`).
-
-## Motion
-
-- The tokens are `--ease-out` `cubic-bezier(.22,1,.36,1)`, `--ease-soft` `cubic-bezier(.4,0,.2,1)`, `--dur-fast` 160ms, `--dur-base` 240ms and `--dur-slow` 360ms (`v2-transitions.scss:7-11`).
-- Under `prefers-reduced-motion: reduce`, every duration collapses to 0.01ms (`v2-transitions.scss:76-81`), and smooth scrolling is only enabled for `no-preference` (`global.scss:41-45`).
-- The mobile nav dropdown panel transitions `opacity`, `transform` (`translateY(-6px)` to `none`), and `visibility` over `--dur-fast` (160ms) `--ease-out` on open and a documented literal `120ms` `--ease-out` on close (asymmetric exit without adding a new duration token to `v2-transitions.scss`). Under `prefers-reduced-motion: reduce`, the mobile nav region disables transitions and translation (`transition: none; transform: none`).
-- Interaction motion is mostly colour, border and outline transitions. Cards never move on hover (`T01`). There are three page-level exceptions. `main` plays a one-off `content-rise` entrance on every page load: it fades in from 10px below over `--dur-slow` (`v2-transitions.scss:67-74`; `G18`). The theme toggle presses to `scale(0.92)` (`:62-64`). Lightbox tooltips lift 0.25rem on reveal (`_photography.scss:205-214`). Nothing autoplays, and reduced motion collapses all three (`G19`).
-- Inside the lightbox, the photo follows a drag and settles with a 220ms `--ease-out`-shaped transform (`_photography.lightbox.shell.scss:77-79`). The chrome fades over 240ms when the photo is tapped (`:313`), and the metadata sheet slides in over 240ms (`_photography.lightbox.metadata.scss:20-31`). Under reduced motion, all of these compute to a 0.01ms duration (`T07`).
-
-## Do's and don'ts
-
-### Do
-- **Do** take every colour, size and font from `v2-tokens.scss`. If something you need is missing, add a token there first.
-- **Do** keep the hierarchy dim < muted < text and the 4.6:1 floor in both themes. Re-measure when you touch a grey.
-- **Do** use `--accent-text` for rust text and `--accent-start` for rust strokes.
-- **Do** start every section on the shared content edge (`--gutter` inside the container).
-- **Do** compute every count from the collection or manifest the linked page renders.
-- **Do** caption photographs with their real title and EXIF, and drop missing fields.
-- **Do** keep functional text at or above 0.75rem, and use tabular figures for data.
-- **Do** write internal URLs slashless.
-
-### Don't
-- **Don't** reintroduce personas, a persona switch, or a second accent hue.
-- **Don't** set an h2 size in a route stylesheet, or a font size off the ramp.
-- **Don't** load or reference a family other than Schibsted Grotesk and Newsreader (italic only), or a weight outside the requested faces.
-- **Don't** put text on a photograph, crop a frame to fit a grid, or bleed an image to the viewport edge.
-- **Don't** make the header transparent, blurred, two-row or scroll-aware.
-- **Don't** box, left-rule, round or shadow a card, and don't put a left rule on a label or eyebrow.
-- **Don't** put an eyebrow chip above a page-hero H1.
-- **Don't** set text in all caps (`text-transform: uppercase` or typed caps) for labels, kickers, eyebrows, dates or tags.
-- **Don't** track running text, nav rows or labels.
-- **Don't** use a monospace face outside code.
-- **Don't** let a gradient exceed a whisper, and never use gradient text.
-- **Don't** fabricate content, counts, testimonials or EXIF. The archive is real or it doesn't ship.
+- **LCP:** `<= 2500 ms`
+- **CLS:** `<= 0.1`
+- **Weight and JS:** no more than `+10%` over the recorded baseline without owner sign-off.
+- **Blocking time (TBT, owner rule, 26 Dec 2026):** passes on the shared measurement host if no more than `+10%` above live when measured back to back in the same session (a new page type compares against the closest existing one); the strict `<= 200 ms` target is checked after launch at the latest (`docs/redesign/baseline.md`).

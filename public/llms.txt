@@ -1,23 +1,27 @@
 # Ritik Patni
 
-> Frontend developer and wildlife/macro photographer. One site, one set of sections: engineering notes and a newsletter, a photography gallery, a reading library, and an about page.
+> Frontend developer and wildlife/macro photographer. One site, one set of sections: coding and notes, a photography gallery, a reading library, a resume, and an about page.
 
 ## Sections
-- Journal (engineering overview, recent notes and dispatches): https://ritikpatni.me/coding
-- Notes (blog posts and newsletter issues): https://ritikpatni.me/blog
+- Coding (engineering overview, recent notes, project and links): https://ritikpatni.me/coding
+- Notes (blog posts, weekly reading lists and newsletter issues): https://ritikpatni.me/blog
 - Gallery (wildlife, bird and macro photography): https://ritikpatni.me/photography
 - Library (books and reading highlights): https://ritikpatni.me/library
 - Resume (work experience, projects and skills): https://ritikpatni.me/resume
+- About (background and links): https://ritikpatni.me/about
+- Contact (email and profiles): https://ritikpatni.me/contact
+- Archive (chronological index of all notes, newsletter issues, books and highlights): https://ritikpatni.me/archive
+- Topics (notes grouped by topic): https://ritikpatni.me/tags
+- Bookmarks (public links worth keeping): https://ritikpatni.me/bookmarks
+- Subscribe (RSS feed and AT Protocol Standard.site details): https://ritikpatni.me/subscribe
+- Search (full-text search across notes, reading lists, books and highlights): https://ritikpatni.me/search
 - Uses (tools and gear): https://ritikpatni.me/uses
 - Now (what I am focused on right now): https://ritikpatni.me/now
 - AI (how I use AI, and where I stop): https://ritikpatni.me/ai
 - Colophon (how this site is made): https://ritikpatni.me/colophon
 - Socials (where else to find me): https://ritikpatni.me/socials
-- Archive (chronological index of all posts, newsletters, books and highlights): https://ritikpatni.me/archive
-- Search (full-text search across posts, newsletters, books and highlights): https://ritikpatni.me/search
-- About (background and contact links): https://ritikpatni.me/about
 
 ## Resources
-- Full content (all posts, notes, books, highlights): https://ritikpatni.me/llms-full.txt
+- Full content (all posts, notes, newsletter issues, books, highlights and resources): https://ritikpatni.me/llms-full.txt
 - Sitemap: https://ritikpatni.me/sitemap.xml
 - RSS feed: https://ritikpatni.me/rss.xml

@@ -6,6 +6,7 @@ export type SocialRow = {
   href: string;
   detail: string;
   isEmail: boolean;
+  isInternal: boolean;
 };
 
 export type SocialsPageData = {
@@ -24,8 +25,11 @@ type SocialRowMeta =
       isEmail: true;
     }
   | {
+      label?: string;
+      href?: string;
       description: string;
       isEmail?: false;
+      isInternal?: boolean;
     };
 
 const SOCIAL_ROW_META: Record<string, SocialRowMeta> = {
@@ -46,7 +50,10 @@ const SOCIAL_ROW_META: Record<string, SocialRowMeta> = {
     description: "CSS puzzles, solved for fun.",
   },
   goodreads: {
+    label: "Library",
+    href: "/library",
     description: "What I am reading.",
+    isInternal: true,
   },
 };
 
@@ -66,21 +73,24 @@ export const buildSocialsRows = (
         href: profile.href,
         detail: profile.label,
         isEmail: true,
+        isInternal: true,
       };
     }
 
     return {
       icon: profile.icon,
-      label: profile.label,
-      href: profile.href,
+      label: meta.label ?? profile.label,
+      href: meta.href ?? profile.href,
       detail: meta.description,
       isEmail: false,
+      isInternal: Boolean(meta.isInternal),
     };
   });
 
 /**
  * Single source of truth for /socials copy.
- * Profile labels, hrefs, and icons come from SITE_CONFIG.socials.
+ * Profile labels, hrefs, and icons come from SITE_CONFIG.socials,
+ * with Goodreads routed to the on-site /library page.
  */
 export const SOCIALS_PAGE: SocialsPageData = {
   title: "Socials",

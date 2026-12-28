@@ -1,365 +1,465 @@
 /* ==========================================================================
-   /resume screen styles — consumes Ledger tokens only (no raw hex values).
+   /resume screen styles (Approved Flow 5 Doop frames).
+   Consumes redesign design tokens only; @media print in _resume.print.scss
+   keeps isolated white-paper ink tokens for the single-page A4 PDF.
    Specificity note: field-notes.scss declares `:root h1/h2/h3/p/li` at (0,1,1),
-   so typography rules here use `.resume .resume__*` (0,2,0) and focus rules
-   use (0,3,0) to cleanly override shell defaults.
-   Heading scale (52/44/38/34, 26/24/22/21 at weight 450), 58ch reading
-   measure, and 64rem/48rem/22.5rem tiers are documented exceptions in DESIGN.md.
+   so typography rules here use `.resume .resume__*` (0,2,0) and focus overrides
+   inside the paper band use (0,3,0).
    ========================================================================== */
 
-.resume {
-  padding-block: 3rem 1.5rem;
-  padding-inline: 0;
+/* Full-bleed main on screen so the sandstone hero band spans edge-to-edge
+   and meets the compact paper footer without touching BaseLayout. */
+@media screen {
+  .base-layout__main:has(.resume) {
+    inline-size: 100%;
+    max-inline-size: none;
+    padding-inline: 0;
+  }
 
+  .base-layout:has(.resume) .band-contact--compact {
+    margin-block-start: 0;
+  }
+
+  .resume {
+    container-type: inline-size;
+  }
+}
+
+.resume {
   & &__hero {
+    inline-size: 100%;
+    background: var(--color-paper);
+    color: var(--color-paper-text);
+    border-bottom: 1px solid var(--color-border);
+
+    ::selection {
+      background: var(--color-selection-paper-bg);
+      color: var(--color-selection-paper-fg);
+    }
+  }
+
+  & &__hero-inner {
+    inline-size: min(100%, var(--layout-max-width));
+    margin-inline: auto;
+    padding: 2.75rem var(--gutter) 2rem;
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto;
     grid-template-areas:
       "id action"
       "contact contact";
     align-items: start;
-    gap: 1.125rem 1.5rem;
-    padding-block-end: 2rem;
+    gap: 1.375rem 2rem;
   }
 
   & &__id {
     grid-area: id;
-    display: grid;
-    gap: 0.625rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
     min-inline-size: 0;
+  }
+
+  & &__eyebrow {
+    margin: 0;
+    font-family: var(--font-mono);
+    font-size: 0.875rem;
+    font-weight: 500;
+    line-height: 1.4;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--color-paper-subtle);
+    overflow-wrap: break-word;
   }
 
   & &__name {
     margin: 0;
-    font-family: var(--font-display);
-    font-size: 3.25rem;
+    font-family: var(--font-serif);
+    font-size: 3rem;
     font-weight: 400;
     line-height: 1.08;
-    letter-spacing: -0.03em;
-    color: var(--text);
+    letter-spacing: -0.016em;
+    color: var(--color-paper-text);
+    overflow-wrap: break-word;
   }
 
   & &__role {
     margin: 0;
-    font-family: var(--font-body);
-    font-size: 1.125rem;
+    font-family: "EB Garamond", "EB Garamond Italic Fallback", Georgia, "Times New Roman", serif;
+    font-size: 1.5rem;
+    font-style: italic;
     font-weight: 400;
-    line-height: 1.48;
-    color: var(--text-muted);
+    line-height: 1.32;
+    color: var(--color-paper-muted);
+    max-inline-size: 48ch;
+    overflow-wrap: break-word;
   }
 
   & &__action {
     grid-area: action;
-    padding-block-start: 0.375rem;
+    display: flex;
+    align-items: flex-start;
+    padding-block-start: 0.25rem;
   }
 
   & &__download {
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    min-block-size: 2.75rem;
-    min-inline-size: 2.75rem;
+    gap: 0.5rem;
+    min-block-size: 3rem;
+    min-inline-size: var(--spacing-target);
     max-inline-size: 100%;
-    padding: 0 0.75rem;
-    border: 1px solid var(--accent-start);
-    border-radius: 0.3125rem;
-    background-color: var(--accent-start);
-    color: var(--bg);
-    font-family: var(--font-body);
+    padding: 0 1.25rem;
+    border: 1.5px solid var(--color-paper-body);
+    border-radius: var(--radius-xs);
+    background: transparent;
+    color: var(--color-paper-text);
+    font-family: var(--font-mono);
     font-size: 0.875rem;
-    font-weight: 600;
+    font-weight: 500;
     line-height: 1.25;
-    text-decoration: none;
+    letter-spacing: 0.01em;
     white-space: nowrap;
     -webkit-user-select: none;
     user-select: none;
     touch-action: manipulation;
     transition:
-      transform 150ms var(--ease-out),
-      background-color 150ms var(--ease-out),
-      border-color 150ms var(--ease-out),
-      color 150ms var(--ease-out);
+      background-color var(--dur-hover) var(--ease-hover),
+      color var(--dur-hover) var(--ease-hover),
+      border-color var(--dur-hover) var(--ease-hover),
+      transform var(--dur-press) var(--ease-out);
 
     @media (hover: hover) and (pointer: fine) {
       &:hover {
-        background-color: var(--text);
-        border-color: var(--text);
-        color: var(--bg);
+        background: var(--color-paper-body);
+        border-color: var(--color-paper-body);
+        color: var(--color-paper);
       }
     }
 
     &:active {
-      background-color: var(--text);
-      border-color: var(--text);
-      color: var(--bg);
-      transform: scale(0.96);
+      background: var(--color-paper-muted);
+      border-color: var(--color-paper-muted);
+      color: var(--color-paper);
     }
+  }
 
-    &:focus-visible {
-      outline: 2px solid var(--accent-start);
-      outline-offset: 3px;
-    }
+  & &__download-icon {
+    flex: none;
+    transition: transform var(--dur-hover) var(--ease-out);
   }
 
   & &__contact {
     grid-area: contact;
     font-style: normal;
-    display: grid;
-    gap: 0.25rem;
+    padding-block-start: 1rem;
+    border-top: 1px solid var(--color-border-paper);
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem 1.5rem;
   }
 
   & &__location {
     margin: 0;
-    font-family: var(--font-meta);
-    font-style: italic;
-    font-size: 1rem;
+    font-family: var(--font-mono);
+    font-style: normal;
+    font-size: 0.875rem;
     line-height: 1.45;
-    color: var(--text-dim);
+    color: var(--color-paper-subtle);
+    white-space: nowrap;
+    overflow-wrap: break-word;
   }
 
   & &__links {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 0.125rem 1.5rem;
+    gap: 0.5rem 1.75rem;
+  }
+
+  & &__contact-email {
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.375rem 0.625rem;
+    max-inline-size: 100%;
+    min-inline-size: 0;
   }
 
   & &__contact-link {
     display: inline-flex;
     align-items: center;
-    min-block-size: 2.75rem;
-    min-inline-size: 2.75rem;
-    font-family: var(--font-body);
-    font-size: 0.9375rem;
+    min-block-size: var(--spacing-target);
+    min-inline-size: var(--spacing-target);
+    max-inline-size: 100%;
+    font-family: var(--font-mono);
+    font-size: 0.875rem;
     line-height: 1.4;
-    color: var(--accent-text);
+    color: var(--color-paper-text);
     text-decoration: underline;
+    text-decoration-color: var(--color-paper-muted);
+    text-decoration-thickness: 1.5px;
     text-underline-offset: 0.22em;
-    text-decoration-thickness: 0.09em;
     text-decoration-skip-ink: auto;
+    overflow-wrap: anywhere;
+    border-radius: var(--radius-xs);
     touch-action: manipulation;
     transition:
-      color 120ms var(--ease-out),
-      text-underline-offset 120ms var(--ease-out);
+      color var(--dur-press) var(--ease-out),
+      text-decoration-color var(--dur-press) var(--ease-out),
+      background-color var(--dur-press) var(--ease-out);
 
     @media (hover: hover) and (pointer: fine) {
       &:hover {
-        color: var(--text);
-        text-underline-offset: 0.3em;
+        color: var(--color-paper-muted);
+        text-decoration-color: var(--color-paper-text);
       }
     }
 
-    &:focus-visible {
-      outline: 2px solid var(--accent-start);
-      outline-offset: 3px;
-      border-radius: 0.3125rem;
+    &:active {
+      background: var(--color-press-paper-bg);
+      color: var(--color-paper-text);
+      text-decoration-color: var(--color-paper-text);
     }
   }
 
-  & &__section {
-    border-top: 1px solid var(--line);
-    padding-block-start: 1.875rem;
-    margin-block-start: 2.125rem;
-    display: grid;
-    gap: 1rem;
+  & &__body {
+    inline-size: min(100%, var(--layout-max-width));
+    margin-inline: auto;
+    padding: 2.5rem var(--gutter) 4.5rem;
+  }
 
-    &:first-of-type {
-      margin-block-start: 0;
+  & &__section {
+    display: grid;
+    grid-template-columns: 15rem minmax(0, 1fr);
+    gap: 1rem 3.5rem;
+    align-items: start;
+
+    &:not(:first-child) {
+      border-top: 1px solid var(--color-border);
+      padding-block-start: 2.25rem;
+      margin-block-start: 2.25rem;
     }
   }
 
   & &__section-title {
     margin: 0;
-    font-family: var(--font-display);
-    font-size: 1.625rem;
-    font-weight: 450;
-    line-height: 1.2;
-    letter-spacing: -0.015em;
-    color: var(--text);
+    font-family: var(--font-serif);
+    font-size: 1.75rem;
+    font-weight: 400;
+    line-height: 1.18;
+    letter-spacing: -0.012em;
+    color: var(--color-text);
+    overflow-wrap: break-word;
   }
 
-  /* 58ch matches the approved unhinted comp (~567.3px where 1ch = 9.781px in
-     Schibsted Grotesk v1.100). Self-hosted and web-font glyph widths are
-     identical; Linux font hinting rounds 1ch to 10.000px, so measure unhinted
-     with --font-render-hinting=none. */
+  & &__section-content {
+    min-inline-size: 0;
+    max-inline-size: 100%;
+  }
+
   & &__summary {
     margin: 0;
-    font-family: var(--font-body);
+    font-family: var(--font-sans);
     font-size: 1rem;
     font-weight: 400;
     line-height: 1.62;
-    color: var(--text-muted);
-    max-inline-size: 58ch;
+    color: var(--color-text-muted);
+    max-inline-size: 65ch;
+    overflow-wrap: break-word;
   }
 
   & &__skills {
     margin: 0;
-    display: grid;
-    gap: 0.625rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.875rem;
   }
 
   & &__skill-row {
     display: grid;
     grid-template-columns: 13rem minmax(0, 1fr);
-    gap: 0.25rem 1.25rem;
+    gap: 0.5rem 1.5rem;
     align-items: baseline;
   }
 
   & &__skill-label {
     margin: 0;
-    font-family: var(--font-body);
-    font-size: 1rem;
-    font-weight: 600;
-    line-height: 1.55;
-    color: var(--text);
+    font-family: var(--font-mono);
+    font-size: 0.875rem;
+    font-weight: 500;
+    line-height: 1.5;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+    color: var(--color-text-subtle);
+    overflow-wrap: break-word;
   }
 
   /* Global text-wrap: pretty covers p and li only, not dd. */
   & &__skill-items {
     margin: 0;
-    font-family: var(--font-body);
+    font-family: var(--font-sans);
     font-size: 1rem;
     font-weight: 400;
-    line-height: 1.55;
-    color: var(--text-muted);
-    max-inline-size: 58ch;
+    line-height: 1.58;
+    color: var(--color-text-muted);
+    max-inline-size: 62ch;
     text-wrap: pretty;
+    overflow-wrap: break-word;
   }
 
   & &__experience-list {
-    display: grid;
-    gap: 1.75rem;
+    display: flex;
+    flex-direction: column;
+    gap: 2rem;
   }
 
   & &__earlier-list {
-    display: grid;
+    display: flex;
+    flex-direction: column;
     gap: 1rem;
   }
 
   & &__projects {
     margin: 0;
     list-style: disc;
-    padding-inline-start: 1.125rem;
-    display: grid;
-    gap: 0.5rem;
-    max-inline-size: 58ch;
+    padding-inline-start: 1.25rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.625rem;
+    max-inline-size: 65ch;
   }
 
   & &__project-item {
-    font-family: var(--font-body);
+    font-family: var(--font-sans);
     font-size: 1rem;
     font-weight: 400;
     line-height: 1.62;
-    color: var(--text-muted);
+    color: var(--color-text-muted);
     padding-inline-start: 0.25rem;
+    overflow-wrap: break-word;
 
     &::marker {
-      color: var(--text-dim);
+      color: var(--color-accent-strong);
     }
   }
 
   & &__inline-link {
-    color: var(--accent-text);
+    color: var(--color-text);
     text-decoration: underline;
+    text-decoration-color: var(--color-accent-strong);
+    text-decoration-thickness: 1.5px;
     text-underline-offset: 0.22em;
-    text-decoration-thickness: 0.09em;
     text-decoration-skip-ink: auto;
+    border-radius: var(--radius-xs);
     touch-action: manipulation;
     transition:
-      color 120ms var(--ease-out),
-      text-underline-offset 120ms var(--ease-out);
+      color var(--dur-press) var(--ease-out),
+      text-decoration-color var(--dur-press) var(--ease-out),
+      background-color var(--dur-press) var(--ease-out);
 
     @media (hover: hover) and (pointer: fine) {
       &:hover {
-        color: var(--text);
-        text-underline-offset: 0.3em;
+        color: var(--color-accent);
+        text-decoration-color: var(--color-accent);
       }
     }
 
-    &:focus-visible {
-      outline: 2px solid var(--accent-start);
-      outline-offset: 3px;
-      border-radius: 0.125rem;
+    &:active {
+      background: var(--color-press-bg);
+      color: var(--color-text);
+      text-decoration-color: var(--color-accent-strong);
     }
   }
 
-  /* Project links sit on their own list row; extend the hit target to >=44px tall. */
-  & &__inline-link--project {
-    position: relative;
+  & &__link-wrap {
+    white-space: nowrap;
+  }
 
-    &::after {
-      content: "";
-      position: absolute;
-      inset: -0.875rem 0;
-    }
+  /* Project link sits at the start of its standalone list item: inline padding
+     keeps the 44px tap target without detaching the trailing colon when wrapped. */
+  & &__inline-link--project {
+    display: inline;
+    padding-block: 0.75rem;
+    white-space: normal;
+    overflow-wrap: break-word;
   }
 
   /* Experience entries (ResumeEntry.astro) */
   & .resume-entry {
-    display: grid;
+    display: flex;
+    flex-direction: column;
     gap: 0.625rem;
   }
 
   & .resume-entry__head {
     display: flex;
+    flex-direction: row;
     flex-wrap: wrap;
     align-items: baseline;
     justify-content: space-between;
-    gap: 0.25rem 1.25rem;
+    gap: 0.25rem 1rem;
   }
 
   & .resume-entry__title {
     margin: 0;
-    font-family: var(--font-body);
+    font-family: var(--font-sans);
     font-size: 1.125rem;
     font-weight: 400;
     line-height: 1.35;
     letter-spacing: -0.01em;
-    color: var(--text);
+    color: var(--color-text);
+    text-wrap: pretty;
+    overflow-wrap: break-word;
   }
 
   & .resume-entry__company {
     font-weight: 700;
-    color: var(--text);
-    text-decoration: none;
+    color: var(--color-text);
   }
 
   & .resume-entry__qualifier,
   & .resume-entry__sep,
   & .resume-entry__role {
     font-weight: 400;
-    color: var(--text-muted);
+    color: var(--color-text-muted);
   }
 
   & .resume-entry__meta {
     margin: 0;
-    font-family: var(--font-meta);
-    font-style: italic;
+    font-family: var(--font-mono);
+    font-style: normal;
     font-variant-numeric: tabular-nums;
-    font-size: 0.9375rem;
+    font-size: 0.875rem;
     line-height: 1.45;
-    color: var(--text-dim);
+    color: var(--color-text-muted);
     white-space: nowrap;
+    overflow-wrap: break-word;
   }
 
   & .resume-entry__bullets {
     margin: 0;
-    padding-inline-start: 1.125rem;
-    display: grid;
-    gap: 0.5rem;
-    max-inline-size: 58ch;
+    list-style: disc;
+    padding-inline-start: 1.25rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.625rem;
+    max-inline-size: 65ch;
   }
 
   & .resume-entry__bullet {
-    font-family: var(--font-body);
+    font-family: var(--font-sans);
     font-size: 1rem;
     font-weight: 400;
     line-height: 1.62;
-    color: var(--text-muted);
+    color: var(--color-text-muted);
     padding-inline-start: 0.25rem;
+    overflow-wrap: break-word;
 
     &::marker {
-      color: var(--text-dim);
+      color: var(--color-accent-strong);
     }
   }
 
@@ -369,285 +469,316 @@
 
   & .resume-entry__desc {
     margin: 0;
-    font-family: var(--font-body);
+    font-family: var(--font-sans);
     font-size: 1rem;
     font-weight: 400;
     line-height: 1.62;
-    color: var(--text-muted);
-    max-inline-size: 58ch;
+    color: var(--color-text-muted);
+    max-inline-size: 65ch;
+    overflow-wrap: break-word;
   }
+}
 
-  /* Tablet tier: 48rem <= width < 64rem (exact 768px renders as tablet). */
-  @media (width < 64rem) {
-    padding-block: 2.25rem 1.25rem;
+.base-layout .resume__hero :where(a, button):focus-visible {
+  outline: 2px solid var(--color-focus-paper);
+  outline-offset: 2px;
+  border-radius: var(--radius-xs);
+}
 
-    & &__hero {
-      gap: 1rem 1.25rem;
-      padding-block-end: 1.75rem;
-    }
+/* Pointer-only press scale and download icon nudge gated to motion-safe preference. */
+@media (prefers-reduced-motion: no-preference) {
+  :root:not([data-input-modality="keyboard"]) .resume .resume__download:active {
+    transform: scale(0.97);
+  }
+}
 
-    & &__id {
-      gap: 0.5rem;
-    }
+@media (prefers-reduced-motion: no-preference) and (hover: hover) and (pointer: fine) {
+  .resume .resume__download:hover .resume__download-icon {
+    transform: translateY(2px);
+  }
+}
 
-    & &__name {
-      font-size: 2.75rem;
-      letter-spacing: -0.025em;
-    }
+@media (prefers-reduced-motion: reduce) {
+  .resume .resume__download,
+  .resume .resume__download-icon,
+  .resume .resume__contact-link,
+  .resume .resume__inline-link {
+    transition: none;
+  }
+}
 
-    & &__role {
-      font-size: 1.0625rem;
-    }
+/* Screen responsive tiers via em container queries so enlarged text (125%-200%)
+   stacks columns cleanly at every viewport width without clipping or overflow. */
+@media screen {
+  /* Tablet tier (<= 64em: 768px at 100%, 1280px at 125%-150%). */
+  @container (max-width: 64em) {
+    .resume {
+      & &__hero-inner {
+        padding: 2.25rem var(--gutter) 1.75rem;
+        gap: 1.25rem 1.5rem;
+      }
 
-    & &__action {
-      padding-block-start: 0.25rem;
-    }
+      & &__name {
+        font-size: 2.75rem;
+      }
 
-    & &__location {
-      font-size: 0.9375rem;
-    }
+      & &__role {
+        font-size: 1.375rem;
+      }
 
-    & &__links {
-      gap: 0 1.25rem;
-    }
+      & &__download {
+        padding: 0 1.125rem;
+      }
 
-    & &__contact-link {
-      font-size: 0.875rem;
-    }
+      & &__contact {
+        flex-direction: column;
+        align-items: stretch;
+        gap: 0.375rem;
+        padding-block-start: 0.875rem;
+      }
 
-    & &__section {
-      padding-block-start: 1.625rem;
-      margin-block-start: 1.875rem;
-      gap: 0.875rem;
+      & &__links {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, max-content));
+        align-items: center;
+        justify-items: start;
+        gap: 0.125rem 2.25rem;
+      }
 
-      &:first-of-type {
-        margin-block-start: 0;
+      & &__body {
+        padding: 2rem var(--gutter) 3.5rem;
+      }
+
+      & &__section {
+        grid-template-columns: minmax(0, 1fr);
+        gap: 1rem;
+
+        &:not(:first-child) {
+          padding-block-start: 1.75rem;
+          margin-block-start: 1.75rem;
+        }
+      }
+
+      & &__section-title {
+        font-size: 1.625rem;
+      }
+
+      & &__skills {
+        gap: 0.75rem;
+      }
+
+      & &__skill-row {
+        grid-template-columns: 12.25rem minmax(0, 1fr);
+        gap: 0.5rem 1.25rem;
+      }
+
+      & &__skill-items {
+        max-inline-size: none;
+      }
+
+      & &__experience-list {
+        gap: 1.75rem;
+      }
+
+      & &__earlier-list {
+        gap: 0.875rem;
       }
     }
-
-    & &__section-title {
-      font-size: 1.5rem;
-    }
-
-    & &__skill-row {
-      grid-template-columns: 12.625rem minmax(0, 1fr);
-      gap: 0.25rem 1rem;
-    }
-
-    & &__skill-label,
-    & &__skill-items {
-      font-size: 0.9375rem;
-      line-height: 1.55;
-    }
-
-    & &__skill-items {
-      max-inline-size: none;
-    }
-
-    & &__experience-list {
-      gap: 1.625rem;
-    }
-
-    & .resume-entry__head {
-      gap: 0.25rem 1rem;
-    }
   }
 
-  /* Mobile tier: width < 48rem (768px stays in tablet above). */
-  @media (width < 48rem) {
-    padding-block: 1.75rem 1rem;
+  /* Mobile tier (<= 44em: 390px at 100%, 768px at 125%+, 1280px at 200%). */
+  @container (max-width: 44em) {
+    .resume {
+      & &__hero-inner {
+        grid-template-columns: minmax(0, 1fr);
+        grid-template-areas:
+          "id"
+          "contact"
+          "action";
+        padding: 1.75rem var(--gutter) 1.5rem;
+        gap: 1.125rem;
+      }
 
-    & &__hero {
-      grid-template-columns: minmax(0, 1fr);
-      grid-template-areas:
-        "id"
-        "contact"
-        "action";
-      gap: 0.875rem;
-      padding-block-end: 1.5rem;
-    }
+      & &__name {
+        font-size: 2.25rem;
+      }
 
-    & &__name {
-      font-size: 2.375rem;
-      letter-spacing: -0.025em;
-    }
+      & &__role {
+        font-size: 1.25rem;
+        max-inline-size: none;
+      }
 
-    & &__role {
-      font-size: 1rem;
-    }
+      & &__action {
+        padding-block-start: 0;
+      }
 
-    & &__action {
-      padding-block-start: 0.25rem;
-    }
+      & &__download {
+        inline-size: 100%;
+        padding: 0.5rem 1.25rem;
+        white-space: normal;
+        flex-wrap: wrap;
+        text-align: center;
+      }
 
-    & &__links {
-      gap: 0 1.125rem;
-    }
+      & &__location {
+        white-space: normal;
+      }
 
-    & &__section {
-      padding-block-start: 1.5rem;
-      margin-block-start: 1.75rem;
-      gap: 0.875rem;
+      & &__links {
+        display: flex;
+        flex-direction: column;
+        align-items: flex-start;
+        gap: 0.125rem;
+      }
 
-      &:first-of-type {
-        margin-block-start: 0;
+      & &__body {
+        padding: 1.5rem var(--gutter) 3rem;
+      }
+
+      & &__section {
+        gap: 0.875rem;
+
+        &:not(:first-child) {
+          padding-block-start: 1.5rem;
+          margin-block-start: 1.5rem;
+        }
+      }
+
+      & &__section-title {
+        font-size: 1.5rem;
+      }
+
+      & &__summary {
+        line-height: 1.6;
+        max-inline-size: none;
+      }
+
+      & &__skills {
+        gap: 0.875rem;
+      }
+
+      & &__skill-row {
+        grid-template-columns: minmax(0, 1fr);
+        gap: 0.25rem;
+      }
+
+      & &__skill-label {
+        line-height: 1.45;
+      }
+
+      & &__experience-list {
+        gap: 1.625rem;
+      }
+
+      & &__projects {
+        max-inline-size: none;
+      }
+
+      & &__project-item {
+        line-height: 1.6;
+      }
+
+      & .resume-entry__head {
+        flex-direction: column;
+        align-items: flex-start;
+        gap: 0.25rem;
+      }
+
+      & .resume-entry__title {
+        font-size: 1.0625rem;
+      }
+
+      & .resume-entry__meta {
+        white-space: normal;
+      }
+
+      & .resume-entry__bullets {
+        max-inline-size: none;
+      }
+
+      & .resume-entry__bullet,
+      & .resume-entry__desc {
+        line-height: 1.6;
+        max-inline-size: none;
       }
     }
-
-    & &__section-title {
-      font-size: 1.375rem;
-    }
-
-    & &__summary {
-      font-size: 0.9375rem;
-      line-height: 1.6;
-      max-inline-size: none;
-    }
-
-    & &__skills {
-      gap: 0.75rem;
-    }
-
-    & &__skill-row {
-      grid-template-columns: minmax(0, 1fr);
-      gap: 0.125rem;
-    }
-
-    & &__skill-label {
-      font-size: 0.9375rem;
-      line-height: 1.48;
-    }
-
-    & &__skill-items {
-      font-size: 0.9375rem;
-      line-height: 1.55;
-      max-inline-size: none;
-    }
-
-    & &__experience-list {
-      gap: 1.5rem;
-    }
-
-    & &__projects {
-      max-inline-size: none;
-    }
-
-    & &__project-item {
-      font-size: 0.9375rem;
-      line-height: 1.58;
-    }
-
-    & .resume-entry {
-      gap: 0.5rem;
-    }
-
-    & .resume-entry__head {
-      flex-direction: column;
-      align-items: flex-start;
-      gap: 0.125rem;
-    }
-
-    & .resume-entry__title {
-      font-size: 1.0625rem;
-    }
-
-    & .resume-entry__meta {
-      font-size: 0.875rem;
-      white-space: normal;
-    }
-
-    & .resume-entry__bullets {
-      max-inline-size: none;
-    }
-
-    & .resume-entry__bullet {
-      font-size: 0.9375rem;
-      line-height: 1.58;
-    }
-
-    & .resume-entry--compact {
-      gap: 0.25rem;
-    }
-
-    & .resume-entry__desc {
-      font-size: 0.9375rem;
-      line-height: 1.58;
-      padding-block-start: 0.125rem;
-      max-inline-size: none;
-    }
   }
 
-  /* Narrow tier: width < 22.5rem (< 360px, e.g. 320px). */
-  @media (width < 22.5rem) {
-    padding-block: 1.5rem 1rem;
-
-    & &__hero {
-      gap: 0.875rem;
-      padding-block-end: 1.375rem;
-    }
-
-    & &__id {
-      gap: 0.375rem;
-    }
-
-    & &__name {
-      font-size: 2.125rem;
-    }
-
-    & &__role {
-      font-size: 0.9375rem;
-    }
-
-    & &__contact {
-      gap: 0.125rem;
-    }
-
-    & &__location {
-      font-size: 0.875rem;
-    }
-
-    & &__links {
-      gap: 0 0.875rem;
-    }
-
-    & &__section {
-      padding-block-start: 1.375rem;
-      margin-block-start: 1.625rem;
-      gap: 0.75rem;
-
-      &:first-of-type {
-        margin-block-start: 0;
+  /* Compact tier (< 22.5em: 320px at 100%, 390px at 125%+). */
+  @container (max-width: 22.4375em) {
+    .resume {
+      & &__hero-inner {
+        padding: 1.5rem var(--gutter) 1.375rem;
+        gap: 1rem;
       }
-    }
 
-    & &__section-title {
-      font-size: 1.3125rem;
-    }
+      & &__id {
+        gap: 0.375rem;
+      }
 
-    & &__summary {
-      font-size: 0.9375rem;
-      line-height: 1.58;
-    }
+      & &__name {
+        font-size: 2rem;
+      }
 
-    & &__experience-list {
-      gap: 1.375rem;
-    }
+      & &__role {
+        font-size: 1.1875rem;
+      }
 
-    & .resume-entry__desc {
-      font-size: 0.9375rem;
-      line-height: 1.56;
-    }
-  }
+      & &__contact {
+        padding-block-start: 0.75rem;
+      }
 
-  @media (prefers-reduced-motion: reduce) {
-    & &__download,
-    & &__contact-link,
-    & &__inline-link {
-      transition-duration: 0ms;
-    }
+      & &__download {
+        padding: 0.5rem 1rem;
+      }
 
-    & &__download:active {
-      transform: none;
+      & &__body {
+        padding: 1.375rem var(--gutter) 2.75rem;
+      }
+
+      & &__section {
+        gap: 0.75rem;
+
+        &:not(:first-child) {
+          padding-block-start: 1.375rem;
+          margin-block-start: 1.375rem;
+        }
+      }
+
+      & &__section-title {
+        font-size: 1.375rem;
+      }
+
+      & &__summary {
+        font-size: 0.9375rem;
+        line-height: 1.6;
+      }
+
+      & &__skill-items,
+      & &__project-item,
+      & .resume-entry__bullet,
+      & .resume-entry__desc {
+        font-size: 0.9375rem;
+        line-height: 1.58;
+      }
+
+      & &__experience-list {
+        gap: 1.5rem;
+      }
+
+      & &__earlier-list {
+        gap: 0.75rem;
+      }
+
+      & .resume-entry {
+        gap: 0.5rem;
+      }
+
+      & .resume-entry__bullets,
+      & &__projects {
+        padding-inline-start: 1.125rem;
+        gap: 0.5rem;
+      }
     }
   }
 }
