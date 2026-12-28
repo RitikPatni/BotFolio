@@ -4,8 +4,7 @@ description: "It's an awesome new thing in JS where you can write numbers as 1_0
 date: "2021-06-18"
 draft: false
 tags:
-  - "obsidian-import"
-  - "til"
+  - "frontend"
 category: "blog"
 ---
 It's an awesome new thing in JS where you can write numbers as 1_000_000_000 and that will mean 1000000000 which at times becomes become pretty unreadable.

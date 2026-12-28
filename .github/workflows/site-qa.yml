@@ -7,6 +7,11 @@ on:
       - "public/**"
       - "scripts/a11y-route-check.mjs"
       - "scripts/route-contracts.mjs"
+      - "scripts/resume-check.mjs"
+      - "scripts/resume-pdf.mjs"
+      - "scripts/resume-inputs.test.mjs"
+      - "scripts/shell.test.mjs"
+      - "scripts/lib/resume-inputs.mjs"
       - "package.json"
       - "package-lock.json"
       - ".github/workflows/site-qa.yml"
@@ -17,6 +22,11 @@ on:
       - "public/**"
       - "scripts/a11y-route-check.mjs"
       - "scripts/route-contracts.mjs"
+      - "scripts/resume-check.mjs"
+      - "scripts/resume-pdf.mjs"
+      - "scripts/resume-inputs.test.mjs"
+      - "scripts/shell.test.mjs"
+      - "scripts/lib/resume-inputs.mjs"
       - "package.json"
       - "package-lock.json"
       - ".github/workflows/site-qa.yml"
@@ -33,11 +43,14 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: "22.12.0"
+          node-version: "22.23.4"
           cache: npm
 
       - name: Install dependencies
         run: npm ci
+
+      - name: Install poppler-utils
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends poppler-utils
 
       - name: Run site QA
         run: npm run qa:site

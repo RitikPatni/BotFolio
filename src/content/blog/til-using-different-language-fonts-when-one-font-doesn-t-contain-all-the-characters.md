@@ -4,7 +4,7 @@ description: "You can use different font files for different languages in the fo
 date: "2021-09-20"
 draft: false
 tags:
-  - "obsidian-import"
+  - "frontend"
 category: "blog"
 ---
 You can use different font files for different languages in the following way

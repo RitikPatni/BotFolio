@@ -1,53 +1,147 @@
-.not-found {
-  max-width: var(--layout-max-width);
-  margin: 0 auto;
-  padding: 0;
+/* 404 page overrides on top of src/styles/_small-pages.scss */
 
-  &__lead {
-    max-width: 32rem;
-    color: var(--text-muted);
-  }
-
-  /* Ruled list, top hairlines only — same chrome as the Field Notes cards */
-  &__links {
-    display: grid;
-    margin-block-end: clamp(3rem, 8vw, 6rem);
-  }
-
-  &__link {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: baseline;
-    justify-content: space-between;
-    gap: 0.25rem 1rem;
-    padding: 1.1rem 0;
-    border-top: 1px solid var(--line);
-    transition: background-color 180ms ease;
+.small-page--not-found {
+  .sp-section--not-found {
+    grid-template-columns: 23.75rem minmax(0, 1fr);
+    column-gap: 3rem;
+    padding: 2rem 0 0;
+    border-bottom: 0;
 
     &:last-child {
-      border-bottom: 1px solid var(--line);
-    }
-
-    &:hover {
-      background: color-mix(in srgb, var(--accent-wash) 14%, transparent);
-    }
-
-    &:hover .not-found__link-title {
-      color: var(--accent-text);
+      padding-block-end: 2rem;
     }
   }
 
-  &__link-title {
-    font-family: var(--font-display);
-    font-size: clamp(1.4rem, 2.4vw, 1.8rem);
-    line-height: 1.2;
-    color: var(--text);
+  .sp-drawing-col {
+    display: flex;
+    align-items: flex-start;
+    justify-content: flex-start;
   }
 
-  &__link-meta {
-    font-family: var(--font-mono);
-    font-size: 0.8rem;
-    letter-spacing: 0.04em;
-    color: var(--text-dim);
+  .sp-drawing-frame {
+    position: relative;
+    inline-size: min(23.75rem, 100%);
+    padding: 0.625rem;
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-xs);
+    background: var(--color-surface);
+
+    &::before,
+    &::after {
+      content: "";
+      position: absolute;
+      inline-size: 0.625rem;
+      block-size: 0.625rem;
+      border-color: var(--color-accent-strong);
+      border-style: solid;
+      pointer-events: none;
+    }
+
+    &::before {
+      inset-block-start: -1px;
+      inset-inline-start: -1px;
+      border-width: 1.5px 0 0 1.5px;
+    }
+
+    &::after {
+      inset-block-end: -1px;
+      inset-inline-end: -1px;
+      border-width: 0 1.5px 1.5px 0;
+    }
+  }
+
+  .sp-drawing-img {
+    display: block;
+    inline-size: 100%;
+    block-size: auto;
+  }
+
+  .sp-drawing-img--dark {
+    display: none;
+  }
+
+  .sp-drawing-img--light {
+    display: block;
+  }
+
+  .sp-link-list--bordered {
+    border-top: 1px solid var(--color-border);
+
+    .sp-link-li:last-child {
+      border-bottom: 1px solid var(--color-border);
+    }
+  }
+
+  .sp-link-row {
+    grid-template-columns: minmax(0, 8.75rem) minmax(0, 1fr) auto;
+    column-gap: 1.5rem;
+  }
+
+  @container (width < 59.5em) {
+    .sp-section--not-found {
+      grid-template-columns: 17.5rem minmax(0, 1fr);
+      column-gap: 2rem;
+    }
+
+    .sp-drawing-frame {
+      inline-size: min(17.5rem, 100%);
+      padding: 0.75rem;
+    }
+
+    .sp-link-row {
+      column-gap: 1.25rem;
+    }
+  }
+
+  @container (max-width: 40em) {
+    .sp-section--not-found {
+      display: flex;
+      flex-direction: column;
+      gap: 1.5rem;
+      padding: 1.5rem 0 0;
+
+      &:last-child {
+        padding-block-end: 0;
+      }
+    }
+
+    .sp-drawing-col {
+      justify-content: center;
+    }
+
+    .sp-drawing-frame {
+      inline-size: min(260px, 100%);
+      padding: 0.75rem;
+    }
+
+    .sp-link-row {
+      grid-template-columns: minmax(0, 1fr) auto;
+      column-gap: 0.75rem;
+    }
+  }
+
+  @container (max-width: 19.5em) {
+    .sp-drawing-frame {
+      inline-size: min(240px, 100%);
+    }
+  }
+}
+
+/* Theme-aware vulture artwork with JS toggle and no-JS OS fallback */
+:root[data-theme="dark"] .sp-drawing-img--dark {
+  display: block;
+}
+
+:root[data-theme="dark"] .sp-drawing-img--light {
+  display: none;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .sp-drawing-img--dark {
+    display: block;
+  }
+
+  :root:not([data-theme="light"]) .sp-drawing-img--light {
+    display: none;
   }
 }

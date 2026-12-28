@@ -4,8 +4,7 @@ description: "Learned what happens when Gold comes in contact with mercury and a
 date: "2021-06-25"
 draft: false
 tags:
-  - "obsidian-import"
-  - "til"
+  - "notes"
 category: "blog"
 ---
 Learned what happens when Gold comes in contact with mercury and a ton of Chemistry and interesting stuff around it.

@@ -54,13 +54,13 @@ try {
     html.includes("nav-links"),
   )?.[1] ?? "";
 
-  for (const href of ["/library", "/uses"]) {
+  for (const href of ["/library", "/resume"]) {
     if (!mainNav.includes(`href=\"${href}\"`)) {
       failures.push(`main navigation is missing shared route ${href}`);
     }
   }
 
-  for (const route of ["/", "/about", "/blog", "/coding", "/library", "/photography", "/uses"]) {
+  for (const route of ["/", "/about", "/ai", "/archive", "/blog", "/coding", "/colophon", "/library", "/now", "/photography", "/resume", "/search", "/socials", "/tags", "/uses"]) {
     await assertRoute(route, "required route contract");
   }
 

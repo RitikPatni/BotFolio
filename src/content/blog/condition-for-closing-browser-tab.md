@@ -4,8 +4,7 @@ description: "The below excerpt is from official [w3 spec reference](https://www
 date: "2021-07-08"
 draft: false
 tags:
-  - "obsidian-import"
-  - "til"
+  - "frontend"
 category: "blog"
 ---
 The below excerpt is from official [w3 spec reference](https://www.w3.org/TR/html51/browsers.html#script-closable)

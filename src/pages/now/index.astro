@@ -1,0 +1,117 @@
+---
+import BaseLayout from "../../layouts/BaseLayout/BaseLayout.astro";
+import JsonLd from "../../components/JsonLd.astro";
+import {
+  NOW_PAGE,
+  buildNowReadingItem,
+  type NowItem,
+  type NowSegment,
+} from "../../data/now";
+import { formatUpdatedDate } from "../../utils/date";
+import { getCurrentBook, getFinishedBooks } from "../../utils/library";
+import { buildWebPage } from "../../utils/structuredData";
+import "../../styles/_small-pages.scss";
+
+const updatedLabel = formatUpdatedDate(NOW_PAGE.updatedAt);
+const currentBook = getCurrentBook();
+const recentBook = getFinishedBooks()[0] ?? null;
+const readingItem = buildNowReadingItem(currentBook, recentBook);
+
+const sections = NOW_PAGE.sections
+  .map((section) =>
+    section.id === "now-reading"
+      ? {
+          ...section,
+          items: readingItem ? [readingItem, ...section.items] : section.items,
+        }
+      : section,
+  )
+  .filter((section) => section.items.length > 0);
+
+const toSegments = (item: NowItem): readonly NowSegment[] =>
+  typeof item === "string" ? [item] : item;
+---
+
+<BaseLayout
+  title={NOW_PAGE.title}
+  description={NOW_PAGE.lead}
+  path="/now"
+  footerVariant="compact"
+>
+  <JsonLd
+    slot="head"
+    data={buildWebPage({
+      site: Astro.site!,
+      path: "/now",
+      title: NOW_PAGE.title,
+      description: NOW_PAGE.lead,
+      dateModified: NOW_PAGE.updatedAt,
+    })}
+  />
+  <div class="small-page">
+    <div class="small-inner">
+      <header class="page-head">
+        <h1 class="page-title">{NOW_PAGE.title}</h1>
+        <p class="page-lead">{NOW_PAGE.lead}</p>
+        <p class="page-meta">
+          <time datetime={NOW_PAGE.updatedAt}>{updatedLabel}</time>
+        </p>
+      </header>
+
+      <div class="sp-sections">
+        {sections.map((section) => (
+          <section class="sp-section" aria-labelledby={section.id}>
+            <h2 class="sp-section-title" id={section.id}>{section.title}</h2>
+            <div class="sp-section-body">
+              <ul class="sp-prose-list">
+                {section.items.map((item) => (
+                  <li class="sp-prose-item">
+                    {toSegments(item).map((segment) => {
+                      if (typeof segment === "string") {
+                        return segment;
+                      }
+                      if (segment.type === "cite") {
+                        const citeClass =
+                          segment.script === "devanagari"
+                            ? "sp-cite-deva"
+                            : "sp-cite-latin";
+                        return (
+                          <cite class={citeClass} lang={segment.lang}>
+                            {segment.text}
+                          </cite>
+                        );
+                      }
+                      return (
+                        <a class="sp-inline-link" href={segment.href}>
+                          {segment.text}
+                        </a>
+                      );
+                    })}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          </section>
+        ))}
+      </div>
+
+      <aside class="sp-footnote-wrap" aria-label="About this page">
+        <p class="sp-footnote">
+          {NOW_PAGE.footnote.map((segment) => {
+            if (typeof segment === "string") {
+              return segment;
+            }
+            if (segment.type === "link") {
+              return (
+                <a class="sp-inline-link" href={segment.href}>
+                  {segment.text}
+                </a>
+              );
+            }
+            return <cite lang={segment.lang}>{segment.text}</cite>;
+          })}
+        </p>
+      </aside>
+    </div>
+  </div>
+</BaseLayout>

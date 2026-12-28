@@ -1,55 +1,26 @@
 ---
-import BaseLayout from "../../layouts/BaseLayout/BaseLayout.astro";
-import { getCollection } from "astro:content";
-import { formatDisplayDate } from "../../utils/date";
-import { slugOf } from "../../utils/slug";
-
-const resources = (await getCollection("resources"))
-  .filter((post) => !post.data.draft)
-  .map((post) => ({
-    slug: `/resources/${slugOf(post)}`,
-    title: post.data.title,
-    description: post.data.description,
-    tags: post.data.tags,
-    url: post.data.url,
-    date: post.data.date,
-  }))
-  .sort((a, b) => b.date.getTime() - a.date.getTime());
-import "../blog/_blog.scss";
+// /resources redirects to /bookmarks (spec §11).
+// Kept out of sitemap and marked noindex; canonical points to /bookmarks.
+const target = "/bookmarks";
+const canonical = new URL(target, Astro.site ?? "https://ritikpatni.me").toString();
 ---
-
-<BaseLayout title="Resources · Ritik Patni" path="/resources">
-  <section class="blog-hero page-hero page-hero--listing">
-    <div class="blog-hero-content page-hero__inner">
-      <h1 class="blog-hero-title page-hero__title">Resources</h1>
-      <p class="blog-hero-lead page-hero__lead">
-        A curated directory of tools, assets, and references worth keeping,
-        each with a description, tags, and a unique source link.
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Resources moved to Bookmarks</title>
+    <meta name="robots" content="noindex, follow" />
+    <link rel="canonical" href={canonical} />
+    <meta http-equiv="refresh" content={`0;url=${target}`} />
+    <script is:inline>window.location.replace("/bookmarks");</script>
+  </head>
+  <body>
+    <main>
+      <h1>Resources moved to Bookmarks</h1>
+      <p>
+        This page now lives at <a href={target}>Bookmarks</a>.
       </p>
-    </div>
-  </section>
-
-  <section class="blog-posts">
-    {
-      resources.length === 0 ? (
-        <p class="text-muted">No resources yet.</p>
-      ) : (
-        <div class="blog-grid">
-          {resources.map((item, i) => (
-            <article class={i === 0 ? "blog-card blog-card--featured card-link" : "blog-card card-link"}>
-              <div class="blog-card-date">{formatDisplayDate(item.date)}</div>
-              <h2 class="blog-card-title">
-                <a class="card-link__target" href={item.slug}>{item.title}</a>
-              </h2>
-              <p class="blog-card-desc">{item.description}</p>
-              <p class="blog-card-meta">
-                {item.tags.join(" · ")}
-                {item.url ? ` · ${item.url}` : ""}
-              </p>
-            </article>
-          ))}
-        </div>
-      )
-    }
-  </section>
-</BaseLayout>
+    </main>
+  </body>
+</html>

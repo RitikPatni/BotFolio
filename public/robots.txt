@@ -8,6 +8,7 @@ User-agent: ChatGPT-User
 Disallow: /
 Allow: /llms.txt
 Allow: /llms-full.txt
+Allow: /resume
 
 User-agent: ClaudeBot
 Disallow: /
@@ -18,6 +19,7 @@ User-agent: Claude-User
 Disallow: /
 Allow: /llms.txt
 Allow: /llms-full.txt
+Allow: /resume
 
 User-agent: Google-Extended
 Disallow: /
@@ -33,6 +35,7 @@ User-agent: PerplexityBot
 Disallow: /
 Allow: /llms.txt
 Allow: /llms-full.txt
+Allow: /resume
 
 User-agent: Perplexity-User
 Disallow: /

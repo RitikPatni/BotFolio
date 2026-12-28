@@ -1,0 +1,117 @@
+/* The field, highlight and key glyph shared by /search and the search dialog. */
+@mixin press {
+  @media (prefers-reduced-motion: no-preference) {
+    :root:not([data-input-modality="keyboard"]) &:active {
+      transform: scale(0.97);
+    }
+  }
+}
+
+.search-field {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  max-inline-size: 54rem;
+  min-block-size: 3.25rem;
+  padding: 4px 12px;
+  border: 1px solid var(--color-accent-strong);
+  border-radius: var(--radius-xs);
+  background: var(--color-bg);
+
+  &:has(.search-field__input:focus-visible) {
+    outline: 2px solid var(--color-focus);
+    outline-offset: 2px;
+  }
+
+  &__icon {
+    inline-size: 1.125rem;
+    block-size: 1.125rem;
+    flex: none;
+    color: var(--color-text-subtle);
+  }
+
+  &__input {
+    flex: 1;
+    min-inline-size: 0;
+    block-size: 2.75rem;
+    margin: 0;
+    padding: 8px 0;
+    border: 0;
+    background: transparent;
+    color: var(--color-text);
+    caret-color: var(--color-accent);
+    font-family: inherit;
+    font-size: max(16px, 1em);
+    line-height: 1.4;
+    appearance: none;
+    -webkit-appearance: none;
+
+    &:focus-visible {
+      outline: none;
+    }
+
+    &::placeholder {
+      color: var(--color-text-muted);
+      opacity: 1;
+    }
+
+    &::-webkit-search-cancel-button {
+      appearance: none;
+    }
+  }
+
+  &__clear {
+    flex: none;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    inline-size: var(--spacing-target);
+    block-size: var(--spacing-target);
+    padding: 0;
+    border: 0;
+    border-radius: var(--radius-xs);
+    background: transparent;
+    color: var(--color-text-muted);
+    cursor: pointer;
+    touch-action: manipulation;
+    transition:
+      color var(--dur-hover) var(--ease-hover),
+      transform var(--dur-press) var(--ease-out);
+    @include press;
+
+    &[hidden] {
+      display: none;
+    }
+
+    @media (hover: hover) and (pointer: fine) {
+      &:hover {
+        color: var(--color-text);
+      }
+    }
+
+    .base-layout &:focus-visible {
+      outline: 2px solid var(--color-focus);
+      outline-offset: 2px;
+    }
+
+    svg {
+      inline-size: 1.125rem;
+      block-size: 1.125rem;
+    }
+  }
+}
+
+.search-mark {
+  padding-inline: 0.12em;
+  border-block-end: 1px solid var(--color-accent);
+  background: var(--color-press-bg);
+  color: var(--color-text);
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .search-field__clear {
+    transition: none;
+  }
+}

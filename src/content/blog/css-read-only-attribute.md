@@ -4,9 +4,7 @@ description: "Why `:read-only` helped when disabled fields were not an option in
 date: "2021-06-05"
 draft: false
 tags:
-  - "css"
-  - "html"
-  - "til"
+  - "frontend"
 category: "blog"
 ---
 While working on a no-framework HTML page (FTL page), I realized I couldn't use the disabled HTML attribute because disabled fields don't pass value through form submission.

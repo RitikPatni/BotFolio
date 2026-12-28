@@ -4,7 +4,7 @@ description: "A tiny note from my old TIL logs."
 date: "2021-06-17"
 draft: true
 tags:
-  - "til"
+  - "devtools"
 category: "blog"
 ---
 Netlify has dark mode.

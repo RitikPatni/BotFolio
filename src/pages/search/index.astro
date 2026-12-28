@@ -1,0 +1,257 @@
+---
+import { getCollection } from "astro:content";
+import BaseLayout from "../../layouts/BaseLayout/BaseLayout.astro";
+import {
+  ARCHIVE_FILTERS,
+  ARCHIVE_FILTER_LABELS,
+  buildArchive,
+  entryCount,
+} from "../../utils/archive";
+import { toArchiveBookEntries } from "../../utils/library";
+import { getTagPages } from "../../utils/tagPages";
+import "../../styles/_listing.scss";
+import "./_search.scss";
+
+const lead =
+  "Full-text search across notes, reading lists, books, and highlights.";
+const topics = await getTagPages();
+const entries = buildArchive({
+  blog: await getCollection("blog"),
+  newsletter: await getCollection("newsletter"),
+  books: toArchiveBookEntries(),
+  highlights: await getCollection("highlights"),
+});
+const totalLabel = entryCount(entries.length);
+---
+
+<BaseLayout
+  title="Search"
+  description={lead}
+  path="/search"
+  footerVariant="compact"
+>
+  <div class="listing-page search" data-search data-state="empty">
+    <div class="listing-inner">
+    {/* Before the content, so a ?q= visit never paints the empty state. */}
+    <script is:inline data-astro-rerun>
+      if ((new URLSearchParams(location.search).get("q") ?? "").trim().length > 1) {
+        const root = document.querySelector("[data-search]");
+        if (root) root.dataset.state = "loading";
+      }
+    </script>
+    <noscript>
+      <style is:inline>
+        [data-search] .search-form,
+        [data-search] .listing-filter-bar,
+        [data-search] [data-show="empty"] .search__empty-prompt {
+          display: none;
+        }
+      </style>
+    </noscript>
+
+    <section class="listing-head">
+      <h1 class="listing-title">Search</h1>
+      <p class="listing-lead">{lead}</p>
+    </section>
+
+    <form class="search-form" role="search" action="/search">
+      <label class="search-label" for="site-search-input">
+        Search by word or title
+      </label>
+      <div class="search-field">
+        <input
+          id="site-search-input"
+          class="search-field__input"
+          data-search-input
+          name="q"
+          type="search"
+          placeholder="Search by word or title"
+          autocomplete="off"
+          autocapitalize="off"
+          spellcheck="false"
+          enterkeyhint="search"
+        />
+        <button
+          class="search-field__clear"
+          data-search-clear
+          type="button"
+          aria-label="Clear search"
+          hidden
+        >
+          <svg
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linecap="round"
+            aria-hidden="true"
+            focusable="false"
+          >
+            <path d="M18 6 6 18M6 6l12 12"></path>
+          </svg>
+        </button>
+      </div>
+    </form>
+
+    <div class="listing-filter-bar search__filters">
+      <div
+        class="listing-filter-pills"
+        role="navigation"
+        aria-label="Filter search results"
+      >
+        {ARCHIVE_FILTERS.map((filter) => (
+          <a
+            href={filter === "all" ? "/search" : `/search?type=${filter}`}
+            data-search-type={filter}
+            class:list={["listing-filter-pill", { "is-active": filter === "all" }]}
+            aria-current={filter === "all" ? "page" : undefined}
+          >
+            {ARCHIVE_FILTER_LABELS[filter]}
+          </a>
+        ))}
+      </div>
+    </div>
+
+    <section class="search__body" aria-label="Search results" data-search-results>
+      <noscript>
+        <div class="listing-empty-plate search__noscript">
+          <p class="search__noscript-title">Search needs JavaScript.</p>
+          <p class="listing-empty-plate__copy">
+            The archive and topic pages below work without scripts.
+          </p>
+          <div class="listing-empty-plate__links">
+            <a class="listing-inline-action" href="/archive">
+              Archive&nbsp;<span aria-hidden="true">&rarr;</span>
+            </a>
+            <a class="listing-inline-action" href="/tags">
+              Topics&nbsp;<span aria-hidden="true">&rarr;</span>
+            </a>
+          </div>
+        </div>
+      </noscript>
+
+      <p
+        class="search__status"
+        role="status"
+        aria-live="polite"
+        data-search-status
+      ></p>
+
+      <div class="search__loading" data-show="loading">
+        <p class="search__loading-text">Searching {totalLabel}&hellip;</p>
+        <div class="search__skel-row" aria-hidden="true">
+          <div class="search__skel-bar"></div>
+          <div class="search__skel-bar search__skel-bar--title"></div>
+          <div class="search__skel-bar"></div>
+        </div>
+        <div class="search__skel-row" aria-hidden="true">
+          <div class="search__skel-bar"></div>
+          <div class="search__skel-bar search__skel-bar--short"></div>
+          <div class="search__skel-bar"></div>
+        </div>
+        <div class="search__skel-row" aria-hidden="true">
+          <div class="search__skel-bar"></div>
+          <div class="search__skel-bar search__skel-bar--title"></div>
+          <div class="search__skel-bar"></div>
+        </div>
+      </div>
+
+      <ul
+        class="listing-ledger search__list"
+        data-show="results"
+        data-search-list
+      ></ul>
+      <template data-search-row>
+        <li class="listing-note-row search-row">
+          <time class="listing-note-date"></time>
+          <div class="listing-note-body">
+            <h2 class="listing-note-title"><a></a></h2>
+            <p class="listing-note-desc"></p>
+            <p class="listing-note-meta"></p>
+          </div>
+        </li>
+      </template>
+
+      <div data-show="empty">
+        <p class="search__prompt search__empty-prompt">
+          Type a word, or start with a topic.
+        </p>
+      </div>
+
+      <div class="search__zero" data-show="zero">
+        <p class="search__prompt">
+          Check the spelling, try a single word, or browse instead.
+        </p>
+        <div class="search__links">
+          <a class="listing-inline-action" href="/archive">
+            Archive&nbsp;<span aria-hidden="true">&rarr;</span>
+          </a>
+          <a class="listing-inline-action" href="/tags">
+            Topics&nbsp;<span aria-hidden="true">&rarr;</span>
+          </a>
+        </div>
+      </div>
+
+      <div class="search__error" data-show="error" role="alert">
+        <div class="search__error-head">
+          <svg
+            width="18"
+            height="18"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-hidden="true"
+            focusable="false"
+          >
+            <circle cx="12" cy="12" r="10"></circle>
+            <line x1="12" y1="8" x2="12" y2="12"></line>
+            <line x1="12" y1="16" x2="12.01" y2="16"></line>
+          </svg>
+          <span>Search index failed to load</span>
+        </div>
+        <p class="search__error-copy">
+          Reload the page to try again, or browse all {totalLabel} without
+          search.
+        </p>
+        <div class="search__links">
+          <button type="button" class="listing-btn" data-search-reload>
+            Reload page
+          </button>
+          <a class="listing-inline-action" href="/archive">
+            Open Archive&nbsp;<span aria-hidden="true">&rarr;</span>
+          </a>
+        </div>
+      </div>
+    </section>
+
+    <section class="search__topics" aria-labelledby="search-topics-h">
+      <h2 id="search-topics-h" class="search__topics-title">Browse by topic</h2>
+      <nav class="listing-chip-nav search__topic-nav" aria-label="Topics">
+        {topics.map(({ tag, label, posts }) => (
+          <a class="listing-chip" href={`/tags/${tag}`}>
+            <span>{label}</span>
+            <span class="listing-chip__count">
+              {posts.length}
+              <span class="visually-hidden">
+                {posts.length === 1 ? " post" : " posts"}
+              </span>
+            </span>
+          </a>
+        ))}
+      </nav>
+      <a class="listing-inline-action" href="/archive">
+        All {totalLabel} by year&nbsp;<span aria-hidden="true">&rarr;</span>
+      </a>
+    </section>
+    </div>
+  </div>
+</BaseLayout>
+
+<script>
+  import { bindSearchPage } from "../../utils/search/page.client";
+
+  bindSearchPage();
+</script>

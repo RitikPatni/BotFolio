@@ -1,44 +1,80 @@
 ---
 import BaseLayout from "../../layouts/BaseLayout/BaseLayout.astro";
+import SearchMeta from "../../components/search/SearchMeta.astro";
 import { getCollection, render } from "astro:content";
 import { readingTimeMinutes } from "../../utils/readingTime";
-import { formatDisplayDate } from "../../utils/date";
-import { excerpt } from "../../utils/excerpt";
+import { formatDisplayDate, isoDate } from "../../utils/date";
+import { excerpt, insertWordBreaks, stripMarkdown } from "../../utils/excerpt";
+import { slugOf } from "../../utils/slug";
+import "../blog/_slug.scss";
 
 export async function getStaticPaths() {
   const items = await getCollection("newsletter", ({ data }) => !data.draft);
   return items.map((item) => ({
-    params: { slug: item.id.replace(/\.md$/, "") },
+    params: { slug: slugOf(item) },
     props: { item },
   }));
 }
 
 const { item } = Astro.props;
 const { Content } = await render(item);
+const renderedHtml = item.rendered?.html ? insertWordBreaks(item.rendered.html) : null;
+const slug = slugOf(item);
 const reading = readingTimeMinutes(item.body ?? "");
-import "./_slug.scss";
+const leadKey = stripMarkdown(item.data.description).replace(/(\.\.\.|…)$/, "").trim();
+const showLead = Boolean(leadKey) && !stripMarkdown(item.body ?? "").startsWith(leadKey);
+const leadParts = showLead
+  ? excerpt(item.data.description)
+      .replace(/#?[A-Za-z0-9_]{12,}/g, (token) =>
+        token.replace(/(?<=[a-z0-9])(?=[A-Z])/g, "\u0000"),
+      )
+      .split("\u0000")
+  : [];
 ---
 
 <BaseLayout
-  title={`${item.data.title} · Newsletter`}
+  title={item.data.title}
   description={item.data.description}
-  path="/newsletter"
+  path={`/newsletter/${slug}`}
+  ogType="article"
 >
-  <div class="slug">
-    <article class="slug__hero page-hero page-hero--compact">
-      <div class="page-hero__inner">
-        <p class="slug__meta page-hero__meta">
-          {formatDisplayDate(item.data.date)} · {reading} min read
+  <SearchMeta slot="head" collection="newsletter" entry={item} />
+  <div class="post-reading">
+    <div class="post-col">
+      <header class="post-header">
+        <p class="post-meta">
+          <span class="post-meta__item">
+            <time datetime={isoDate(item.data.date)}>
+              {formatDisplayDate(item.data.date)}
+            </time>
+          </span>
+          <span class="post-meta__item">Newsletter</span>
+          <span class="post-meta__item">{reading} min read</span>
         </p>
-        <h1 class="slug__title page-hero__title">{item.data.title}</h1>
-        <p class="slug__lead page-hero__lead">{excerpt(item.data.description)}</p>
-      </div>
-    </article>
 
-    <article class="slug__card">
-      <div class="slug__content">
-        <Content />
-      </div>
-    </article>
+        <h1 class="post-title">{item.data.title}</h1>
+
+        {showLead && (
+          <p class="post-lead" data-pagefind-body>
+            {leadParts.map((part, idx) => (
+              <Fragment>
+                {idx > 0 && <wbr />}
+                {part}
+              </Fragment>
+            ))}
+          </p>
+        )}
+      </header>
+
+      <article class="slug-prose" data-pagefind-body>
+        {renderedHtml ? <Fragment set:html={renderedHtml} /> : <Content />}
+      </article>
+
+      <nav class="post-end" aria-label="Back to newsletter archive">
+        <a class="all-notes-link" href="/archive?type=newsletter">
+          <span aria-hidden="true">&larr;</span> Newsletter archive
+        </a>
+      </nav>
+    </div>
   </div>
 </BaseLayout>

@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <style>
+    .bg { fill: #E8DACF; }
+    .fg { fill: #11150F; }
+    .cut { fill: #E8DACF; stroke: #E8DACF; }
+    .acc { stroke: #6B4226; }
+    .red { fill: #B6425A; }
+    @media (prefers-color-scheme: dark) {
+      .bg { fill: #11150F; }
+      .fg { fill: #E8DACF; }
+      .cut { fill: #11150F; stroke: #11150F; }
+      .acc { stroke: #B58B66; }
+      .red { fill: #D9687C; }
+    }
+  </style>
+  <rect class="bg" width="64" height="64" rx="10"/>
+  <g transform="translate(3.84 3.84) scale(0.88)">
+    <path class="fg" d="M 30.2 8.2 C 33.4 8.0, 36.2 9.4, 37.6 11.4 L 41.8 12.6 C 42.6 13.8, 41.6 16.0, 39.2 16.5 L 37.8 14.8 C 36.6 15.6, 35.6 16.4, 35.2 18.2 L 35.6 22.8 C 41.6 20.4, 48.8 19.6, 56.4 23.6 L 58.0 25.8 C 55.6 34.4, 50.6 42.8, 43.4 48.2 L 38.6 42.2 L 36.8 53.0 L 32.0 55.8 L 27.2 53.0 L 25.4 42.2 L 20.6 48.2 C 13.4 42.8, 8.4 34.4, 6.0 25.8 L 7.6 23.6 C 15.2 19.6, 22.4 20.4, 28.4 22.8 L 28.6 16.2 C 27.6 14.6, 27.2 12.2, 28.2 10.2 C 28.7 9.0, 29.4 8.3, 30.2 8.2 Z"/>
+    <path class="red" d="M 30.2 8.2 C 33.4 8.0, 36.2 9.4, 37.6 11.4 L 41.8 12.6 C 42.6 13.8, 41.6 16.0, 39.2 16.5 L 37.8 14.8 C 36.6 15.6, 35.6 16.4, 35.2 18.2 L 35.6 22.8 L 28.4 22.8 L 28.6 16.2 C 27.6 14.6, 27.2 12.2, 28.2 10.2 C 28.7 9.0, 29.4 8.3, 30.2 8.2 Z"/>
+    <circle class="cut" cx="33.4" cy="12.2" r="1.45"/>
+    <path class="cut" d="M 12.8 30.6 L 21.6 34.2 M 15.8 37.4 L 22.6 39.2 M 51.2 30.6 L 42.4 34.2 M 48.2 37.4 L 41.4 39.2" fill="none" stroke-width="2.2" stroke-linecap="round"/>
+    <path class="acc" d="M 26.8 25.4 L 32.0 32.2 L 37.2 25.4" fill="none" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>
+  </g>
+</svg>

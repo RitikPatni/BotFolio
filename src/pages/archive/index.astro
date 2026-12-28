@@ -1,0 +1,257 @@
+---
+import BaseLayout from "../../layouts/BaseLayout/BaseLayout.astro";
+import { getCollection } from "astro:content";
+import {
+  ARCHIVE_FILTERS,
+  ARCHIVE_FILTER_LABELS,
+  buildArchive,
+  countByFilter,
+  entryCount,
+  groupByYear,
+  type ArchiveFilter,
+} from "../../utils/archive";
+import { formatDisplayDate, isoDate } from "../../utils/date";
+import { toArchiveBookEntries } from "../../utils/library";
+import "../../styles/_listing.scss";
+import "./_archive.scss";
+
+const entries = buildArchive({
+  blog: await getCollection("blog"),
+  newsletter: await getCollection("newsletter"),
+  books: toArchiveBookEntries(),
+  highlights: await getCollection("highlights"),
+});
+const years = groupByYear(entries);
+const totals = countByFilter(entries);
+const firstYear = years.at(-1)?.year;
+const lastYear = years[0]?.year;
+const lead = `${entryCount(entries.length)} from ${firstYear} to ${lastYear}, newest first, including the Reading List archive.`;
+
+/* data-in lists the filters an element shows under; _archive.scss hides the
+   rest by the data-filter on .archive. Counts are rendered once per filter. */
+const filtersIn = (counts: Record<ArchiveFilter, number>) =>
+  ARCHIVE_FILTERS.filter((filter) => counts[filter] > 0);
+---
+
+<BaseLayout
+  title="Archive"
+  description={lead}
+  path="/archive"
+  footerVariant="compact"
+>
+  <div class="listing-page archive" data-archive data-filter="all">
+    <div class="listing-inner">
+    <section class="listing-head">
+      <h1 class="listing-title">Archive</h1>
+      <p class="listing-lead">{lead}</p>
+    </section>
+
+    <div class="listing-filter-bar">
+      <div
+        class="listing-filter-pills"
+        role="navigation"
+        aria-label="Filter archive by type"
+      >
+        {ARCHIVE_FILTERS.map((filter) => (
+          <a
+            href={filter === "all" ? "/archive" : `/archive?type=${filter}`}
+            data-archive-filter={filter}
+            data-status={entryCount(totals[filter])}
+            class:list={["listing-filter-pill", { "is-active": filter === "all" }]}
+            aria-current={filter === "all" ? "page" : undefined}
+          >
+            <span>{ARCHIVE_FILTER_LABELS[filter]}</span>
+            <span class="listing-filter-pill__count">{totals[filter]}</span>
+          </a>
+        ))}
+      </div>
+      <div class="listing-filter-links">
+        <a class="listing-util-link" href="/tags">
+          <span>Topics&nbsp;<span aria-hidden="true">&rarr;</span></span>
+        </a>
+        <a
+          class="listing-util-link"
+          href="/search"
+          data-search-open
+          aria-keyshortcuts="Meta+K Control+K"
+        >
+          <span>Search&nbsp;<span aria-hidden="true">&rarr;</span></span>
+          <kbd class="listing-kbd" data-archive-search-kbd aria-hidden="true">
+            Ctrl K
+          </kbd>
+        </a>
+      </div>
+    </div>
+    <p
+      class="visually-hidden"
+      role="status"
+      aria-live="polite"
+      data-archive-status
+    ></p>
+
+    {/* data-astro-reload: a plain in-page jump. The router doesn't know about the
+        filter's pushState, so it would refetch the page instead of scrolling. */}
+    <nav class="listing-chip-nav" aria-label="Jump to year">
+      {years.map(({ year, counts }) => (
+        <a
+          class="listing-chip"
+          href={`#year-${year}`}
+          data-astro-reload
+          data-in={filtersIn(counts).join(" ")}
+        >
+          <span>{year}</span>
+          {filtersIn(counts).map((filter) => (
+            <span class="listing-chip__count" data-in={filter}>
+              {counts[filter]}
+              <span class="visually-hidden">
+                {counts[filter] === 1 ? " entry" : " entries"}
+              </span>
+            </span>
+          ))}
+        </a>
+      ))}
+    </nav>
+
+    {/* Before the list, so a ?type= visit never paints the full one.
+        data-astro-rerun: ClientRouter runs an inline script once per session. */}
+    <script is:inline data-astro-rerun>
+      (() => {
+        const archive = document.querySelector("[data-archive]");
+        if (!archive) return;
+        const pills = [...archive.querySelectorAll("[data-archive-filter]")];
+        const status = archive.querySelector("[data-archive-status]");
+        const empty = archive.querySelector("[data-archive-empty]");
+        const kbd = archive.querySelector("[data-archive-search-kbd]");
+        if (kbd && /mac|iphone|ipad/i.test(navigator.userAgent)) {
+          kbd.textContent = "⌘ K";
+        }
+
+        /* The script runs on every visit: drop the previous visit's window
+           listener, and this one when the page leaves. */
+        window.__rpArchiveFilterAbort?.abort();
+        const lifecycle = new AbortController();
+        window.__rpArchiveFilterAbort = lifecycle;
+        document.addEventListener("astro:before-swap", () => lifecycle.abort(), {
+          once: true,
+          signal: lifecycle.signal,
+        });
+
+        /* Normalize ?type=notes alias to blog; unknown or missing shows all. */
+        const normalizeType = (raw) => (raw === "notes" ? "blog" : raw);
+        const applyFilter = (type, announce) => {
+          const normalized = normalizeType(type);
+          const active =
+            pills.find((pill) => pill.dataset.archiveFilter === normalized) ??
+            pills[0];
+          const nextFilter = active.dataset.archiveFilter;
+          const changed = archive.dataset.filter !== nextFilter;
+          archive.dataset.filter = nextFilter;
+          pills.forEach((pill) => {
+            pill.classList.toggle("is-active", pill === active);
+            if (pill === active) pill.setAttribute("aria-current", "page");
+            else pill.removeAttribute("aria-current");
+          });
+          if (empty) {
+            const visibleRows = archive.querySelectorAll(
+              `[data-archive-row][data-in~="${nextFilter}"]`,
+            ).length;
+            empty.hidden = visibleRows > 0;
+          }
+          if (announce && changed && status) {
+            status.textContent = active.dataset.status ?? "";
+          }
+        };
+        const typeInUrl = () =>
+          new URL(window.location.href).searchParams.get("type");
+
+        pills.forEach((pill) => {
+          pill.addEventListener(
+            "click",
+            (event) => {
+              if (
+                event.metaKey ||
+                event.ctrlKey ||
+                event.shiftKey ||
+                event.altKey
+              ) {
+                return;
+              }
+              event.preventDefault();
+              if (pill.hasAttribute("aria-current")) return;
+              window.history.pushState({ ...window.history.state }, "", pill.href);
+              applyFilter(pill.dataset.archiveFilter, true);
+            },
+            { signal: lifecycle.signal },
+          );
+        });
+        window.addEventListener("popstate", () => applyFilter(typeInUrl(), true), {
+          signal: lifecycle.signal,
+        });
+        applyFilter(typeInUrl(), false);
+      })();
+    </script>
+
+    <section aria-label="Entries">
+      <div class="archive-list">
+        {years.map(({ year, entries: yearEntries, counts }) => (
+          <section
+            class="listing-year-group"
+            id={`year-${year}`}
+            aria-labelledby={`year-${year}-title`}
+            data-in={filtersIn(counts).join(" ")}
+          >
+            <div class="listing-year-head">
+              <h2 class="listing-year-heading" id={`year-${year}-title`}>
+                {year}
+              </h2>
+              {filtersIn(counts).map((filter) => (
+                <span class="listing-year-count" data-in={filter}>
+                  {entryCount(counts[filter])}
+                </span>
+              ))}
+            </div>
+            <ul class="listing-ledger">
+              {yearEntries.map((entry) => (
+                <li
+                  class="listing-compact-row archive-row"
+                  data-archive-row
+                  data-in={`all ${entry.filter}`}
+                >
+                  <a class="card-link__target" href={entry.href}>
+                    <time
+                      class="listing-compact-date"
+                      datetime={isoDate(entry.date)}
+                    >
+                      {formatDisplayDate(entry.date)}
+                    </time>
+                    <span class="listing-compact-title">{entry.title}</span>
+                    <span class="listing-compact-type">{entry.label}</span>
+                  </a>
+                </li>
+              ))}
+            </ul>
+          </section>
+        ))}
+      </div>
+
+      <div class="listing-empty-plate" data-archive-empty role="status" hidden>
+        <p class="listing-empty-plate__copy">
+          No matching entries in this view.
+        </p>
+        <a class="listing-inline-action" href="/archive">
+          Show all {entryCount(entries.length)}&nbsp;<span aria-hidden="true">&rarr;</span>
+        </a>
+      </div>
+    </section>
+
+    <div class="listing-foot">
+      <a class="listing-back" href="/blog">
+        <span aria-hidden="true">&larr;</span>&nbsp;All notes
+      </a>
+      <a class="listing-back" href="/subscribe">
+        Subscribe via Feeds&nbsp;<span aria-hidden="true">&rarr;</span>
+      </a>
+    </div>
+    </div>
+  </div>
+</BaseLayout>

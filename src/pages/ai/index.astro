@@ -1,0 +1,54 @@
+---
+import BaseLayout from "../../layouts/BaseLayout/BaseLayout.astro";
+import JsonLd from "../../components/JsonLd.astro";
+import { AI_PAGE } from "../../data/ai";
+import { formatUpdatedDate } from "../../utils/date";
+import { buildWebPage } from "../../utils/structuredData";
+import "../../styles/_small-pages.scss";
+
+const updatedLabel = formatUpdatedDate(AI_PAGE.updatedAt);
+---
+
+<BaseLayout
+  title={AI_PAGE.title}
+  description={AI_PAGE.lead}
+  path="/ai"
+  footerVariant="compact"
+>
+  <JsonLd
+    slot="head"
+    data={buildWebPage({
+      site: Astro.site!,
+      path: "/ai",
+      title: AI_PAGE.title,
+      description: AI_PAGE.lead,
+      dateModified: AI_PAGE.updatedAt,
+    })}
+  />
+  <div class="small-page">
+    <div class="small-inner">
+      <header class="page-head">
+        <h1 class="page-title">{AI_PAGE.title}</h1>
+        <p class="page-lead">{AI_PAGE.lead}</p>
+        <p class="page-meta">
+          <time datetime={AI_PAGE.updatedAt}>{updatedLabel}</time>
+        </p>
+      </header>
+
+      <div class="sp-sections">
+        {AI_PAGE.sections.map((section) => (
+          <section class="sp-section" aria-labelledby={section.id}>
+            <h2 class="sp-section-title" id={section.id}>{section.title}</h2>
+            <div class="sp-section-body">
+              <ul class="sp-prose-list">
+                {section.items.map((item) => (
+                  <li class="sp-prose-item">{item}</li>
+                ))}
+              </ul>
+            </div>
+          </section>
+        ))}
+      </div>
+    </div>
+  </div>
+</BaseLayout>

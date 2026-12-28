@@ -2,17 +2,24 @@
   "name": "botfolio",
   "version": "0.1.0",
   "private": true,
+  "engines": {
+    "node": ">=22.23.4",
+    "npm": ">=9.6.5"
+  },
   "type": "module",
   "scripts": {
     "dev": "astro dev",
     "start": "astro dev",
-    "build": "astro build",
-    "build:cf": "npm run standard-site:generate && astro build",
+    "build": "astro build && npm run search:index",
+    "build:cf": "npm run standard-site:generate && astro build && npm run search:index",
+    "search:index": "pagefind --site dist",
     "preview": "astro preview",
     "check": "astro check",
     "a11y:routes": "node scripts/a11y-route-check.mjs --ci",
     "routes:ci": "node scripts/route-contracts.mjs",
-    "qa:site": "npm run check && npm run build && npm run a11y:routes && npm run routes:ci",
+    "resume:pdf": "node scripts/resume-pdf.mjs",
+    "resume:check": "node scripts/resume-check.mjs",
+    "qa:site": "npm run check && npm run build && npm run a11y:routes && npm run routes:ci && npm run resume:check && node --test scripts/shell.test.mjs scripts/home-blog.test.mjs scripts/library.test.mjs scripts/about-contact.test.mjs scripts/gallery-coding.test.mjs scripts/resume.test.mjs scripts/resume-inputs.test.mjs scripts/routes.test.mjs scripts/small-pages.test.mjs scripts/icons-og.test.mjs scripts/post-dates.test.mjs scripts/structured-data.test.mjs scripts/archive.test.mjs scripts/search.test.mjs scripts/search-index.test.mjs scripts/scroll-lock.test.mjs scripts/like-error.test.mjs scripts/like-phone-end.test.mjs",
     "content:frontmatter:parity": "node scripts/content-frontmatter-parity.mjs",
     "content:frontmatter:fix": "node scripts/content-frontmatter-parity.mjs --write",
     "content:frontmatter:ci": "node scripts/content-frontmatter-parity.mjs --ci",
@@ -23,28 +30,32 @@
     "books:metadata:fix": "node scripts/enrich-book-frontmatter-openlibrary.mjs --write",
     "books:metadata:ci": "node scripts/enrich-book-frontmatter-openlibrary.mjs --ci",
     "gallery:validate": "node scripts/validate-gallery.mjs",
-    "images:optimize": "bash scripts/optimize-images.sh",
+    "gallery:add": "node scripts/gallery-add.mjs",
+    "images:optimize": "node scripts/optimize-gallery-images.mjs",
     "gallery:validate:strict": "node scripts/validate-gallery.mjs --strict",
     "gallery:validate:ci": "node scripts/validate-gallery.mjs --ci",
     "gallery:hook:install": "node scripts/install-gallery-hook.mjs",
     "standard-site:generate": "node scripts/standard-site-publish.mjs",
+    "postqa:site": "node --test scripts/gallery-close-right.test.mjs",
     "prepare": "node scripts/install-gallery-hook.mjs"
   },
   "dependencies": {
-    "@astrojs/rss": "^4.0.18",
-    "@astrojs/sitemap": "^3.7.2",
+    "@astrojs/rss": "^4.0.19",
+    "@astrojs/sitemap": "^3.7.4",
     "@fontsource-variable/schibsted-grotesk": "^5.3.0",
-    "@fontsource/ibm-plex-mono": "^5.3.0",
+    "@fontsource/eb-garamond": "^6.0.0",
+    "@fontsource/ibm-plex-mono": "^6.0.0",
+    "@fontsource/tiro-devanagari-hindi": "^6.0.0",
     "@resvg/resvg-js": "^2.6.2",
-    "@shikijs/themes": "^4.4.2",
-    "astro": "^7.2.4",
-    "motion": "^12.40.0",
+    "@shikijs/themes": "^4.6.0",
+    "astro": "^7.4.11",
     "open-props": "^1.7.23",
-    "sass": "^1.100.0",
-    "satori": "^0.29.0"
+    "photoswipe": "^5.4.4",
+    "sass": "^1.108.2"
   },
   "devDependencies": {
-    "@astrojs/check": "^0.9.9",
-    "typescript": "^5.9.3"
+    "@astrojs/check": "^0.9.12",
+    "pagefind": "1.6.0",
+    "typescript": "^6.0.3"
   }
 }

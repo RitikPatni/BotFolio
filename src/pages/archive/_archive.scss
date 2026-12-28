@@ -1,0 +1,42 @@
+/* /archive: filter visibility, year-list gap, and card-link__target focus fix.
+   Shared listing chrome, pills, chips, and compact row grid live in _listing.scss. */
+.archive {
+  /* Back to a filtered view: the router restores the scroll position, then the
+     filter hides rows. Anchoring would move the page away from it. */
+  overflow-anchor: none;
+}
+
+/* One attribute on .archive filters the page: anything whose data-in lacks the
+   active filter goes. Without JS it stays "all". */
+@each $filter in all, blog, newsletter, library {
+  .archive[data-filter="#{$filter}"] [data-in]:not([data-in~="#{$filter}"]) {
+    display: none;
+  }
+}
+
+/* Gap, not sibling margin: a filtered-out year leaves no blank space. */
+.archive-list {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  row-gap: 2.75rem;
+
+  .listing-year-group + .listing-year-group {
+    margin-block-start: 0;
+  }
+}
+
+.listing-page.archive .archive-row > .card-link__target::after {
+  content: none;
+}
+
+.base-layout .listing-page.archive .archive-row > .card-link__target:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+  border-radius: var(--radius-xs);
+}
+
+@container (max-width: 40em) {
+  .archive-list {
+    row-gap: 2rem;
+  }
+}

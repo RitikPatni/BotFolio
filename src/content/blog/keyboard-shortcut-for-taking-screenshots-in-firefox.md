@@ -4,8 +4,7 @@ description: "`Ctrl` + `Shift` + `S`"
 date: "2021-06-09"
 draft: false
 tags:
-  - "obsidian-import"
-  - "til"
+  - "devtools"
 category: "blog"
 ---
 `Ctrl` + `Shift` + `S`

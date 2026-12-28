@@ -1,8 +1,8 @@
-const storageKey = "rp-theme";
+import { bindPostTitleGlide } from "./postTitleGlide.client";
+import { bindBookCoverGlide } from "./bookCoverGlide.client";
+import { acquireScrollLock, releaseScrollLock } from "./scrollLock.client";
 
-interface BaseLayoutInitOptions {
-  animateReveals?: boolean;
-}
+const storageKey = "rp-theme";
 
 const readStoredTheme = (): "light" | "dark" | null => {
   try {
@@ -13,26 +13,26 @@ const readStoredTheme = (): "light" | "dark" | null => {
   }
 };
 
-/* Mirrors the theme-color metas in BaseLayout.astro. Those key off the OS
-   scheme, so a stored choice that differs from it would tint the browser bar
-   the wrong polarity; point both at the theme actually applied. */
-const THEME_COLORS = { light: "#eeefed", dark: "#141516" } as const;
+/* Mirrors the theme-color metas in BaseLayout.astro (--color-bg in each theme). */
+const THEME_COLORS = { light: "#F5EFE8", dark: "#11150F" } as const;
 
 const applyTheme = (theme: "light" | "dark") => {
   document.documentElement.setAttribute("data-theme", theme);
   document
     .querySelectorAll<HTMLMetaElement>('meta[name="theme-color"]')
     .forEach((meta) => meta.setAttribute("content", THEME_COLORS[theme]));
+  const darkMedia = theme === "dark" ? "all" : "not all";
+  document
+    .querySelectorAll<HTMLSourceElement>("picture source[data-theme-dark-source]")
+    .forEach((source) => source.setAttribute("media", darkMedia));
 };
 
-/* Atomic flip: every transition is suspended (BaseLayout.scss
-   html[data-theme-switching]) while the new theme's styles are committed, so
-   surfaces and text change in the same frame — never bone-on-cream mid-flip. */
+/* Atomic flip: suspend transitions for two frames so surfaces and text swap together. */
 const flipTheme = (theme: "light" | "dark") => {
   const root = document.documentElement;
   root.setAttribute("data-theme-switching", "");
   applyTheme(theme);
-  getComputedStyle(root).color; // commit the new styles before transitions return
+  getComputedStyle(root).color;
   window.requestAnimationFrame(() =>
     window.requestAnimationFrame(() =>
       root.removeAttribute("data-theme-switching"),
@@ -45,8 +45,13 @@ const systemThemeQuery = (): MediaQueryList | null =>
     ? window.matchMedia("(prefers-color-scheme: dark)")
     : null;
 
-/* Resolution order (mirrors the pre-paint script in BaseLayout.astro):
-   stored choice → system preference → light. */
+const reducedMotionQuery = (): MediaQueryList | null =>
+  typeof window.matchMedia === "function"
+    ? window.matchMedia("(prefers-reduced-motion: reduce)")
+    : null;
+
+/* Resolution order (mirrors inline pre-paint script in BaseLayout.astro):
+   stored choice -> system preference -> light. */
 const resolveTheme = (): "light" | "dark" =>
   readStoredTheme() ?? (systemThemeQuery()?.matches ? "dark" : "light");
 
@@ -54,8 +59,6 @@ const applyResolvedTheme = () => {
   applyTheme(resolveTheme());
 };
 
-/* Until the visitor makes an explicit choice, follow live OS changes; once a
-   choice is stored it always wins and system changes are ignored. */
 let systemThemeBound = false;
 const bindSystemTheme = () => {
   const query = systemThemeQuery();
@@ -123,83 +126,380 @@ const bindThemeToggle = () => {
   });
 };
 
-/* Nav overflow: the single-row nav scrolls sideways when its links outgrow
-   the bar (narrow screens). Flags drive the edge masks; the hint shows only
-   while links remain hidden to the right. The hint is a real <button>: it
-   captures the tap (never the link beneath it) and smooth-scrolls the nav
-   to its end, so every hidden link is revealed in one step. The scroll
-   events then land here, hide the hint at the end, and hand keyboard focus
-   to the first link that was hidden. */
-let navHintFocusTarget: HTMLElement | null = null;
+/* Global input modality & motion-instant guard (docs/redesign/motion.md):
+   pointer taps/clicks animate; keyboard activation, reduced motion, and
+   browser edge-swipe Back/Forward (hasUAVisualTransition) stay instant (0ms). */
+let lastInputModality: "pointer" | "keyboard" = "pointer";
+let hasUAVisualTransition = false;
+let motionHooksBound = false;
 
-const syncNavOverflow = () => {
-  const nav = document.querySelector<HTMLElement>("[data-nav-scroller]");
-  const hint = document.querySelector<HTMLElement>("[data-nav-scroll-hint]");
+const MODIFIER_KEYS = new Set(["Shift", "Control", "Alt", "Meta"]);
 
-  if (!nav) {
+const bindMotionModality = () => {
+  if (motionHooksBound) return;
+  motionHooksBound = true;
+
+  document.addEventListener(
+    "pointerdown",
+    () => {
+      lastInputModality = "pointer";
+      document.documentElement.dataset.inputModality = "pointer";
+    },
+    true,
+  );
+
+  document.addEventListener(
+    "keydown",
+    (event) => {
+      if (MODIFIER_KEYS.has(event.key)) return;
+      lastInputModality = "keyboard";
+      document.documentElement.dataset.inputModality = "keyboard";
+    },
+    true,
+  );
+
+  window.addEventListener("popstate", (event) => {
+    const pop = event as PopStateEvent & { hasUAVisualTransition?: boolean };
+    hasUAVisualTransition = Boolean(pop.hasUAVisualTransition);
+  });
+
+  const shouldSuppressTransition = () =>
+    lastInputModality === "keyboard" ||
+    hasUAVisualTransition ||
+    Boolean(reducedMotionQuery()?.matches);
+
+  document.addEventListener("astro:before-preparation", () => {
+    if (shouldSuppressTransition()) {
+      document.documentElement.setAttribute("data-motion-instant", "");
+    } else {
+      document.documentElement.removeAttribute("data-motion-instant");
+    }
+  });
+
+  document.addEventListener("astro:before-swap", (event) => {
+    const instant = shouldSuppressTransition();
+    const swapEvent = event as Event & {
+      newDocument?: Document;
+      viewTransition?: ViewTransition;
+    };
+    document.documentElement.toggleAttribute("data-motion-instant", instant);
+    swapEvent.newDocument?.documentElement.toggleAttribute(
+      "data-motion-instant",
+      instant,
+    );
+    if (instant) {
+      swapEvent.viewTransition?.skipTransition?.();
+    }
+    if (swapEvent.newDocument) {
+      swapEvent.newDocument.documentElement.dataset.inputModality =
+        lastInputModality;
+    }
+  });
+
+  document.addEventListener("astro:after-swap", () => {
+    hasUAVisualTransition = false;
+    window.requestAnimationFrame(() => {
+      document.documentElement.removeAttribute("data-motion-instant");
+    });
+  });
+};
+
+/* Mobile navigation disclosure panel (<= 44rem): interruptible CSS transition
+   (160ms open, 120ms close) on pointer tap; instant (0ms) on keyboard or
+   reduced motion. Single AbortController prevents duplicate listeners. */
+const MOBILE_NAV_QUERY = "(max-width: 44rem)";
+const MOBILE_NAV_LOCK_ID = "mobile-nav";
+const MOBILE_NAV_CLOSE_EVENT = "rp:close-mobile-nav";
+let navController: AbortController | null = null;
+let navSwapHookBound = false;
+
+const getFocusableIn = (container: HTMLElement): HTMLElement[] => {
+  const selector = [
+    "a[href]:not([hidden])",
+    "button:not([disabled]):not([hidden])",
+    "input:not([disabled]):not([hidden])",
+    "[tabindex]:not([tabindex='-1']):not([hidden])",
+  ].join(",");
+
+  return Array.from(container.querySelectorAll<HTMLElement>(selector)).filter(
+    (el) => {
+      if (el.closest("[hidden], [inert]")) return false;
+      const style = window.getComputedStyle(el);
+      return style.display !== "none" && style.visibility !== "hidden";
+    },
+  );
+};
+
+const setNavBackgroundInert = (
+  header: HTMLElement,
+  scrim: HTMLElement | null,
+  inert: boolean,
+) => {
+  const shell = header.closest<HTMLElement>("[data-page-shell]");
+  if (!shell) return;
+  for (const child of Array.from(shell.children)) {
+    if (
+      child === header ||
+      child === scrim ||
+      child.tagName === "DIALOG"
+    ) {
+      continue;
+    }
+    const el = child as HTMLElement;
+    if (inert) {
+      el.setAttribute("inert", "");
+      el.dataset.navInert = "true";
+    } else if (el.dataset.navInert === "true") {
+      el.removeAttribute("inert");
+      delete el.dataset.navInert;
+    }
+  }
+};
+
+const setMobileNavOpen = (
+  header: HTMLElement,
+  toggle: HTMLButtonElement,
+  label: HTMLElement | null,
+  scrim: HTMLElement | null,
+  open: boolean,
+  instant = false,
+  restoreScroll = true,
+) => {
+  if (instant) {
+    header.setAttribute("data-nav-instant", "");
+  } else {
+    header.removeAttribute("data-nav-instant");
+  }
+
+  if (open) {
+    header.setAttribute("data-nav-open", "");
+    setNavBackgroundInert(header, scrim, true);
+    acquireScrollLock(MOBILE_NAV_LOCK_ID, { root: header });
+  } else {
+    header.removeAttribute("data-nav-open");
+    setNavBackgroundInert(header, scrim, false);
+    releaseScrollLock(MOBILE_NAV_LOCK_ID, { restoreScroll });
+  }
+
+  toggle.setAttribute("aria-expanded", String(open));
+
+  if (label) {
+    label.textContent = open ? "Close" : "Menu";
+  }
+};
+
+const bindMobileNav = () => {
+  navController?.abort();
+  navController = null;
+
+  const header = document.querySelector<HTMLElement>(".base-layout__header");
+  const toggle = header?.querySelector<HTMLButtonElement>("[data-nav-toggle]");
+  const panel = header?.querySelector<HTMLElement>("[data-nav-panel]");
+  const scrim = document.querySelector<HTMLElement>("[data-nav-scrim]");
+
+  if (!header || !toggle || !panel) {
     return;
   }
 
-  const overflowing = nav.scrollWidth > nav.clientWidth + 1;
-  const atEnd = nav.scrollLeft + nav.clientWidth >= nav.scrollWidth - 4;
-  nav.dataset.navOverflowing = String(overflowing);
-  nav.dataset.navScrolled = String(nav.scrollLeft > 4);
-  nav.dataset.navAtEnd = String(atEnd);
+  header.dataset.navBound = "true";
+  const label = toggle.querySelector<HTMLElement>("[data-nav-toggle-label]");
+  const controller = new AbortController();
+  navController = controller;
+  const { signal } = controller;
 
-  if (hint) {
-    const hide = !overflowing || atEnd;
-    if (hide && document.activeElement === hint && navHintFocusTarget) {
-      navHintFocusTarget.focus({ preventScroll: true });
+  const isOpen = () => header.hasAttribute("data-nav-open");
+
+  const close = (
+    restoreFocus = false,
+    instant = false,
+    restoreScroll = true,
+  ) => {
+    if (!isOpen()) {
+      return;
     }
-    if (hide) navHintFocusTarget = null;
-    hint.hidden = hide;
-  }
-};
 
-const scrollNavToEnd = () => {
-  const nav = document.querySelector<HTMLElement>("[data-nav-scroller]");
-  if (!nav) return;
+    setMobileNavOpen(header, toggle, label, scrim, false, instant, restoreScroll);
 
-  const visibleRight = nav.getBoundingClientRect().right;
-  navHintFocusTarget =
-    Array.from(nav.querySelectorAll<HTMLElement>("a")).find(
-      (link) => link.getBoundingClientRect().right > visibleRight - 1,
-    ) ?? null;
-
-  const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-  nav.scrollTo({ left: nav.scrollWidth, behavior: reduceMotion ? "auto" : "smooth" });
-};
-
-const bindNavOverflow = () => {
-  const nav = document.querySelector<HTMLElement>("[data-nav-scroller]");
-  const hint = document.querySelector<HTMLElement>("[data-nav-scroll-hint]");
-
-  if (nav && nav.dataset.overflowBound !== "true") {
-    nav.dataset.overflowBound = "true";
-    nav.addEventListener("scroll", syncNavOverflow, { passive: true });
-    if (typeof ResizeObserver !== "undefined") {
-      new ResizeObserver(syncNavOverflow).observe(nav);
+    if (restoreFocus && toggle.isConnected) {
+      const toggleStyle = window.getComputedStyle(toggle);
+      if (toggleStyle.display !== "none" && toggleStyle.visibility !== "hidden") {
+        toggle.focus({ preventScroll: true });
+      } else {
+        const brand = header.querySelector<HTMLElement>(".base-layout__brand");
+        brand?.focus({ preventScroll: true });
+      }
     }
-  }
+  };
 
-  if (hint && hint.dataset.jsBound !== "true") {
-    hint.dataset.jsBound = "true";
-    hint.addEventListener("click", scrollNavToEnd);
-  }
+  setMobileNavOpen(header, toggle, label, scrim, isOpen(), true, false);
 
-  syncNavOverflow();
-  window.requestAnimationFrame(syncNavOverflow);
+  toggle.addEventListener(
+    "click",
+    (event) => {
+      const keyboardTriggered =
+        event.detail === 0 || lastInputModality === "keyboard";
+      const nextOpen = !isOpen();
+      setMobileNavOpen(header, toggle, label, scrim, nextOpen, keyboardTriggered);
+    },
+    { signal },
+  );
+
+  panel.addEventListener(
+    "click",
+    (event) => {
+      const target = event.target;
+      if (target instanceof Element && target.closest("a")) {
+        close(false, lastInputModality === "keyboard", false);
+      }
+    },
+    { signal },
+  );
+
+  document.addEventListener(
+    "keydown",
+    (event) => {
+      if (!isOpen()) {
+        return;
+      }
+
+      if (event.key === "Escape") {
+        event.preventDefault();
+        close(true, true);
+        return;
+      }
+
+      if (event.key === "Tab") {
+        const focusable = getFocusableIn(header);
+        if (focusable.length === 0) return;
+        const first = focusable[0];
+        const last = focusable[focusable.length - 1];
+        const active = document.activeElement as HTMLElement | null;
+        const inFocusable = active !== null && focusable.includes(active);
+
+        if (event.shiftKey) {
+          if (!inFocusable || active === first) {
+            event.preventDefault();
+            last.focus({ preventScroll: true });
+          }
+        } else if (!inFocusable || active === last) {
+          event.preventDefault();
+          first.focus({ preventScroll: true });
+        }
+      }
+    },
+    { signal },
+  );
+
+  scrim?.addEventListener(
+    "click",
+    (event) => {
+      if (!isOpen()) {
+        return;
+      }
+
+      event.preventDefault();
+      event.stopPropagation();
+      close(true, false);
+    },
+    { signal },
+  );
+
+  document.addEventListener(
+    "pointerdown",
+    (event) => {
+      if (!isOpen()) {
+        return;
+      }
+
+      const target = event.target;
+      if (
+        target instanceof Node &&
+        !header.contains(target) &&
+        (!scrim || !scrim.contains(target))
+      ) {
+        close(false, false);
+      }
+    },
+    { signal },
+  );
+
+  document.addEventListener(
+    MOBILE_NAV_CLOSE_EVENT,
+    () => {
+      close(false, true, false);
+    },
+    { signal },
+  );
+
+  const mobileQuery =
+    typeof window.matchMedia === "function"
+      ? window.matchMedia(MOBILE_NAV_QUERY)
+      : null;
+
+  mobileQuery?.addEventListener(
+    "change",
+    (event) => {
+      if (!event.matches) {
+        close(false, true);
+      }
+    },
+    { signal },
+  );
+
+  window.addEventListener(
+    "popstate",
+    () => {
+      if (isOpen()) {
+        close(true, true, false);
+      }
+    },
+    { signal },
+  );
+
+  window.addEventListener(
+    "pageshow",
+    (event) => {
+      if (event.persisted) {
+        close(false, true, false);
+      }
+    },
+    { signal },
+  );
+
+  if (!navSwapHookBound) {
+    navSwapHookBound = true;
+    document.addEventListener("astro:before-swap", () => {
+      const currentHeader = document.querySelector<HTMLElement>(
+        ".base-layout__header",
+      );
+      const currentToggle =
+        currentHeader?.querySelector<HTMLButtonElement>("[data-nav-toggle]");
+      const currentLabel =
+        currentToggle?.querySelector<HTMLElement>("[data-nav-toggle-label]") ??
+        null;
+      const currentScrim = document.querySelector<HTMLElement>("[data-nav-scrim]");
+
+      if (currentHeader && currentToggle) {
+        delete currentHeader.dataset.navBound;
+        setMobileNavOpen(
+          currentHeader,
+          currentToggle,
+          currentLabel,
+          currentScrim,
+          false,
+          true,
+          false,
+        );
+      } else {
+        releaseScrollLock(MOBILE_NAV_LOCK_ID, { restoreScroll: false });
+      }
+
+      navController?.abort();
+      navController = null;
+    });
+  }
 };
 
-const animateReveals = () => {
-  /* Field Notes: per-page entry stagger removed — janky on navigation. */
-};
-
-/* Single source of truth for --header-h: the SCSS value (BaseLayout.scss
-   :root) is a fallback; the rendered header height depends on fonts and
-   viewport, so measure it and pin it inline on <html>. Consumers: the root
-   scroll-padding (anchor jumps clear the sticky bar) and the home hero's
-   first-viewport height. */
 let headerHeightObserver: ResizeObserver | null = null;
 let observedHeader: HTMLElement | null = null;
 const syncHeaderHeight = (header: HTMLElement) => {
@@ -217,8 +517,7 @@ const bindHeaderHeight = () => {
   observedHeader = header;
 };
 
-export function initBaseLayoutClient(options: BaseLayoutInitOptions = {}) {
-  const { animateReveals: shouldAnimateReveals = true } = options;
+export function initBaseLayoutClient() {
   const shell = document.querySelector<HTMLElement>("[data-page-shell]");
 
   if (!shell) {
@@ -227,11 +526,10 @@ export function initBaseLayoutClient(options: BaseLayoutInitOptions = {}) {
 
   applyResolvedTheme();
   bindSystemTheme();
+  bindMotionModality();
+  bindPostTitleGlide();
+  bindBookCoverGlide();
   bindThemeToggle();
-  bindNavOverflow();
+  bindMobileNav();
   bindHeaderHeight();
-
-  if (shouldAnimateReveals) {
-    animateReveals();
-  }
 }

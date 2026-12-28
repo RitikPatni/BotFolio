@@ -4,6 +4,11 @@
 
 /*
   Strict-Transport-Security: max-age=31536000; includeSubDomains
+  X-Frame-Options: DENY
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: strict-origin-when-cross-origin
+  Permissions-Policy: camera=(), microphone=(), geolocation=()
+  Content-Security-Policy-Report-Only: default-src 'self'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval' https://analytics.ritikpatni.me; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; font-src 'self' data:; connect-src 'self' https://analytics.ritikpatni.me; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'
 
 /*.css
   X-Robots-Tag: noindex, noarchive, nosnippet, noimageindex, noai, noimageai

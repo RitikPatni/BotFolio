@@ -6,6 +6,8 @@ on:
       - "src/data/photography/**"
       - "src/assets/photography/**"
       - "scripts/validate-gallery.mjs"
+      - "scripts/install-gallery-hook.mjs"
+      - ".githooks/**"
       - "package.json"
       - ".github/workflows/gallery-qa.yml"
   push:
@@ -14,6 +16,8 @@ on:
       - "src/data/photography/**"
       - "src/assets/photography/**"
       - "scripts/validate-gallery.mjs"
+      - "scripts/install-gallery-hook.mjs"
+      - ".githooks/**"
       - "package.json"
       - ".github/workflows/gallery-qa.yml"
 
@@ -29,7 +33,7 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: "20"
+          node-version: "22.23.4"
           cache: npm
 
       - name: Install dependencies

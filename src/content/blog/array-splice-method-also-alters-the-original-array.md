@@ -4,8 +4,7 @@ description: "Array splice method will alter the actual array. Usually I use the
 date: "2021-07-10"
 draft: false
 tags:
-  - "obsidian-import"
-  - "til"
+  - "frontend"
 category: "blog"
 ---
 Array splice method will alter the actual array. Usually I use the splice approach as in most cases the original array is not required but in case that is required you can create a copy of original Array using 

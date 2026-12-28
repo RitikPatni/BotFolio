@@ -4,8 +4,7 @@ description: "Here's the definition from"
 date: "2021-07-04"
 draft: false
 tags:
-  - "obsidian-import"
-  - "til"
+  - "devtools"
 category: "blog"
 ---
 Here's the definition from 
