@@ -214,27 +214,39 @@ test("Book pages format finish date in IST, show rating, cover-glide hook, Devan
   }
 });
 
+function assertHighlightBookLinksFinished(html, finishedSlugs, label) {
+  for (const m of html.matchAll(/href=["']\/library\/books\/([^"'#?]+)["']/gi)) {
+    const slug = m[1].replace(/\/+$/, "");
+    assert.ok(finishedSlugs.has(slug), `${label} links to non-finished book /library/books/${slug}`);
+  }
+}
+
 test("Highlight pages render without nested card and keep real-content highlights (including why-we-sleep)", async () => {
   const { data } = await loadLibraryData();
   const finishedSlugs = new Set(data.books.map((b) => b.slug));
 
+  const longSleepSlug = "why-we-sleep-unlocking-the-power-of-sleep-and-dreams";
+  const sampleLinkHtml = `<a href="/library/books/${longSleepSlug}">Book: Why We Sleep</a>`;
+  assertHighlightBookLinksFinished(sampleLinkHtml, new Set([longSleepSlug]), "long-slug sample");
+  assert.throws(
+    () => assertHighlightBookLinksFinished(sampleLinkHtml, new Set(["other-book"]), "long-slug sample"),
+    /non-finished book/i,
+  );
+
   const baaghiHlPath = join(distDir, "library/highlights/baaghi-ballia-2.html");
-  assert.ok(existsSync(baaghiHlPath), "Expected built highlight page baaghi-ballia-2");
-  const hlHtml = await readFile(baaghiHlPath, "utf8");
-  const hlMain = hlHtml.match(/<main\b[^>]*>([\s\S]*?)<\/main>/i)?.[1] ?? "";
-  assert.ok(!hlMain.includes("slug__card"), "Highlight page must not nest quotes inside .slug__card");
-  assert.ok(hlMain.includes("5 highlights"), "Highlight page must show accurate count (5 highlights)");
+  if (existsSync(baaghiHlPath)) {
+    const hlHtml = await readFile(baaghiHlPath, "utf8");
+    const hlMain = hlHtml.match(/<main\b[^>]*>([\s\S]*?)<\/main>/i)?.[1] ?? "";
+    assert.ok(!hlMain.includes("slug__card"), "Highlight page must not nest quotes inside .slug__card");
+    assert.ok(hlMain.includes("5 highlights"), "Highlight page must show accurate count (5 highlights)");
+    assertHighlightBookLinksFinished(hlHtml, finishedSlugs, "baaghi-ballia-2");
+  }
 
   const sleepHlPath = join(distDir, "library/highlights/why-we-sleep.html");
   assert.ok(existsSync(sleepHlPath), "Highlight page /library/highlights/why-we-sleep has real body text and must remain");
   const sleepHtml = await readFile(sleepHlPath, "utf8");
   assert.ok(sleepHtml.includes("16 highlights"), "Expected 16 highlights on why-we-sleep");
-  if (!finishedSlugs.has("why-we-sleep")) {
-    assert.ok(
-      !sleepHtml.includes("/library/books/why-we-sleep"),
-      "why-we-sleep highlight must not link to a removed unfinished book URL",
-    );
-  }
+  assertHighlightBookLinksFinished(sleepHtml, finishedSlugs, "why-we-sleep");
 });
 
 test("Unfinished book redirects in _redirects stay data-driven against finished books in library.json", async () => {

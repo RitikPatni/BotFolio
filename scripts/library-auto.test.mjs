@@ -187,6 +187,27 @@ test("library-publish (M5, H4): pre-POST temp+fsync, pending recovery on rename 
     assert.equal((await stat(pending)).mode & 0o777, 0o600);
     assert.equal(JSON.parse(await readFile(pending, "utf8")).refresh_token, "REF_1");
 
+    // Recovery rename failure must throw and preserve pending
+    await assert.rejects(
+      () => readTokenFile(tok, { renameFn: async () => { throw new Error("EACCES"); } }),
+      /recover/i,
+    );
+    assert.ok(await stat(pending));
+
+    // Stale or equal pending obtained_at must NOT overwrite main token; pending is deleted
+    const mainNow = new Date().toISOString();
+    const olderTs = new Date(Date.now() - 60_000).toISOString();
+    const staleTok = path.join(tmp, "stale-token.json");
+    const stalePending = pendingTokenPath(staleTok);
+    await writeToken(staleTok, { access_token: "MAIN_NEW", refresh_token: "MAIN_REF", obtained_at: mainNow });
+    await writeToken(stalePending, { access_token: "PEND_OLD", refresh_token: "PEND_REF", obtained_at: olderTs });
+    assert.equal((await readTokenFile(staleTok)).access_token, "MAIN_NEW");
+    await assert.rejects(() => stat(stalePending));
+
+    await writeToken(stalePending, { access_token: "PEND_EQ", refresh_token: "PEND_REF", obtained_at: mainNow });
+    assert.equal((await readTokenFile(staleTok)).access_token, "MAIN_NEW");
+    await assert.rejects(() => stat(stalePending));
+
     const env = { READWISE_TOKEN_FILE: tok, LIBRARY_PUBLISH_REMOTE: bare, LIBRARY_PUBLISH_API_ORIGIN: srv.origin, LIBRARY_MIN_FINISHED: "1" };
     assert.equal((await runPublish(env)).code, 0);
     assert.equal(calls, 1);
@@ -298,5 +319,144 @@ test("library-snapshot & library-refresh: H1/H2/H3/M6/M7/L contracts", async () 
     await assert.rejects(() => stat(path.join(tmpCovers, "removed.webp")));
   } finally {
     await rm(tmpCovers, { recursive: true, force: true });
+  }
+});
+
+test("library-refresh: preserves existing library.json slugs, genres, description, and fails --strict on slug changes", async () => {
+  const refreshScript = path.join(rootDir, "scripts", "library-refresh.mjs");
+  const tmp = await mkdtemp(path.join(os.tmpdir(), "lib-slug-keep-"));
+  try {
+    const dataDir = path.join(tmp, "src", "data");
+    await mkdir(dataDir, { recursive: true });
+    const existingLib = {
+      exported: TODAY,
+      currentBook: null,
+      books: [
+        {
+          slug: "when-we-believed-in-mermaids",
+          title: "When We Believed in Mermaids",
+          author: "Barbara O'Neal",
+          finishedAt: "2021-10-18T18:30:00Z",
+          finishedDateIso: "2021-10-19",
+          rating: 3,
+          pages: null,
+          format: "Ebook",
+          language: "english",
+          cover: null,
+          thumb: null,
+          isbn13: "9781542004510",
+          description: "Kept description",
+        },
+        {
+          slug: "the-racketeer",
+          title: "The Racketeer",
+          author: "John Grisham",
+          finishedAt: "2020-05-30T18:30:00Z",
+          finishedDateIso: "2020-05-31",
+          rating: 3,
+          pages: 386,
+          format: "Paperback",
+          language: "english",
+          cover: null,
+          thumb: null,
+          genres: ["fiction"],
+          isbn13: "9781444757200",
+        },
+        {
+          slug: "custom-ts-book",
+          title: "Original Title",
+          author: "Author A",
+          finishedAt: "2020-01-05T18:30:00Z",
+          finishedDateIso: "2020-01-06",
+          rating: 4,
+          pages: 200,
+          format: "Paperback",
+          language: "english",
+          cover: null,
+          thumb: null,
+          genres: ["history"],
+          description: "Preserved via finishedAt",
+        },
+      ],
+    };
+    const libPath = path.join(dataDir, "library.json");
+    await writeFile(libPath, `${JSON.stringify(existingLib, null, 2)}\n`, "utf8");
+
+    // Snapshot renames titles: ISBN matches 2, exact finishedAt matches 3rd; all keep slug + genres/description
+    const snapOkPath = path.join(tmp, "snap-ok.json");
+    await writeFile(
+      snapOkPath,
+      JSON.stringify({
+        exported: TODAY,
+        books: [
+          snapBook({
+            title: "When We Believed in Mermaids: A Novel",
+            author: "Barbara O'Neal",
+            finished_reading_at: "2021-10-18T18:30:00Z",
+            isbn: "9781542004510",
+          }),
+          snapBook({
+            title: "The Racketeer [Nov 06, 2012] Grisham, John",
+            author: "John Grisham",
+            finished_reading_at: "2020-05-30T18:30:00Z",
+            isbn: "9781444757200",
+          }),
+          snapBook({
+            title: "Renamed Title Without ISBN",
+            author: "Author A",
+            finished_reading_at: "2020-01-05T18:30:00Z",
+            isbn: null,
+          }),
+        ],
+      }),
+      "utf8",
+    );
+
+    await execFileAsync(process.execPath, [refreshScript, "--input", snapOkPath, "--strict"], { cwd: tmp });
+    const updated = JSON.parse(await readFile(libPath, "utf8"));
+    assert.deepEqual(
+      updated.books.map((b) => b.slug),
+      ["when-we-believed-in-mermaids", "the-racketeer", "custom-ts-book"],
+    );
+    assert.equal(updated.books[0].description, "Kept description");
+    assert.deepEqual(updated.books[1].genres, ["fiction"]);
+    assert.deepEqual(updated.books[2].genres, ["history"]);
+    assert.equal(updated.books[2].description, "Preserved via finishedAt");
+
+    // --strict fails if a still-present book's slug would change (e.g. no ISBN and finishedAt moved so title generates a different slug)
+    const snapChangedSlugPath = path.join(tmp, "snap-changed.json");
+    await writeFile(
+      snapChangedSlugPath,
+      JSON.stringify({
+        exported: TODAY,
+        books: [
+          snapBook({
+            title: "When We Believed in Mermaids: A Novel",
+            author: "Barbara O'Neal",
+            finished_reading_at: "2021-10-18T18:30:00Z",
+            isbn: "9781542004510",
+          }),
+          snapBook({
+            title: "The Racketeer [Nov 06, 2012] Grisham, John",
+            author: "John Grisham",
+            finished_reading_at: "2020-05-30T18:30:00Z",
+            isbn: "9781444757200",
+          }),
+          snapBook({
+            title: "Renamed Title Without ISBN",
+            author: "Author A",
+            finished_reading_at: "2020-01-09T18:30:00Z",
+            isbn: null,
+          }),
+        ],
+      }),
+      "utf8",
+    );
+    await assert.rejects(
+      () => execFileAsync(process.execPath, [refreshScript, "--input", snapChangedSlugPath, "--strict"], { cwd: tmp }),
+      /slug/i,
+    );
+  } finally {
+    await rm(tmp, { recursive: true, force: true });
   }
 });

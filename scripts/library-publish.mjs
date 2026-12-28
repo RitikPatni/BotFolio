@@ -74,18 +74,32 @@ async function writeAndSync(filePath, content) {
   await chmod(filePath, 0o600);
 }
 
-export async function readTokenFile(tokenFile) {
+export async function readTokenFile(tokenFile, { renameFn = rename } = {}) {
   const pending = pendingTokenPath(tokenFile);
   const pendingRaw = await readFile(pending, "utf8").catch(() => null);
+  const mainRaw = await readFile(tokenFile, "utf8").catch(() => null);
+  let mainToken = null;
+  let mainErr = null;
+  if (mainRaw !== null) {
+    try { mainToken = parseToken(mainRaw, "READWISE_TOKEN_FILE"); }
+    catch (err) { mainErr = err; }
+  }
   if (pendingRaw !== null) {
+    let recovered = null;
     try {
-      const recovered = parseToken(pendingRaw, "Pending token");
-      if (recovered.access_token.trim()) { await rename(pending, tokenFile).catch(() => {}); return recovered; }
+      const parsed = parseToken(pendingRaw, "Pending token");
+      if (parsed.access_token.trim()) recovered = parsed;
     } catch { /* empty preflight file */ }
+    if (recovered && (!mainToken || recovered.obtainedMs > mainToken.obtainedMs)) {
+      try { await renameFn(pending, tokenFile); }
+      catch { throw new Error("Unable to recover pending token file"); }
+      return recovered;
+    }
     await rm(pending, { force: true }).catch(() => {});
   }
-  const raw = await readFile(tokenFile, "utf8").catch(() => { throw new Error("Unable to read READWISE_TOKEN_FILE"); });
-  return parseToken(raw, "READWISE_TOKEN_FILE");
+  if (mainToken) return mainToken;
+  if (mainErr) throw mainErr;
+  throw new Error("Unable to read READWISE_TOKEN_FILE");
 }
 
 export async function refreshOAuthToken(tokenFile, token, apiOrigin, { renameFn = rename } = {}) {

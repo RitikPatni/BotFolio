@@ -47,6 +47,8 @@ jobs:
 
       - run: npm ci
 
+      # Note: hiding a book in Readwise removes it from library.json and its covers,
+      # but does not remove hand-written highlight files under src/content/highlights/.
       - name: Refresh library data and covers
         id: refresh
         env:

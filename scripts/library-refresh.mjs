@@ -30,6 +30,7 @@ const thumbsDir = path.join(coversDir, "thumb");
 
 const DEVANAGARI_RE = /[\u0900-\u097F]/;
 const MAX_SLUG_LEN = 100;
+const normalizeIsbn = (v) => String(v || "").replace(/-/g, "").trim().toUpperCase();
 
 export function normalizeKey(value) {
   return String(value || "")
@@ -318,6 +319,83 @@ async function loadExistingMarkdownBooks() {
   return records;
 }
 
+export function matchExistingLibraryBook(snapBook, existingBooks, usedSlugs = new Set()) {
+  if (!Array.isArray(existingBooks) || existingBooks.length === 0) return null;
+  const avail = existingBooks.filter((e) => e && e.slug && !usedSlugs.has(e.slug));
+  const rawIsbn = normalizeIsbn(snapBook.isbn);
+  if (rawIsbn) {
+    const byIsbn = avail.find(
+      (e) => normalizeIsbn(e.isbn13) === rawIsbn || normalizeIsbn(e.isbn10) === rawIsbn,
+    );
+    if (byIsbn) return byIsbn;
+  }
+  if (snapBook.finished_reading_at) {
+    const byTs = avail.filter((e) => e.finishedAt === snapBook.finished_reading_at);
+    if (byTs.length === 1) return byTs[0];
+    if (byTs.length > 1) {
+      const key = normalizeKey(snapBook.title);
+      const stripped = normalizeKey(
+        String(snapBook.title || "").replace(/\([^)]*\)/g, " ").replace(/\[[^\]]*\]/g, " "),
+      );
+      const alias = SNAPSHOT_TITLE_TO_SLUG.get(key) ?? SNAPSHOT_TITLE_TO_SLUG.get(stripped);
+      const slugGuess = slugifyTitle(snapBook.title);
+      const exact = byTs.find(
+        (e) =>
+          (alias && e.slug === alias) ||
+          e.slug === slugGuess ||
+          normalizeKey(e.title) === key ||
+          normalizeKey(e.title) === stripped,
+      );
+      if (exact) return exact;
+    }
+  }
+  return null;
+}
+
+export function findSlugChanges(existingBooks, nextBooks) {
+  if (!Array.isArray(existingBooks) || existingBooks.length === 0) return [];
+  const nextBySlug = new Map(nextBooks.map((b) => [b.slug, b]));
+  const changes = [];
+  for (const prev of existingBooks) {
+    if (!prev?.slug) continue;
+    const p13 = normalizeIsbn(prev.isbn13);
+    const p10 = normalizeIsbn(prev.isbn10);
+    const sameIsbn = (n) => {
+      const n13 = normalizeIsbn(n.isbn13);
+      const n10 = normalizeIsbn(n.isbn10);
+      return Boolean((p13 && (n13 === p13 || n10 === p13)) || (p10 && (n10 === p10 || n13 === p10)));
+    };
+    const sameSlug = nextBySlug.get(prev.slug);
+    if (sameSlug) {
+      if ((p13 || p10) && !sameIsbn(sameSlug)) {
+        const moved = nextBooks.find((n) => n.slug !== prev.slug && sameIsbn(n));
+        if (moved) changes.push({ from: prev.slug, to: moved.slug });
+      }
+      continue;
+    }
+    const byIsbn = (p13 || p10) ? nextBooks.find((n) => sameIsbn(n)) : null;
+    if (byIsbn) { changes.push({ from: prev.slug, to: byIsbn.slug }); continue; }
+    const byTs = prev.finishedAt
+      ? nextBooks.find(
+          (n) =>
+            n.finishedAt === prev.finishedAt &&
+            !existingBooks.some((e) => e.slug === n.slug && e.finishedAt === n.finishedAt),
+        )
+      : null;
+    if (byTs) { changes.push({ from: prev.slug, to: byTs.slug }); continue; }
+    const prevKey = normalizeKey(prev.title);
+    const byTitle = prevKey
+      ? nextBooks.find(
+          (n) =>
+            normalizeKey(n.title) === prevKey &&
+            !existingBooks.some((e) => e.slug === n.slug && normalizeKey(e.title) === prevKey),
+        )
+      : null;
+    if (byTitle) changes.push({ from: prev.slug, to: byTitle.slug });
+  }
+  return changes;
+}
+
 export function matchExistingBook(snapBook, mdBooks) {
   const key = normalizeKey(snapBook.title);
   const strippedSnap = normalizeKey(
@@ -415,19 +493,21 @@ async function main() {
     process.exit(1);
   }
 
+  let existingBooks = [];
+  if (existsSync(outputJsonPath)) {
+    const existing = JSON.parse(await readFile(outputJsonPath, "utf8"));
+    if (Array.isArray(existing.books)) {
+      existingBooks = existing.books;
+    }
+  }
+
   let snapshot;
   if (strict) {
     const fileStat = await stat(inputPath);
     if (fileStat.size > MAX_SNAPSHOT_BYTES) {
       throw new Error(`Snapshot exceeds max size (${fileStat.size} > ${MAX_SNAPSHOT_BYTES} bytes)`);
     }
-    let existingFinishedCount = null;
-    if (existsSync(outputJsonPath)) {
-      const existing = JSON.parse(await readFile(outputJsonPath, "utf8"));
-      if (Array.isArray(existing.books)) {
-        existingFinishedCount = existing.books.length;
-      }
-    }
+    const existingFinishedCount = existingBooks.length > 0 ? existingBooks.length : null;
     const rawBuf = await readFile(inputPath);
     snapshot = validateSnapshotBytes(rawBuf, { existingFinishedCount, allowLargeDrop }).snapshot;
   } else {
@@ -491,24 +571,59 @@ async function main() {
         String(a.title || "").localeCompare(String(b.title || ""), "en"),
     );
 
+  const existingMatches = new Map();
+  const usedExistingSlugs = new Set();
+  for (let i = 0; i < finishedRaw.length; i += 1) {
+    const rawIsbn = normalizeIsbn(finishedRaw[i].isbn);
+    if (!rawIsbn) continue;
+    const hit = existingBooks.find(
+      (e) =>
+        e?.slug &&
+        !usedExistingSlugs.has(e.slug) &&
+        (normalizeIsbn(e.isbn13) === rawIsbn || normalizeIsbn(e.isbn10) === rawIsbn),
+    );
+    if (hit) {
+      existingMatches.set(i, hit);
+      usedExistingSlugs.add(hit.slug);
+    }
+  }
+  for (let pass = 0; pass < 2; pass += 1) {
+    for (let i = 0; i < finishedRaw.length; i += 1) {
+      if (existingMatches.has(i)) continue;
+      const hit = matchExistingLibraryBook(finishedRaw[i], existingBooks, usedExistingSlugs);
+      if (hit) {
+        existingMatches.set(i, hit);
+        usedExistingSlugs.add(hit.slug);
+      }
+    }
+  }
+
+  const reservedExistingSlugs = new Set(usedExistingSlugs);
   const usedSlugs = new Set();
   const matchedMdSlugs = new Set();
   const books = [];
 
-  for (const raw of finishedRaw) {
-    const md = matchExistingBook(raw, mdBooks);
-    let slug = md?.slug || slugifyTitle(raw.title);
-    if (usedSlugs.has(slug)) {
+  for (let i = 0; i < finishedRaw.length; i += 1) {
+    const raw = finishedRaw[i];
+    const existing = existingMatches.get(i) ?? null;
+    const md =
+      (existing && mdBooks.find((m) => m.slug === existing.slug)) ||
+      matchExistingBook(raw, mdBooks);
+    let slug = existing?.slug || md?.slug || slugifyTitle(raw.title);
+    const taken = (candidate) =>
+      usedSlugs.has(candidate) ||
+      (candidate !== existing?.slug && reservedExistingSlugs.has(candidate));
+    if (taken(slug)) {
       let n = 2;
-      while (usedSlugs.has(`${slug}-${n}`)) n += 1;
+      while (taken(`${slug}-${n}`)) n += 1;
       slug = `${slug}-${n}`;
     }
     usedSlugs.add(slug);
     if (md) matchedMdSlugs.add(md.slug);
 
     const title = cleanTitle(raw.title, slug);
-    const author = cleanAuthor(raw.author, md?.author || "");
-    const language = inferLanguage(slug, raw.title, md?.language || "");
+    const author = cleanAuthor(raw.author, md?.author || existing?.author || "");
+    const language = inferLanguage(slug, raw.title, md?.language || existing?.language || "");
 
     let coverPaths = { cover: null, thumb: null };
     if (!BLANK_COVER_SLUGS.has(slug)) {
@@ -534,10 +649,12 @@ async function main() {
     const isbn13 =
       (raw.isbn && String(raw.isbn).length === 13 ? String(raw.isbn) : "") ||
       md?.isbn13 ||
+      existing?.isbn13 ||
       "";
     const isbn10 =
       (raw.isbn && String(raw.isbn).length === 10 ? String(raw.isbn) : "") ||
       md?.isbn10 ||
+      existing?.isbn10 ||
       "";
 
     const record = {
@@ -554,16 +671,33 @@ async function main() {
       thumb: coverPaths.thumb,
     };
 
-    if (md?.genres?.length) record.genres = md.genres;
-    if (md?.publishedYear) record.publishedYear = md.publishedYear;
-    if (md?.publisher) record.publisher = md.publisher;
+    const genres = existing?.genres?.length ? existing.genres : md?.genres;
+    const publishedYear = md?.publishedYear || existing?.publishedYear || "";
+    const publisher = md?.publisher || existing?.publisher || "";
+    const openlibraryUrl = md?.openlibraryUrl || existing?.openlibraryUrl || "";
+    const description = existing?.description
+      ? cleanDescription(existing.description)
+      : md?.description || "";
+    const inlineNotes = md?.inlineNotes?.length ? md.inlineNotes : existing?.inlineNotes;
+
+    if (genres?.length) record.genres = genres;
+    if (publishedYear) record.publishedYear = publishedYear;
+    if (publisher) record.publisher = publisher;
     if (isbn13) record.isbn13 = isbn13;
     if (isbn10) record.isbn10 = isbn10;
-    if (md?.openlibraryUrl) record.openlibraryUrl = md.openlibraryUrl;
-    if (md?.description) record.description = md.description;
-    if (md?.inlineNotes?.length) record.inlineNotes = md.inlineNotes;
+    if (openlibraryUrl) record.openlibraryUrl = openlibraryUrl;
+    if (description) record.description = description;
+    if (inlineNotes?.length) record.inlineNotes = inlineNotes;
 
     books.push(record);
+  }
+
+  if (strict) {
+    const slugChanges = findSlugChanges(existingBooks, books);
+    if (slugChanges.length > 0) {
+      const detail = slugChanges.map((c) => `${c.from} -> ${c.to}`).join(", ");
+      throw new Error(`Refusing refresh: still-present book slug(s) would change: ${detail}`);
+    }
   }
 
   const removedBookSlugs = mdBooks
