@@ -309,6 +309,17 @@ test("Task 7: public/llms.txt lists /bookmarks and /subscribe", async () => {
   assert.match(llms, /https:\/\/ritikpatni\.me\/subscribe\b/);
   assert.match(llms, /https:\/\/ritikpatni\.me\/rss\.xml\b/);
   assert.doesNotMatch(llms, /blogroll/i);
+  assert.doesNotMatch(llms, /\): https:\/\//);
+  assert.match(llms, /^- \[Coding\]\(https:\/\/ritikpatni\.me\/coding\): /m);
+  const bullets = llms.split(/\r?\n/).filter((line) => line.startsWith("- "));
+  assert.ok(bullets.length > 0, "Expected bullet entries in public/llms.txt");
+  for (const line of bullets) {
+    assert.match(
+      line,
+      /^- \[[^\]]+\]\(https:\/\/ritikpatni\.me\/[^\s)]+\)(?:: .+)?$/,
+      `Expected llmstxt.org markdown link format: ${line}`,
+    );
+  }
 });
 
 test("cleanup #11: listing kbd hint is fine-pointer+JS only, AT Protocol gap not doubled, filter pills instant on keyboard, and prose URLs/hashtags/email wrap cleanly", async () => {
