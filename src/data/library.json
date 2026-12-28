@@ -1,18 +1,32 @@
 {
-  "exported": "2026-12-26",
+  "exported": "2026-12-28",
   "currentBook": {
-    "slug": "deewar-mein-ek-khidki-rehti-thi",
-    "title": "दीवार में एक खिड़की रहती थी",
-    "author": "विनोद कुमार शुक्ल",
-    "startedAt": "2026-12-18T10:11:37Z",
-    "startedDateIso": "2026-12-18",
-    "progress": 78,
-    "pages": 200,
+    "slug": "book-0d891532a0e1",
+    "title": "विश्वगुरु । Vishwaguru",
+    "author": "नीलोत्पल मृणाल, Nilotpal Mrinal",
+    "startedAt": "2026-12-27T09:17:16Z",
+    "startedDateIso": "2026-12-27",
+    "progress": 2,
+    "pages": 448,
     "format": "Paperback",
     "language": "hindi",
-    "cover": "/covers/deewar-mein-ek-khidki-rehti-thi.webp"
+    "cover": "/covers/book-0d891532a0e1.webp"
   },
   "books": [
+    {
+      "slug": "deewar-mein-ek-khidki-rehti-thi",
+      "title": "दीवार में एक खिड़की रहती थी",
+      "author": "विनोद कुमार शुक्ल",
+      "finishedAt": "2026-12-27T09:14:57Z",
+      "finishedDateIso": "2026-12-27",
+      "rating": 2,
+      "pages": 243,
+      "format": "Paperback",
+      "language": "hindi",
+      "cover": "/covers/deewar-mein-ek-khidki-rehti-thi.webp",
+      "thumb": "/covers/thumb/deewar-mein-ek-khidki-rehti-thi.webp",
+      "isbn13": "9789392820786"
+    },
     {
       "slug": "tumhari-auqat-kya-hai-piyush-mishra",
       "title": "Tumhari Auqat Kya Hai Piyush Mishra",
