@@ -97,4 +97,3 @@ User-agent: *
 Allow: /
 
 Sitemap: https://ritikpatni.me/sitemap.xml
-LLMS: https://ritikpatni.me/llms.txt
