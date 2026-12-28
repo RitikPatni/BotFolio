@@ -423,10 +423,10 @@ test("library-refresh: preserves existing library.json slugs, genres, descriptio
     assert.deepEqual(updated.books[2].genres, ["history"]);
     assert.equal(updated.books[2].description, "Preserved via finishedAt");
 
-    // --strict fails if a still-present book's slug would change (e.g. no ISBN and finishedAt moved so title generates a different slug)
-    const snapChangedSlugPath = path.join(tmp, "snap-changed.json");
+    // Moving finishedAt on an exact-title book still preserves its existing slug across ALL books
+    const snapMovedTsPath = path.join(tmp, "snap-moved-ts.json");
     await writeFile(
-      snapChangedSlugPath,
+      snapMovedTsPath,
       JSON.stringify({
         exported: TODAY,
         books: [
@@ -452,9 +452,245 @@ test("library-refresh: preserves existing library.json slugs, genres, descriptio
       }),
       "utf8",
     );
-    await assert.rejects(
-      () => execFileAsync(process.execPath, [refreshScript, "--input", snapChangedSlugPath, "--strict"], { cwd: tmp }),
-      /slug/i,
+    await execFileAsync(process.execPath, [refreshScript, "--input", snapMovedTsPath, "--strict"], { cwd: tmp });
+    const afterMovedTs = JSON.parse(await readFile(libPath, "utf8"));
+    assert.deepEqual(
+      afterMovedTs.books.map((b) => b.slug),
+      ["when-we-believed-in-mermaids", "the-racketeer", "custom-ts-book"],
+    );
+
+    const { findSlugChanges } = await import("./library-refresh.mjs");
+    assert.deepEqual(
+      findSlugChanges(
+        [{ slug: "custom-ts-book", title: "Renamed Title Without ISBN", author: "Author A", finishedAt: "2020-01-09T18:30:00Z" }],
+        [{ slug: "renamed-title-without-isbn", title: "Renamed Title Without ISBN", author: "Author A", finishedAt: "2020-01-09T18:30:00Z" }],
+      ),
+      [{ from: "custom-ts-book", to: "renamed-title-without-isbn" }],
+    );
+  } finally {
+    await rm(tmp, { recursive: true, force: true });
+  }
+});
+
+test("library-refresh: finishedAt fallback guards same-day addition, same-day hide+add, and Hindi/Latin author compatibility", async () => {
+  const refreshScript = path.join(rootDir, "scripts", "library-refresh.mjs");
+  const { authorsCompatible, findSlugChanges } = await import("./library-refresh.mjs");
+  assert.equal(authorsCompatible("विनोद कुमार शुक्ल", "Vinod Kumar Shukla"), true);
+  assert.equal(authorsCompatible("नीलोत्पल मृणाल, Nilotpal Mrinal", "Nilotpal Mrinal"), true);
+  assert.equal(authorsCompatible("नीलोत्पल मृणाल", "Nilotpal Mrinal"), true);
+  assert.equal(authorsCompatible("मानव कौल", "Kaul, Manav"), true);
+  assert.equal(authorsCompatible("Abhishek Singh", "Ajay Raj Singh"), false);
+  assert.equal(authorsCompatible("Format: Paperback", "Agatha Christie"), false);
+  const tmp = await mkdtemp(path.join(os.tmpdir(), "lib-ts-guard-"));
+  try {
+    const dataDir = path.join(tmp, "src", "data");
+    await mkdir(dataDir, { recursive: true });
+    const libPath = path.join(dataDir, "library.json");
+
+    // 1. Same-day addition: a new Latin-titled book finished 2024-01-31 must NOT take prem-kabootar's slug/metadata
+    const baseExisting = {
+      exported: TODAY,
+      currentBook: null,
+      books: [
+        {
+          slug: "prem-kabootar",
+          title: "प्रेम कबूतर",
+          author: "Manav Kaul",
+          finishedAt: "2024-01-31T18:30:00Z",
+          finishedDateIso: "2024-02-01",
+          rating: 4,
+          pages: 140,
+          format: "Paperback",
+          language: "hindi",
+          cover: null,
+          thumb: null,
+          genres: ["hindi-fiction"],
+          description: "Prem Kabootar metadata",
+        },
+        {
+          slug: "old-isbn-book",
+          title: "Old ISBN Book",
+          author: "Manav Kaul",
+          finishedAt: "2024-02-10T18:30:00Z",
+          finishedDateIso: "2024-02-11",
+          rating: 4,
+          pages: 180,
+          format: "Paperback",
+          language: "english",
+          cover: null,
+          thumb: null,
+          isbn13: "9781111111111",
+          genres: ["essay"],
+          description: "Old ISBN metadata",
+        },
+        {
+          slug: "vinod-book",
+          title: "पुराना शीर्षक",
+          author: "विनोद कुमार शुक्ल",
+          finishedAt: "2024-03-01T18:30:00Z",
+          finishedDateIso: "2024-03-02",
+          rating: 5,
+          pages: 210,
+          format: "Paperback",
+          language: "hindi",
+          cover: null,
+          thumb: null,
+          genres: ["literature"],
+          description: "Vinod metadata",
+        },
+        {
+          slug: "nilotpal-book",
+          title: "Old Nilotpal Title",
+          author: "Nilotpal Mrinal",
+          finishedAt: "2024-03-05T18:30:00Z",
+          finishedDateIso: "2024-03-06",
+          rating: 4,
+          pages: 220,
+          format: "Paperback",
+          language: "hindi",
+          cover: null,
+          thumb: null,
+          genres: ["satire"],
+          description: "Nilotpal metadata",
+        },
+      ],
+    };
+    await writeFile(libPath, `${JSON.stringify(baseExisting, null, 2)}\n`, "utf8");
+
+    const snapSameDayAdd = path.join(tmp, "snap-same-day-add.json");
+    await writeFile(
+      snapSameDayAdd,
+      JSON.stringify({
+        exported: TODAY,
+        books: [
+          // Sorts before "प्रेम कबूतर" on same finished_reading_at; even same author must not steal prem-kabootar
+          snapBook({
+            title: "A Brand New Latin Book",
+            author: "Manav Kaul",
+            finished_reading_at: "2024-01-31T18:30:00Z",
+            isbn: null,
+          }),
+          snapBook({
+            title: "प्रेम कबूतर",
+            author: "Kaul, Manav",
+            finished_reading_at: "2024-01-31T18:30:00Z",
+            isbn: null,
+          }),
+          snapBook({
+            title: "Old ISBN Book",
+            author: "Manav Kaul",
+            finished_reading_at: "2024-02-10T18:30:00Z",
+            isbn: "9781111111111",
+          }),
+          // Unique unmatched timestamp + Hindi/Latin author spelling should still preserve slug + metadata
+          snapBook({
+            title: "Renamed Vinod Book",
+            author: "Vinod Kumar Shukla",
+            finished_reading_at: "2024-03-01T18:30:00Z",
+            isbn: null,
+          }),
+          snapBook({
+            title: "Renamed Nilotpal Book",
+            author: "नीलोत्पल मृणाल, Nilotpal Mrinal",
+            finished_reading_at: "2024-03-05T18:30:00Z",
+            isbn: null,
+          }),
+        ],
+      }),
+      "utf8",
+    );
+
+    await execFileAsync(process.execPath, [refreshScript, "--input", snapSameDayAdd, "--strict"], { cwd: tmp });
+    const afterAdd = JSON.parse(await readFile(libPath, "utf8"));
+    const prem = afterAdd.books.find((b) => b.title === "प्रेम कबूतर");
+    const added = afterAdd.books.find((b) => b.title === "A Brand New Latin Book");
+    const vinod = afterAdd.books.find((b) => b.title === "Renamed Vinod Book");
+    const nilotpal = afterAdd.books.find((b) => b.title === "Renamed Nilotpal Book");
+    assert.equal(prem?.slug, "prem-kabootar");
+    assert.deepEqual(prem?.genres, ["hindi-fiction"]);
+    assert.equal(prem?.description, "Prem Kabootar metadata");
+    assert.equal(added?.slug, "a-brand-new-latin-book");
+    assert.equal(added?.genres, undefined);
+    assert.equal(added?.description, undefined);
+    assert.equal(vinod?.slug, "vinod-book");
+    assert.equal(vinod?.description, "Vinod metadata");
+    assert.equal(nilotpal?.slug, "nilotpal-book");
+    assert.equal(nilotpal?.description, "Nilotpal metadata");
+
+    // 2. Same-day hide+add: hiding a book and adding a different book on the same date must NOT inherit slug/metadata
+    //    (tested for both incompatible authors and conflicting ISBNs with same author)
+    await writeFile(libPath, `${JSON.stringify(baseExisting, null, 2)}\n`, "utf8");
+    const snapHideAdd = path.join(tmp, "snap-hide-add.json");
+    await writeFile(
+      snapHideAdd,
+      JSON.stringify({
+        exported: TODAY,
+        books: [
+          // prem-kabootar hidden; different author book added on 2024-01-31
+          snapBook({
+            title: "Unrelated Daymate",
+            author: "Someone Else",
+            finished_reading_at: "2024-01-31T18:30:00Z",
+            isbn: null,
+          }),
+          // old-isbn-book hidden; same-author book with conflicting ISBN added on 2024-02-10
+          snapBook({
+            title: "Different ISBN Same Author",
+            author: "Manav Kaul",
+            finished_reading_at: "2024-02-10T18:30:00Z",
+            isbn: "9782222222222",
+          }),
+          // vinod-book hidden; TWO unmatched same-author books added on 2024-03-01 (ambiguous -> neither inherits)
+          snapBook({
+            title: "Ambiguous One",
+            author: "Vinod Kumar Shukla",
+            finished_reading_at: "2024-03-01T18:30:00Z",
+            isbn: null,
+          }),
+          snapBook({
+            title: "Ambiguous Two",
+            author: "Vinod Kumar Shukla",
+            finished_reading_at: "2024-03-01T18:30:00Z",
+            isbn: null,
+          }),
+          snapBook({
+            title: "Old Nilotpal Title",
+            author: "Nilotpal Mrinal",
+            finished_reading_at: "2024-03-05T18:30:00Z",
+            isbn: null,
+          }),
+        ],
+      }),
+      "utf8",
+    );
+
+    await execFileAsync(process.execPath, [refreshScript, "--input", snapHideAdd, "--strict"], { cwd: tmp });
+    const afterHideAdd = JSON.parse(await readFile(libPath, "utf8"));
+    assert.equal(afterHideAdd.books.some((b) => b.slug === "prem-kabootar"), false);
+    assert.equal(afterHideAdd.books.some((b) => b.slug === "old-isbn-book"), false);
+    assert.equal(afterHideAdd.books.some((b) => b.slug === "vinod-book"), false);
+
+    const daymate = afterHideAdd.books.find((b) => b.title === "Unrelated Daymate");
+    assert.equal(daymate?.slug, "unrelated-daymate");
+    assert.equal(daymate?.genres, undefined);
+    assert.equal(daymate?.description, undefined);
+
+    const diffIsbn = afterHideAdd.books.find((b) => b.title === "Different ISBN Same Author");
+    assert.equal(diffIsbn?.slug, "different-isbn-same-author");
+    assert.equal(diffIsbn?.genres, undefined);
+    assert.equal(diffIsbn?.description, undefined);
+
+    const amb1 = afterHideAdd.books.find((b) => b.title === "Ambiguous One");
+    const amb2 = afterHideAdd.books.find((b) => b.title === "Ambiguous Two");
+    assert.equal(amb1?.slug, "ambiguous-one");
+    assert.equal(amb1?.description, undefined);
+    assert.equal(amb2?.slug, "ambiguous-two");
+    assert.equal(amb2?.description, undefined);
+
+    // findSlugChanges must not falsely flag same-day hide+add with different author or conflicting ISBN
+    assert.deepEqual(
+      findSlugChanges(baseExisting.books, afterHideAdd.books),
+      [],
     );
   } finally {
     await rm(tmp, { recursive: true, force: true });

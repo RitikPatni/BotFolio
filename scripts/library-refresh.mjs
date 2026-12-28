@@ -319,42 +319,265 @@ async function loadExistingMarkdownBooks() {
   return records;
 }
 
+function isbnMatches(a, b) {
+  const na = normalizeIsbn(a);
+  const nb = normalizeIsbn(b);
+  if (!na || !nb) return false;
+  if (na === nb) return true;
+  if (na.length === 13 && na.startsWith("978") && nb.length === 10) {
+    return na.slice(3, 12) === nb.slice(0, 9);
+  }
+  if (nb.length === 13 && nb.startsWith("978") && na.length === 10) {
+    return nb.slice(3, 12) === na.slice(0, 9);
+  }
+  return false;
+}
+
+function recordIsbnsConflict(a, b) {
+  const aList = [normalizeIsbn(a?.isbn), normalizeIsbn(a?.isbn13), normalizeIsbn(a?.isbn10)].filter(Boolean);
+  const bList = [normalizeIsbn(b?.isbn), normalizeIsbn(b?.isbn13), normalizeIsbn(b?.isbn10)].filter(Boolean);
+  if (aList.length === 0 || bList.length === 0) return false;
+  return !aList.some((ai) => bList.some((bi) => isbnMatches(ai, bi)));
+}
+
+const DEVA_TRANSLIT_MAP = {
+  "अ": "a", "आ": "a", "इ": "i", "ई": "i", "उ": "u", "ऊ": "u", "ऋ": "ri",
+  "ए": "e", "ऐ": "ai", "ओ": "o", "औ": "au",
+  "ा": "a", "ि": "i", "ी": "i", "ु": "u", "ू": "u", "ृ": "ri",
+  "े": "e", "ै": "ai", "ो": "o", "ौ": "au",
+  "ं": "n", "ँ": "n", "ः": "h", "्": "", "़": "",
+  "क": "k", "ख": "kh", "ग": "g", "घ": "gh", "ङ": "n",
+  "च": "ch", "छ": "chh", "ज": "j", "झ": "jh", "ञ": "n",
+  "ट": "t", "ठ": "th", "ड": "d", "ढ": "dh", "ण": "n",
+  "त": "t", "थ": "th", "द": "d", "ध": "dh", "न": "n",
+  "प": "p", "फ": "ph", "ब": "b", "भ": "bh", "म": "m",
+  "य": "y", "र": "r", "ल": "l", "ळ": "l", "व": "v",
+  "श": "sh", "ष": "sh", "स": "s", "ह": "h",
+  "क़": "q", "ख़": "kh", "ग़": "g", "ज़": "z", "ड़": "d", "ढ़": "dh", "फ़": "f",
+};
+
+function transliterateDevanagari(str) {
+  let out = "";
+  const chars = [...str.normalize("NFC")];
+  for (let i = 0; i < chars.length; i += 1) {
+    const ch = chars[i];
+    const pair = i + 1 < chars.length ? ch + chars[i + 1] : "";
+    if (pair && Object.hasOwn(DEVA_TRANSLIT_MAP, pair)) {
+      out += DEVA_TRANSLIT_MAP[pair];
+      i += 1;
+    } else if (Object.hasOwn(DEVA_TRANSLIT_MAP, ch)) {
+      out += DEVA_TRANSLIT_MAP[ch];
+    } else {
+      out += ch;
+    }
+  }
+  return out;
+}
+
+function phoneticAuthorToken(token) {
+  let s = String(token || "");
+  const isDeva = DEVANAGARI_RE.test(s);
+  if (isDeva) s = transliterateDevanagari(s);
+  const ascii = s
+    .normalize("NFKD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]/g, "");
+  if (!ascii) {
+    return isDeva ? "" : token.normalize("NFC").toLowerCase();
+  }
+  const leadVowel = /^[aeiou]/.test(ascii) ? ascii[0] : "";
+  const consonants = ascii
+    .replace(/ph/g, "f")
+    .replace(/sh/g, "s")
+    .replace(/chh|ch/g, "c")
+    .replace(/kh/g, "k")
+    .replace(/gh/g, "g")
+    .replace(/th/g, "t")
+    .replace(/dh/g, "d")
+    .replace(/bh/g, "b")
+    .replace(/jh/g, "j")
+    .replace(/q/g, "k")
+    .replace(/w/g, "v")
+    .replace(/z/g, "j")
+    .replace(/[aeiou]/g, "")
+    .replace(/nh$/g, "ng")
+    .replace(/y$/g, "")
+    .replace(/([a-z])\1+/g, "$1");
+  return `${leadVowel}${consonants}`;
+}
+
+function extractAuthorTokens(rawAuthor) {
+  const s = String(rawAuthor || "").trim();
+  if (!s || /^Format:/i.test(s)) return [];
+  const parts = s
+    .replace(/['\u2019]/g, "")
+    .split(/[^\p{L}\p{N}\p{M}]+/u)
+    .filter(Boolean);
+  const tokens = [];
+  const seen = new Set();
+  for (const part of parts) {
+    const key = phoneticAuthorToken(part);
+    if (!key || seen.has(key)) continue;
+    seen.add(key);
+    tokens.push({ key, rawLen: [...part].length });
+  }
+  return tokens;
+}
+
+export function authorsCompatible(a, b) {
+  const ta = extractAuthorTokens(a);
+  const tb = extractAuthorTokens(b);
+  if (ta.length === 0 || tb.length === 0) return false;
+  const setA = new Set(ta.map((t) => t.key));
+  const setB = new Set(tb.map((t) => t.key));
+  const aInB =
+    ta.every((t) => setB.has(t.key)) &&
+    (ta.length > 1 || tb.length === 1 || ta[0].rawLen >= 3);
+  const bInA =
+    tb.every((t) => setA.has(t.key)) &&
+    (tb.length > 1 || ta.length === 1 || tb[0].rawLen >= 3);
+  return aInB || bInA;
+}
+
+function titleMatchInfo(title) {
+  const key = normalizeKey(title);
+  const stripped = normalizeKey(
+    String(title || "").replace(/\([^)]*\)/g, " ").replace(/\[[^\]]*\]/g, " "),
+  );
+  return {
+    key,
+    stripped,
+    alias: SNAPSHOT_TITLE_TO_SLUG.get(key) ?? SNAPSHOT_TITLE_TO_SLUG.get(stripped) ?? null,
+    slugGuess: slugifyTitle(title),
+  };
+}
+
+export function matchExistingLibraryBooks(finishedRaw, existingBooks) {
+  const matches = new Map();
+  const usedSlugs = new Set();
+  if (!Array.isArray(finishedRaw) || !Array.isArray(existingBooks) || existingBooks.length === 0) {
+    return { matches, usedSlugs };
+  }
+
+  const validExisting = existingBooks.filter((e) => e && e.slug);
+  const snapMeta = finishedRaw.map((snap) => ({
+    snap,
+    isbn: normalizeIsbn(snap?.isbn),
+    ...titleMatchInfo(snap?.title),
+  }));
+
+  const claim = (i, hit) => {
+    if (!hit) return false;
+    matches.set(i, hit);
+    usedSlugs.add(hit.slug);
+    return true;
+  };
+
+  // Pass 1: ISBN across ALL books
+  for (let i = 0; i < snapMeta.length; i += 1) {
+    const { isbn } = snapMeta[i];
+    if (!isbn) continue;
+    const hit = validExisting.find(
+      (e) => !usedSlugs.has(e.slug) && (isbnMatches(isbn, e.isbn13) || isbnMatches(isbn, e.isbn10)),
+    );
+    claim(i, hit);
+  }
+
+  // Pass 2: Exact title across ALL books
+  for (let i = 0; i < snapMeta.length; i += 1) {
+    if (matches.has(i)) continue;
+    const { snap, key, stripped } = snapMeta[i];
+    if (!key && !stripped) continue;
+    const titleMatches = (e) => {
+      const ek = normalizeKey(e.title);
+      return Boolean(ek && (ek === key || (stripped && ek === stripped)));
+    };
+    const hit =
+      validExisting.find((e) => !usedSlugs.has(e.slug) && e.finishedAt === snap.finished_reading_at && titleMatches(e)) ||
+      validExisting.find((e) => !usedSlugs.has(e.slug) && titleMatches(e));
+    claim(i, hit);
+  }
+
+  // Pass 3: Alias across ALL books
+  for (let i = 0; i < snapMeta.length; i += 1) {
+    if (matches.has(i)) continue;
+    const { alias } = snapMeta[i];
+    if (!alias) continue;
+    const hit = validExisting.find((e) => !usedSlugs.has(e.slug) && e.slug === alias);
+    claim(i, hit);
+  }
+
+  // Pass 4: Slug across ALL books
+  for (let i = 0; i < snapMeta.length; i += 1) {
+    if (matches.has(i)) continue;
+    const { slugGuess } = snapMeta[i];
+    if (!slugGuess) continue;
+    const hit = validExisting.find((e) => !usedSlugs.has(e.slug) && e.slug === slugGuess);
+    claim(i, hit);
+  }
+
+  // Pass 5: finishedAt fallback ONLY when exactly 1 unmatched snapshot book and
+  // exactly 1 unmatched existing book share the timestamp, ISBNs don't conflict,
+  // and authors are compatible.
+  const unmatchedSnapByTs = new Map();
+  for (let i = 0; i < snapMeta.length; i += 1) {
+    if (matches.has(i)) continue;
+    const ts = snapMeta[i].snap?.finished_reading_at;
+    if (!ts) continue;
+    const group = unmatchedSnapByTs.get(ts) ?? [];
+    group.push(i);
+    unmatchedSnapByTs.set(ts, group);
+  }
+  const unmatchedExistingByTs = new Map();
+  for (const e of validExisting) {
+    if (usedSlugs.has(e.slug) || !e.finishedAt) continue;
+    const group = unmatchedExistingByTs.get(e.finishedAt) ?? [];
+    group.push(e);
+    unmatchedExistingByTs.set(e.finishedAt, group);
+  }
+  for (const [ts, snapIndices] of unmatchedSnapByTs.entries()) {
+    if (snapIndices.length !== 1) continue;
+    const existingGroup = unmatchedExistingByTs.get(ts);
+    if (!existingGroup || existingGroup.length !== 1) continue;
+    const idx = snapIndices[0];
+    const snap = snapMeta[idx].snap;
+    const candidate = existingGroup[0];
+    if (recordIsbnsConflict(snap, candidate)) continue;
+    if (!authorsCompatible(snap.author, candidate.author)) continue;
+    claim(idx, candidate);
+  }
+
+  return { matches, usedSlugs };
+}
+
 export function matchExistingLibraryBook(snapBook, existingBooks, usedSlugs = new Set()) {
   if (!Array.isArray(existingBooks) || existingBooks.length === 0) return null;
   const avail = existingBooks.filter((e) => e && e.slug && !usedSlugs.has(e.slug));
-  const rawIsbn = normalizeIsbn(snapBook.isbn);
-  if (rawIsbn) {
-    const byIsbn = avail.find(
-      (e) => normalizeIsbn(e.isbn13) === rawIsbn || normalizeIsbn(e.isbn10) === rawIsbn,
-    );
-    if (byIsbn) return byIsbn;
-  }
-  if (snapBook.finished_reading_at) {
-    const byTs = avail.filter((e) => e.finishedAt === snapBook.finished_reading_at);
-    if (byTs.length === 1) return byTs[0];
-    if (byTs.length > 1) {
-      const key = normalizeKey(snapBook.title);
-      const stripped = normalizeKey(
-        String(snapBook.title || "").replace(/\([^)]*\)/g, " ").replace(/\[[^\]]*\]/g, " "),
-      );
-      const alias = SNAPSHOT_TITLE_TO_SLUG.get(key) ?? SNAPSHOT_TITLE_TO_SLUG.get(stripped);
-      const slugGuess = slugifyTitle(snapBook.title);
-      const exact = byTs.find(
-        (e) =>
-          (alias && e.slug === alias) ||
-          e.slug === slugGuess ||
-          normalizeKey(e.title) === key ||
-          normalizeKey(e.title) === stripped,
-      );
-      if (exact) return exact;
-    }
-  }
-  return null;
+  const { matches } = matchExistingLibraryBooks([snapBook], avail);
+  return matches.get(0) ?? null;
 }
 
 export function findSlugChanges(existingBooks, nextBooks) {
   if (!Array.isArray(existingBooks) || existingBooks.length === 0) return [];
-  const nextBySlug = new Map(nextBooks.map((b) => [b.slug, b]));
+  const existingBySlug = new Map(existingBooks.filter((b) => b?.slug).map((b) => [b.slug, b]));
+  const nextBySlug = new Map(nextBooks.filter((b) => b?.slug).map((b) => [b.slug, b]));
+
+  const unmatchedPrevByTs = new Map();
+  for (const prev of existingBooks) {
+    if (!prev?.slug || nextBySlug.has(prev.slug) || !prev.finishedAt) continue;
+    const group = unmatchedPrevByTs.get(prev.finishedAt) ?? [];
+    group.push(prev);
+    unmatchedPrevByTs.set(prev.finishedAt, group);
+  }
+  const unmatchedNextByTs = new Map();
+  for (const next of nextBooks) {
+    if (!next?.slug || existingBySlug.has(next.slug) || !next.finishedAt) continue;
+    const group = unmatchedNextByTs.get(next.finishedAt) ?? [];
+    group.push(next);
+    unmatchedNextByTs.set(next.finishedAt, group);
+  }
+
   const changes = [];
   for (const prev of existingBooks) {
     if (!prev?.slug) continue;
@@ -363,7 +586,10 @@ export function findSlugChanges(existingBooks, nextBooks) {
     const sameIsbn = (n) => {
       const n13 = normalizeIsbn(n.isbn13);
       const n10 = normalizeIsbn(n.isbn10);
-      return Boolean((p13 && (n13 === p13 || n10 === p13)) || (p10 && (n10 === p10 || n13 === p10)));
+      return Boolean(
+        (p13 && (isbnMatches(p13, n13) || isbnMatches(p13, n10))) ||
+        (p10 && (isbnMatches(p10, n10) || isbnMatches(p10, n13))),
+      );
     };
     const sameSlug = nextBySlug.get(prev.slug);
     if (sameSlug) {
@@ -375,14 +601,6 @@ export function findSlugChanges(existingBooks, nextBooks) {
     }
     const byIsbn = (p13 || p10) ? nextBooks.find((n) => sameIsbn(n)) : null;
     if (byIsbn) { changes.push({ from: prev.slug, to: byIsbn.slug }); continue; }
-    const byTs = prev.finishedAt
-      ? nextBooks.find(
-          (n) =>
-            n.finishedAt === prev.finishedAt &&
-            !existingBooks.some((e) => e.slug === n.slug && e.finishedAt === n.finishedAt),
-        )
-      : null;
-    if (byTs) { changes.push({ from: prev.slug, to: byTs.slug }); continue; }
     const prevKey = normalizeKey(prev.title);
     const byTitle = prevKey
       ? nextBooks.find(
@@ -391,7 +609,17 @@ export function findSlugChanges(existingBooks, nextBooks) {
             !existingBooks.some((e) => e.slug === n.slug && normalizeKey(e.title) === prevKey),
         )
       : null;
-    if (byTitle) changes.push({ from: prev.slug, to: byTitle.slug });
+    if (byTitle) { changes.push({ from: prev.slug, to: byTitle.slug }); continue; }
+    if (prev.finishedAt) {
+      const prevGroup = unmatchedPrevByTs.get(prev.finishedAt);
+      const nextGroup = unmatchedNextByTs.get(prev.finishedAt);
+      if (prevGroup?.length === 1 && nextGroup?.length === 1) {
+        const candidate = nextGroup[0];
+        if (!recordIsbnsConflict(prev, candidate) && authorsCompatible(prev.author, candidate.author)) {
+          changes.push({ from: prev.slug, to: candidate.slug });
+        }
+      }
+    }
   }
   return changes;
 }
@@ -571,32 +799,8 @@ async function main() {
         String(a.title || "").localeCompare(String(b.title || ""), "en"),
     );
 
-  const existingMatches = new Map();
-  const usedExistingSlugs = new Set();
-  for (let i = 0; i < finishedRaw.length; i += 1) {
-    const rawIsbn = normalizeIsbn(finishedRaw[i].isbn);
-    if (!rawIsbn) continue;
-    const hit = existingBooks.find(
-      (e) =>
-        e?.slug &&
-        !usedExistingSlugs.has(e.slug) &&
-        (normalizeIsbn(e.isbn13) === rawIsbn || normalizeIsbn(e.isbn10) === rawIsbn),
-    );
-    if (hit) {
-      existingMatches.set(i, hit);
-      usedExistingSlugs.add(hit.slug);
-    }
-  }
-  for (let pass = 0; pass < 2; pass += 1) {
-    for (let i = 0; i < finishedRaw.length; i += 1) {
-      if (existingMatches.has(i)) continue;
-      const hit = matchExistingLibraryBook(finishedRaw[i], existingBooks, usedExistingSlugs);
-      if (hit) {
-        existingMatches.set(i, hit);
-        usedExistingSlugs.add(hit.slug);
-      }
-    }
-  }
+  const { matches: existingMatches, usedSlugs: usedExistingSlugs } =
+    matchExistingLibraryBooks(finishedRaw, existingBooks);
 
   const reservedExistingSlugs = new Set(usedExistingSlugs);
   const usedSlugs = new Set();
