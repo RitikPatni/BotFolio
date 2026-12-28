@@ -9,10 +9,18 @@
  *   node scripts/library-refresh.mjs --input <snapshot.json> [--download-covers]
  */
 
+import { createHash } from "node:crypto";
 import { existsSync } from "node:fs";
-import { mkdir, readdir, readFile, writeFile } from "node:fs/promises";
+import { mkdir, readdir, readFile, rm, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 import process from "node:process";
+import { pathToFileURL } from "node:url";
+import {
+  MAX_SNAPSHOT_BYTES,
+  fetchAllowedCoverBuffer,
+  isAllowedCoverUrl,
+  validateSnapshotBytes,
+} from "./lib/library-snapshot.mjs";
 
 const repoRoot = process.cwd();
 const booksDir = path.join(repoRoot, "src", "content", "books");
@@ -21,21 +29,39 @@ const coversDir = path.join(repoRoot, "public", "covers");
 const thumbsDir = path.join(coversDir, "thumb");
 
 const DEVANAGARI_RE = /[\u0900-\u097F]/;
+const MAX_SLUG_LEN = 100;
+const normalizeIsbn = (v) => String(v || "").replace(/-/g, "").trim().toUpperCase();
+
+export function normalizeKey(value) {
+  return String(value || "")
+    .toLowerCase()
+    .replace(/^\(book\)\s*/i, "")
+    .replace(/\s+/g, " ")
+    .replace(/[^\p{L}\p{N}]+/gu, " ")
+    .trim();
+}
 
 /* Books whose snapshot title differs in spelling/script from an existing
    finished markdown slug so established URLs never break. */
-const SNAPSHOT_TITLE_TO_SLUG = new Map([
-  ["fire and blood", "fire-and-blood"],
-  ["knight of the seven kingdom pb international edition", "a-knight-of-the-seven-kingdoms"],
-  ["द ल ल दरब र", "delhi-darbar"],
-  ["दिल्ली दरबार", "delhi-darbar"],
-  ["scion of ikshvaku", "scion-of-ishvaku"],
-  ["agatha christie mystereous affair style paperback jan 01 1951 christie agatha", "the-mysterious-affair-at-styles"],
-  ["the a b c murders a hercule poirot mystery", "the-abc-muders"],
-  ["the casebook of sherlock holmes", "the-case-book-of-sherlock-holmes"],
-  ["absent in spring", "absent-in-the-spring"],
-  ["up 65", "yupi-65"],
-]);
+const SNAPSHOT_TITLE_TO_SLUG = new Map(
+  [
+    ["fire and blood", "fire-and-blood"],
+    ["knight of the seven kingdom pb international edition", "a-knight-of-the-seven-kingdoms"],
+    ["दिल्ली दरबार", "delhi-darbar"],
+    ["scion of ikshvaku", "scion-of-ishvaku"],
+    ["agatha christie mystereous affair style paperback jan 01 1951 christie agatha", "the-mysterious-affair-at-styles"],
+    ["the a b c murders a hercule poirot mystery", "the-abc-muders"],
+    ["the a b c murders", "the-abc-muders"],
+    ["the casebook of sherlock holmes", "the-case-book-of-sherlock-holmes"],
+    ["absent in spring", "absent-in-the-spring"],
+    ["up 65", "yupi-65"],
+    ["up 65 / यूपी 65", "yupi-65"],
+    ["valley of fear", "the-valley-of-fear"],
+    ["humans: a brief history of how we f*cked it all up", "humans"],
+    ["atomic habits: chote badlav, asadharan parinaam", "atomic-habits"],
+    ["chaurasi/चौरासी/84", "chaurasi"],
+  ].map(([title, slug]) => [normalizeKey(title), slug]),
+);
 
 /* Clean display titles for noisy Readwise Books imports. */
 const CLEAN_TITLE_OVERRIDES = new Map([
@@ -130,16 +156,7 @@ const NOISE_DESC_PATTERNS = [
   /^Readwise notes for /i,
 ];
 
-function normalizeKey(value) {
-  return String(value || "")
-    .toLowerCase()
-    .replace(/^\(book\)\s*/i, "")
-    .replace(/\s+/g, " ")
-    .replace(/[^\p{L}\p{N}]+/gu, " ")
-    .trim();
-}
-
-function slugifyTitle(title) {
+export function slugifyTitle(title) {
   const cleaned = String(title || "")
     .replace(/\s+/g, " ")
     .replace(/\([^)]*\)/g, " ")
@@ -155,10 +172,15 @@ function slugifyTitle(title) {
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/^-+|-+$/g, "");
 
-  if (latin) return latin;
+  if (latin) {
+    if (latin.length <= MAX_SLUG_LEN) return latin;
+    const h = createHash("sha256").update(latin).digest("hex").slice(0, 8);
+    return `${latin.slice(0, MAX_SLUG_LEN - 9).replace(/-+$/g, "")}-${h}`;
+  }
   if (cleaned === "प्रेम कबूतर") return "prem-kabootar";
   if (cleaned === "दीवार में एक खिड़की रहती थी") return "deewar-mein-ek-khidki-rehti-thi";
-  return encodeURIComponent(cleaned).toLowerCase().replace(/[^a-z0-9]+/g, "-");
+  const seed = (cleaned || String(title || "")).normalize("NFC");
+  return `book-${createHash("sha256").update(seed).digest("hex").slice(0, 12)}`;
 }
 
 function cleanAuthor(rawAuthor, fallbackAuthor = "") {
@@ -190,7 +212,7 @@ function cleanTitle(rawTitle, slug) {
     .trim();
 }
 
-function cleanDescription(raw) {
+export function cleanDescription(raw) {
   const trimmed = String(raw || "").trim();
   if (!trimmed || NOISE_DESC_PATTERNS.some((p) => p.test(trimmed))) {
     return "";
@@ -270,12 +292,6 @@ function inferLanguage(slug, rawTitle, mdLanguage) {
   return "english";
 }
 
-function isUsableCoverUrl(url) {
-  if (!url || typeof url !== "string") return false;
-  if (url.endsWith("/none-none")) return false;
-  return /^https?:\/\//i.test(url);
-}
-
 async function loadExistingMarkdownBooks() {
   if (!existsSync(booksDir)) return [];
   const files = (await readdir(booksDir)).filter((f) => f.endsWith(".md")).sort();
@@ -303,13 +319,322 @@ async function loadExistingMarkdownBooks() {
   return records;
 }
 
-function matchExistingBook(snapBook, mdBooks) {
-  const key = normalizeKey(snapBook.title);
-  for (const [pattern, slug] of SNAPSHOT_TITLE_TO_SLUG.entries()) {
-    if (key === pattern || key.startsWith(`${pattern} `)) {
-      const hit = mdBooks.find((m) => m.slug === slug);
-      if (hit) return hit;
+function isbnMatches(a, b) {
+  const na = normalizeIsbn(a);
+  const nb = normalizeIsbn(b);
+  if (!na || !nb) return false;
+  if (na === nb) return true;
+  if (na.length === 13 && na.startsWith("978") && nb.length === 10) {
+    return na.slice(3, 12) === nb.slice(0, 9);
+  }
+  if (nb.length === 13 && nb.startsWith("978") && na.length === 10) {
+    return nb.slice(3, 12) === na.slice(0, 9);
+  }
+  return false;
+}
+
+function recordIsbnsConflict(a, b) {
+  const aList = [normalizeIsbn(a?.isbn), normalizeIsbn(a?.isbn13), normalizeIsbn(a?.isbn10)].filter(Boolean);
+  const bList = [normalizeIsbn(b?.isbn), normalizeIsbn(b?.isbn13), normalizeIsbn(b?.isbn10)].filter(Boolean);
+  if (aList.length === 0 || bList.length === 0) return false;
+  return !aList.some((ai) => bList.some((bi) => isbnMatches(ai, bi)));
+}
+
+const DEVA_TRANSLIT_MAP = {
+  "अ": "a", "आ": "a", "इ": "i", "ई": "i", "उ": "u", "ऊ": "u", "ऋ": "ri",
+  "ए": "e", "ऐ": "ai", "ओ": "o", "औ": "au",
+  "ा": "a", "ि": "i", "ी": "i", "ु": "u", "ू": "u", "ृ": "ri",
+  "े": "e", "ै": "ai", "ो": "o", "ौ": "au",
+  "ं": "n", "ँ": "n", "ः": "h", "्": "", "़": "",
+  "क": "k", "ख": "kh", "ग": "g", "घ": "gh", "ङ": "n",
+  "च": "ch", "छ": "chh", "ज": "j", "झ": "jh", "ञ": "n",
+  "ट": "t", "ठ": "th", "ड": "d", "ढ": "dh", "ण": "n",
+  "त": "t", "थ": "th", "द": "d", "ध": "dh", "न": "n",
+  "प": "p", "फ": "ph", "ब": "b", "भ": "bh", "म": "m",
+  "य": "y", "र": "r", "ल": "l", "ळ": "l", "व": "v",
+  "श": "sh", "ष": "sh", "स": "s", "ह": "h",
+  "क़": "q", "ख़": "kh", "ग़": "g", "ज़": "z", "ड़": "d", "ढ़": "dh", "फ़": "f",
+};
+
+function transliterateDevanagari(str) {
+  let out = "";
+  const chars = [...str.normalize("NFC")];
+  for (let i = 0; i < chars.length; i += 1) {
+    const ch = chars[i];
+    const pair = i + 1 < chars.length ? ch + chars[i + 1] : "";
+    if (pair && Object.hasOwn(DEVA_TRANSLIT_MAP, pair)) {
+      out += DEVA_TRANSLIT_MAP[pair];
+      i += 1;
+    } else if (Object.hasOwn(DEVA_TRANSLIT_MAP, ch)) {
+      out += DEVA_TRANSLIT_MAP[ch];
+    } else {
+      out += ch;
     }
+  }
+  return out;
+}
+
+function phoneticAuthorToken(token) {
+  let s = String(token || "");
+  const isDeva = DEVANAGARI_RE.test(s);
+  if (isDeva) s = transliterateDevanagari(s);
+  const ascii = s
+    .normalize("NFKD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]/g, "");
+  if (!ascii) {
+    return isDeva ? "" : token.normalize("NFC").toLowerCase();
+  }
+  const leadVowel = /^[aeiou]/.test(ascii) ? ascii[0] : "";
+  const consonants = ascii
+    .replace(/ph/g, "f")
+    .replace(/sh/g, "s")
+    .replace(/chh|ch/g, "c")
+    .replace(/kh/g, "k")
+    .replace(/gh/g, "g")
+    .replace(/th/g, "t")
+    .replace(/dh/g, "d")
+    .replace(/bh/g, "b")
+    .replace(/jh/g, "j")
+    .replace(/q/g, "k")
+    .replace(/w/g, "v")
+    .replace(/z/g, "j")
+    .replace(/[aeiou]/g, "")
+    .replace(/nh$/g, "ng")
+    .replace(/y$/g, "")
+    .replace(/([a-z])\1+/g, "$1");
+  return `${leadVowel}${consonants}`;
+}
+
+function extractAuthorTokens(rawAuthor) {
+  const s = String(rawAuthor || "").trim();
+  if (!s || /^Format:/i.test(s)) return [];
+  const parts = s
+    .replace(/['\u2019]/g, "")
+    .split(/[^\p{L}\p{N}\p{M}]+/u)
+    .filter(Boolean);
+  const tokens = [];
+  const seen = new Set();
+  for (const part of parts) {
+    const key = phoneticAuthorToken(part);
+    if (!key || seen.has(key)) continue;
+    seen.add(key);
+    tokens.push({ key, rawLen: [...part].length });
+  }
+  return tokens;
+}
+
+export function authorsCompatible(a, b) {
+  const ta = extractAuthorTokens(a);
+  const tb = extractAuthorTokens(b);
+  if (ta.length === 0 || tb.length === 0) return false;
+  const setA = new Set(ta.map((t) => t.key));
+  const setB = new Set(tb.map((t) => t.key));
+  const aInB =
+    ta.every((t) => setB.has(t.key)) &&
+    (ta.length > 1 || tb.length === 1 || ta[0].rawLen >= 3);
+  const bInA =
+    tb.every((t) => setA.has(t.key)) &&
+    (tb.length > 1 || ta.length === 1 || tb[0].rawLen >= 3);
+  return aInB || bInA;
+}
+
+function titleMatchInfo(title) {
+  const key = normalizeKey(title);
+  const stripped = normalizeKey(
+    String(title || "").replace(/\([^)]*\)/g, " ").replace(/\[[^\]]*\]/g, " "),
+  );
+  return {
+    key,
+    stripped,
+    alias: SNAPSHOT_TITLE_TO_SLUG.get(key) ?? SNAPSHOT_TITLE_TO_SLUG.get(stripped) ?? null,
+    slugGuess: slugifyTitle(title),
+  };
+}
+
+export function matchExistingLibraryBooks(finishedRaw, existingBooks) {
+  const matches = new Map();
+  const usedSlugs = new Set();
+  if (!Array.isArray(finishedRaw) || !Array.isArray(existingBooks) || existingBooks.length === 0) {
+    return { matches, usedSlugs };
+  }
+
+  const validExisting = existingBooks.filter((e) => e && e.slug);
+  const snapMeta = finishedRaw.map((snap) => ({
+    snap,
+    isbn: normalizeIsbn(snap?.isbn),
+    ...titleMatchInfo(snap?.title),
+  }));
+
+  const claim = (i, hit) => {
+    if (!hit) return false;
+    matches.set(i, hit);
+    usedSlugs.add(hit.slug);
+    return true;
+  };
+
+  // Pass 1: ISBN across ALL books
+  for (let i = 0; i < snapMeta.length; i += 1) {
+    const { isbn } = snapMeta[i];
+    if (!isbn) continue;
+    const hit = validExisting.find(
+      (e) => !usedSlugs.has(e.slug) && (isbnMatches(isbn, e.isbn13) || isbnMatches(isbn, e.isbn10)),
+    );
+    claim(i, hit);
+  }
+
+  // Pass 2: Exact title across ALL books
+  for (let i = 0; i < snapMeta.length; i += 1) {
+    if (matches.has(i)) continue;
+    const { snap, key, stripped } = snapMeta[i];
+    if (!key && !stripped) continue;
+    const titleMatches = (e) => {
+      const ek = normalizeKey(e.title);
+      return Boolean(ek && (ek === key || (stripped && ek === stripped)));
+    };
+    const hit =
+      validExisting.find((e) => !usedSlugs.has(e.slug) && e.finishedAt === snap.finished_reading_at && titleMatches(e)) ||
+      validExisting.find((e) => !usedSlugs.has(e.slug) && titleMatches(e));
+    claim(i, hit);
+  }
+
+  // Pass 3: Alias across ALL books
+  for (let i = 0; i < snapMeta.length; i += 1) {
+    if (matches.has(i)) continue;
+    const { alias } = snapMeta[i];
+    if (!alias) continue;
+    const hit = validExisting.find((e) => !usedSlugs.has(e.slug) && e.slug === alias);
+    claim(i, hit);
+  }
+
+  // Pass 4: Slug across ALL books
+  for (let i = 0; i < snapMeta.length; i += 1) {
+    if (matches.has(i)) continue;
+    const { slugGuess } = snapMeta[i];
+    if (!slugGuess) continue;
+    const hit = validExisting.find((e) => !usedSlugs.has(e.slug) && e.slug === slugGuess);
+    claim(i, hit);
+  }
+
+  // Pass 5: finishedAt fallback ONLY when exactly 1 unmatched snapshot book and
+  // exactly 1 unmatched existing book share the timestamp, ISBNs don't conflict,
+  // and authors are compatible.
+  const unmatchedSnapByTs = new Map();
+  for (let i = 0; i < snapMeta.length; i += 1) {
+    if (matches.has(i)) continue;
+    const ts = snapMeta[i].snap?.finished_reading_at;
+    if (!ts) continue;
+    const group = unmatchedSnapByTs.get(ts) ?? [];
+    group.push(i);
+    unmatchedSnapByTs.set(ts, group);
+  }
+  const unmatchedExistingByTs = new Map();
+  for (const e of validExisting) {
+    if (usedSlugs.has(e.slug) || !e.finishedAt) continue;
+    const group = unmatchedExistingByTs.get(e.finishedAt) ?? [];
+    group.push(e);
+    unmatchedExistingByTs.set(e.finishedAt, group);
+  }
+  for (const [ts, snapIndices] of unmatchedSnapByTs.entries()) {
+    if (snapIndices.length !== 1) continue;
+    const existingGroup = unmatchedExistingByTs.get(ts);
+    if (!existingGroup || existingGroup.length !== 1) continue;
+    const idx = snapIndices[0];
+    const snap = snapMeta[idx].snap;
+    const candidate = existingGroup[0];
+    if (recordIsbnsConflict(snap, candidate)) continue;
+    if (!authorsCompatible(snap.author, candidate.author)) continue;
+    claim(idx, candidate);
+  }
+
+  return { matches, usedSlugs };
+}
+
+export function matchExistingLibraryBook(snapBook, existingBooks, usedSlugs = new Set()) {
+  if (!Array.isArray(existingBooks) || existingBooks.length === 0) return null;
+  const avail = existingBooks.filter((e) => e && e.slug && !usedSlugs.has(e.slug));
+  const { matches } = matchExistingLibraryBooks([snapBook], avail);
+  return matches.get(0) ?? null;
+}
+
+export function findSlugChanges(existingBooks, nextBooks) {
+  if (!Array.isArray(existingBooks) || existingBooks.length === 0) return [];
+  const existingBySlug = new Map(existingBooks.filter((b) => b?.slug).map((b) => [b.slug, b]));
+  const nextBySlug = new Map(nextBooks.filter((b) => b?.slug).map((b) => [b.slug, b]));
+
+  const unmatchedPrevByTs = new Map();
+  for (const prev of existingBooks) {
+    if (!prev?.slug || nextBySlug.has(prev.slug) || !prev.finishedAt) continue;
+    const group = unmatchedPrevByTs.get(prev.finishedAt) ?? [];
+    group.push(prev);
+    unmatchedPrevByTs.set(prev.finishedAt, group);
+  }
+  const unmatchedNextByTs = new Map();
+  for (const next of nextBooks) {
+    if (!next?.slug || existingBySlug.has(next.slug) || !next.finishedAt) continue;
+    const group = unmatchedNextByTs.get(next.finishedAt) ?? [];
+    group.push(next);
+    unmatchedNextByTs.set(next.finishedAt, group);
+  }
+
+  const changes = [];
+  for (const prev of existingBooks) {
+    if (!prev?.slug) continue;
+    const p13 = normalizeIsbn(prev.isbn13);
+    const p10 = normalizeIsbn(prev.isbn10);
+    const sameIsbn = (n) => {
+      const n13 = normalizeIsbn(n.isbn13);
+      const n10 = normalizeIsbn(n.isbn10);
+      return Boolean(
+        (p13 && (isbnMatches(p13, n13) || isbnMatches(p13, n10))) ||
+        (p10 && (isbnMatches(p10, n10) || isbnMatches(p10, n13))),
+      );
+    };
+    const sameSlug = nextBySlug.get(prev.slug);
+    if (sameSlug) {
+      if ((p13 || p10) && !sameIsbn(sameSlug)) {
+        const moved = nextBooks.find((n) => n.slug !== prev.slug && sameIsbn(n));
+        if (moved) changes.push({ from: prev.slug, to: moved.slug });
+      }
+      continue;
+    }
+    const byIsbn = (p13 || p10) ? nextBooks.find((n) => sameIsbn(n)) : null;
+    if (byIsbn) { changes.push({ from: prev.slug, to: byIsbn.slug }); continue; }
+    const prevKey = normalizeKey(prev.title);
+    const byTitle = prevKey
+      ? nextBooks.find(
+          (n) =>
+            normalizeKey(n.title) === prevKey &&
+            !existingBooks.some((e) => e.slug === n.slug && normalizeKey(e.title) === prevKey),
+        )
+      : null;
+    if (byTitle) { changes.push({ from: prev.slug, to: byTitle.slug }); continue; }
+    if (prev.finishedAt) {
+      const prevGroup = unmatchedPrevByTs.get(prev.finishedAt);
+      const nextGroup = unmatchedNextByTs.get(prev.finishedAt);
+      if (prevGroup?.length === 1 && nextGroup?.length === 1) {
+        const candidate = nextGroup[0];
+        if (!recordIsbnsConflict(prev, candidate) && authorsCompatible(prev.author, candidate.author)) {
+          changes.push({ from: prev.slug, to: candidate.slug });
+        }
+      }
+    }
+  }
+  return changes;
+}
+
+export function matchExistingBook(snapBook, mdBooks) {
+  const key = normalizeKey(snapBook.title);
+  const strippedSnap = normalizeKey(
+    String(snapBook.title || "")
+      .replace(/\([^)]*\)/g, " ")
+      .replace(/\[[^\]]*\]/g, " "),
+  );
+  const aliasSlug = SNAPSHOT_TITLE_TO_SLUG.get(key) ?? SNAPSHOT_TITLE_TO_SLUG.get(strippedSnap);
+  if (aliasSlug) {
+    const hit = mdBooks.find((m) => m.slug === aliasSlug);
+    if (hit) return hit;
   }
   if (snapBook.isbn) {
     const byIsbn = mdBooks.find(
@@ -317,20 +642,27 @@ function matchExistingBook(snapBook, mdBooks) {
     );
     if (byIsbn) return byIsbn;
   }
-  const strippedSnap = normalizeKey(
-    String(snapBook.title || "")
-      .replace(/\([^)]*\)/g, " ")
-      .replace(/\[[^\]]*\]/g, " "),
-  );
   return (
     mdBooks.find((m) => {
       const mk = normalizeKey(m.title);
-      return mk === key || mk === strippedSnap || strippedSnap.includes(mk) || mk.includes(strippedSnap);
+      return mk === key || mk === strippedSnap;
     }) ?? null
   );
 }
 
+export async function cleanOrphanCovers(dir, activeFiles) {
+  if (!existsSync(dir)) return;
+  for (const name of await readdir(dir)) {
+    if (name.endsWith(".webp") && !activeFiles.has(name)) {
+      await rm(path.join(dir, name), { force: true });
+    }
+  }
+}
+
 async function downloadAndOptimizeCover(slug, candidateUrls, sharp) {
+  if (!/^[a-z0-9][a-z0-9-]*$/.test(slug) || Buffer.byteLength(`${slug}.webp`) >= 255) {
+    return { cover: null, thumb: null };
+  }
   const platePath = path.join(coversDir, `${slug}.webp`);
   const thumbPath = path.join(thumbsDir, `${slug}.webp`);
 
@@ -342,17 +674,9 @@ async function downloadAndOptimizeCover(slug, candidateUrls, sharp) {
   }
 
   for (const url of candidateUrls) {
-    if (!isUsableCoverUrl(url)) continue;
+    if (!isAllowedCoverUrl(url)) continue;
     try {
-      const response = await fetch(url, {
-        redirect: "follow",
-        signal: AbortSignal.timeout(15000),
-      });
-      if (!response.ok) continue;
-      const contentType = response.headers.get("content-type") || "";
-      if (!contentType.startsWith("image/") && !contentType.includes("octet-stream")) continue;
-      const buffer = Buffer.from(await response.arrayBuffer());
-      if (buffer.length < 400) continue;
+      const buffer = await fetchAllowedCoverBuffer(url);
 
       await sharp(buffer)
         .resize({ width: 260, withoutEnlargement: true })
@@ -387,15 +711,36 @@ async function main() {
     (inputIdx !== -1 ? args[inputIdx + 1] : null) ||
     process.env.LIBRARY_SNAPSHOT_PATH;
   const downloadCovers = args.includes("--download-covers");
+  const strict = args.includes("--strict");
+  const allowLargeDrop = args.includes("--allow-large-drop");
 
   if (!inputPath) {
     console.error(
-      "Usage: node scripts/library-refresh.mjs --input <snapshot.json> [--download-covers]",
+      "Usage: node scripts/library-refresh.mjs --input <snapshot.json> [--download-covers] [--strict] [--allow-large-drop]",
     );
     process.exit(1);
   }
 
-  const snapshot = JSON.parse(await readFile(inputPath, "utf8"));
+  let existingBooks = [];
+  if (existsSync(outputJsonPath)) {
+    const existing = JSON.parse(await readFile(outputJsonPath, "utf8"));
+    if (Array.isArray(existing.books)) {
+      existingBooks = existing.books;
+    }
+  }
+
+  let snapshot;
+  if (strict) {
+    const fileStat = await stat(inputPath);
+    if (fileStat.size > MAX_SNAPSHOT_BYTES) {
+      throw new Error(`Snapshot exceeds max size (${fileStat.size} > ${MAX_SNAPSHOT_BYTES} bytes)`);
+    }
+    const existingFinishedCount = existingBooks.length > 0 ? existingBooks.length : null;
+    const rawBuf = await readFile(inputPath);
+    snapshot = validateSnapshotBytes(rawBuf, { existingFinishedCount, allowLargeDrop }).snapshot;
+  } else {
+    snapshot = JSON.parse(await readFile(inputPath, "utf8"));
+  }
   const mdBooks = await loadExistingMarkdownBooks();
 
   let sharp = null;
@@ -454,32 +799,43 @@ async function main() {
         String(a.title || "").localeCompare(String(b.title || ""), "en"),
     );
 
+  const { matches: existingMatches, usedSlugs: usedExistingSlugs } =
+    matchExistingLibraryBooks(finishedRaw, existingBooks);
+
+  const reservedExistingSlugs = new Set(usedExistingSlugs);
   const usedSlugs = new Set();
   const matchedMdSlugs = new Set();
   const books = [];
 
-  for (const raw of finishedRaw) {
-    const md = matchExistingBook(raw, mdBooks);
-    let slug = md?.slug || slugifyTitle(raw.title);
-    if (usedSlugs.has(slug)) {
+  for (let i = 0; i < finishedRaw.length; i += 1) {
+    const raw = finishedRaw[i];
+    const existing = existingMatches.get(i) ?? null;
+    const md =
+      (existing && mdBooks.find((m) => m.slug === existing.slug)) ||
+      matchExistingBook(raw, mdBooks);
+    let slug = existing?.slug || md?.slug || slugifyTitle(raw.title);
+    const taken = (candidate) =>
+      usedSlugs.has(candidate) ||
+      (candidate !== existing?.slug && reservedExistingSlugs.has(candidate));
+    if (taken(slug)) {
       let n = 2;
-      while (usedSlugs.has(`${slug}-${n}`)) n += 1;
+      while (taken(`${slug}-${n}`)) n += 1;
       slug = `${slug}-${n}`;
     }
     usedSlugs.add(slug);
     if (md) matchedMdSlugs.add(md.slug);
 
     const title = cleanTitle(raw.title, slug);
-    const author = cleanAuthor(raw.author, md?.author || "");
-    const language = inferLanguage(slug, raw.title, md?.language || "");
+    const author = cleanAuthor(raw.author, md?.author || existing?.author || "");
+    const language = inferLanguage(slug, raw.title, md?.language || existing?.language || "");
 
     let coverPaths = { cover: null, thumb: null };
     if (!BLANK_COVER_SLUGS.has(slug)) {
       const candidateCoverUrls = [];
       // Prefer existing Goodreads/Amazon cover when bookwise URL is absent or broken,
       // and check bookwise URL first when present (valid, higher quality).
-      if (isUsableCoverUrl(raw.cover_url)) candidateCoverUrls.push(raw.cover_url);
-      if (md && isUsableCoverUrl(md.cover)) candidateCoverUrls.push(md.cover);
+      if (isAllowedCoverUrl(raw.cover_url)) candidateCoverUrls.push(raw.cover_url);
+      if (md && isAllowedCoverUrl(md.cover)) candidateCoverUrls.push(md.cover);
 
       coverPaths = {
         cover: existsSync(path.join(coversDir, `${slug}.webp`))
@@ -497,10 +853,12 @@ async function main() {
     const isbn13 =
       (raw.isbn && String(raw.isbn).length === 13 ? String(raw.isbn) : "") ||
       md?.isbn13 ||
+      existing?.isbn13 ||
       "";
     const isbn10 =
       (raw.isbn && String(raw.isbn).length === 10 ? String(raw.isbn) : "") ||
       md?.isbn10 ||
+      existing?.isbn10 ||
       "";
 
     const record = {
@@ -517,16 +875,33 @@ async function main() {
       thumb: coverPaths.thumb,
     };
 
-    if (md?.genres?.length) record.genres = md.genres;
-    if (md?.publishedYear) record.publishedYear = md.publishedYear;
-    if (md?.publisher) record.publisher = md.publisher;
+    const genres = existing?.genres?.length ? existing.genres : md?.genres;
+    const publishedYear = md?.publishedYear || existing?.publishedYear || "";
+    const publisher = md?.publisher || existing?.publisher || "";
+    const openlibraryUrl = md?.openlibraryUrl || existing?.openlibraryUrl || "";
+    const description = existing?.description
+      ? cleanDescription(existing.description)
+      : md?.description || "";
+    const inlineNotes = md?.inlineNotes?.length ? md.inlineNotes : existing?.inlineNotes;
+
+    if (genres?.length) record.genres = genres;
+    if (publishedYear) record.publishedYear = publishedYear;
+    if (publisher) record.publisher = publisher;
     if (isbn13) record.isbn13 = isbn13;
     if (isbn10) record.isbn10 = isbn10;
-    if (md?.openlibraryUrl) record.openlibraryUrl = md.openlibraryUrl;
-    if (md?.description) record.description = md.description;
-    if (md?.inlineNotes?.length) record.inlineNotes = md.inlineNotes;
+    if (openlibraryUrl) record.openlibraryUrl = openlibraryUrl;
+    if (description) record.description = description;
+    if (inlineNotes?.length) record.inlineNotes = inlineNotes;
 
     books.push(record);
+  }
+
+  if (strict) {
+    const slugChanges = findSlugChanges(existingBooks, books);
+    if (slugChanges.length > 0) {
+      const detail = slugChanges.map((c) => `${c.from} -> ${c.to}`).join(", ");
+      throw new Error(`Refusing refresh: still-present book slug(s) would change: ${detail}`);
+    }
   }
 
   const removedBookSlugs = mdBooks
@@ -541,6 +916,17 @@ async function main() {
   };
 
   await writeFile(outputJsonPath, `${JSON.stringify(output, null, 2)}\n`, "utf8");
+
+  const activeCovers = new Set([
+    ...(currentBook?.cover ? [path.basename(currentBook.cover)] : []),
+    ...books.filter((b) => b.cover).map((b) => path.basename(b.cover)),
+  ]);
+  const activeThumbs = new Set([
+    ...(currentBook?.cover ? [path.basename(currentBook.cover)] : []),
+    ...books.filter((b) => b.thumb).map((b) => path.basename(b.thumb)),
+  ]);
+  await cleanOrphanCovers(coversDir, activeCovers);
+  await cleanOrphanCovers(thumbsDir, activeThumbs);
 
   const withCovers = books.filter((b) => b.cover).length;
   const englishCount = books.filter((b) => b.language === "english").length;
@@ -565,7 +951,12 @@ async function main() {
   );
 }
 
-main().catch((err) => {
-  console.error(err);
-  process.exit(1);
-});
+const isEntrypoint =
+  process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href;
+
+if (isEntrypoint) {
+  main().catch((err) => {
+    console.error(err instanceof Error ? err.message : String(err));
+    process.exit(1);
+  });
+}

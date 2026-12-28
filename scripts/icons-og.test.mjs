@@ -161,6 +161,8 @@ test("BaseLayout head links approved icons, manifest, theme-color, and route OG 
   assert.match(html, /<meta\b[^>]*name=["']theme-color["'][^>]*content=["']#11150F["'][^>]*media=["']\(prefers-color-scheme:\s*dark\)["']/i);
   assert.ok(!/favicon-light|favicon-dark|apple-touch-icon-light|site-light\.webmanifest|site-dark\.webmanifest/i.test(html));
 
+  const firstBookSlug = JSON.parse(await readFile(join(rootDir, "src/data/library.json"), "utf8")).books?.[0]?.slug;
+  assert.ok(firstBookSlug, "Expected at least one finished book in src/data/library.json");
   const routeChecks = [
     ["index.html", "/og/home.png"],
     ["library.html", "/og/library.png"],
@@ -168,7 +170,7 @@ test("BaseLayout head links approved icons, manifest, theme-color, and route OG 
     ["blog.html", "/og/notes.png"],
     ["resume.html", "/og/resume.png"],
     ["about.html", "/og/default.png"],
-    ["library/books/baaghi-ballia.html", "/og/library/baaghi-ballia.png"],
+    [`library/books/${firstBookSlug}.html`, `/og/library/${firstBookSlug}.png`],
     [
       "newsletter/you-are-precisely-as-big-as-what-you-love-and.html",
       "/og/newsletter/you-are-precisely-as-big-as-what-you-love-and.png",

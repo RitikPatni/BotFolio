@@ -1,0 +1,97 @@
+name: Library Refresh
+
+on:
+  schedule:
+    - cron: "17 * * * *"
+  workflow_dispatch:
+    inputs:
+      allow_large_drop:
+        description: "Allow finished book count to drop by more than half"
+        type: boolean
+        required: false
+        default: false
+
+permissions:
+  contents: write
+
+concurrency:
+  group: library-refresh
+  cancel-in-progress: false
+
+jobs:
+  refresh:
+    if: github.repository == 'RitikPatni/BotFolio'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          persist-credentials: false
+
+      - name: Download library snapshot
+        id: fetch
+        shell: bash
+        run: |
+          set -euo pipefail
+          SNAP="${RUNNER_TEMP}/library-snapshot.json"
+          CODE=$(curl -sS --max-time 30 --max-filesize 1048576 -o "$SNAP" -w "%{http_code}" \
+            "https://raw.githubusercontent.com/notritikpatni/BotFolio/library-data/library-snapshot.json")
+          [ "$CODE" = "200" ] || { echo "Snapshot download failed (HTTP $CODE)." >&2; exit 1; }
+          echo "path=$SNAP" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22.23.4"
+          cache: npm
+
+      - run: npm ci
+
+      # Note: hiding a book in Readwise removes it from library.json and its covers,
+      # but does not remove hand-written highlight files under src/content/highlights/.
+      - name: Refresh library data and covers
+        id: refresh
+        env:
+          ALLOW_LARGE_DROP: ${{ inputs.allow_large_drop == true }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          PREV="${RUNNER_TEMP}/prev-library.json"
+          cp src/data/library.json "$PREV"
+          FLAGS=(--input "${{ steps.fetch.outputs.path }}" --strict --download-covers)
+          [ "$ALLOW_LARGE_DROP" = "true" ] && FLAGS+=(--allow-large-drop)
+          node scripts/library-refresh.mjs "${FLAGS[@]}"
+          CHANGED=$(node --input-type=module -e '
+            import fs from "node:fs";
+            import { hasMeaningfulLibraryChange } from "./scripts/lib/library-snapshot.mjs";
+            process.stdout.write(String(hasMeaningfulLibraryChange(JSON.parse(fs.readFileSync(process.argv[1], "utf8")), JSON.parse(fs.readFileSync(process.argv[2], "utf8")))));
+          ' "$PREV" src/data/library.json)
+          COVERS=$(git status --porcelain -- public/covers)
+          if [ "$CHANGED" != "true" ] && [ -z "$COVERS" ]; then
+            git checkout -- src/data/library.json
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          echo "changed=true" >> "$GITHUB_OUTPUT"
+
+      - if: steps.refresh.outputs.changed == 'true'
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends poppler-utils
+
+      - if: steps.refresh.outputs.changed == 'true'
+        run: npm run qa:site
+
+      - name: Commit and push
+        if: steps.refresh.outputs.changed == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A src/data/library.json public/covers
+          git diff --cached --quiet && exit 0
+          git commit -m "chore(library): refresh reading data from Readwise"
+          AUTH=$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)
+          GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0="http.https://github.com/.extraheader" \
+            GIT_CONFIG_VALUE_0="AUTHORIZATION: basic ${AUTH}" git push origin HEAD:main

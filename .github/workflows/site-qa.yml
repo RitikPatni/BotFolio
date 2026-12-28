@@ -11,9 +11,16 @@ on:
       - "scripts/resume-pdf.mjs"
       - "scripts/resume-inputs.test.mjs"
       - "scripts/shell.test.mjs"
+      - "astro.config.mjs"
+      - "scripts/library-publish.mjs"
+      - "scripts/library-refresh.mjs"
+      - "scripts/library.test.mjs"
+      - "scripts/library-auto.test.mjs"
+      - "scripts/lib/library-snapshot.mjs"
       - "scripts/lib/resume-inputs.mjs"
       - "package.json"
       - "package-lock.json"
+      - ".github/workflows/library-refresh.yml"
       - ".github/workflows/site-qa.yml"
   push:
     branches: [main]
@@ -26,9 +33,16 @@ on:
       - "scripts/resume-pdf.mjs"
       - "scripts/resume-inputs.test.mjs"
       - "scripts/shell.test.mjs"
+      - "astro.config.mjs"
+      - "scripts/library-publish.mjs"
+      - "scripts/library-refresh.mjs"
+      - "scripts/library.test.mjs"
+      - "scripts/library-auto.test.mjs"
+      - "scripts/lib/library-snapshot.mjs"
       - "scripts/lib/resume-inputs.mjs"
       - "package.json"
       - "package-lock.json"
+      - ".github/workflows/library-refresh.yml"
       - ".github/workflows/site-qa.yml"
 
 jobs:
