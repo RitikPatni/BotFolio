@@ -17,6 +17,8 @@ const RELATIVE_UNITS: ReadonlyArray<readonly [Intl.RelativeTimeFormatUnit, numbe
   ["minute", 60],
 ];
 
+const BLOCK_TAGS = "br, p, div, li, blockquote, pre, h1, h2, h3, h4, h5, h6, tr, td, th, hr";
+
 type Jf2Author = {
   name?: unknown;
   url?: unknown;
@@ -50,6 +52,7 @@ type ParsedReply = {
   excerpt: string;
   timestamp: string | null;
   relativeTime: string | null;
+  epochMs: number | null;
 };
 
 type ParsedMentions = {
@@ -86,6 +89,11 @@ function stripHtml(raw: string): string {
   if (!raw) return "";
   if (typeof DOMParser !== "undefined") {
     const doc = new DOMParser().parseFromString(raw, "text/html");
+    doc.body.querySelectorAll("script, style").forEach((node) => node.remove());
+    doc.body.querySelectorAll(BLOCK_TAGS).forEach((el) => {
+      el.before(" ");
+      el.after(" ");
+    });
     return (doc.body.textContent ?? "").replace(/\s+/g, " ").trim();
   }
   return raw.replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim();
@@ -93,15 +101,17 @@ function stripHtml(raw: string): string {
 
 function extractExcerpt(content: Jf2Content | undefined): string {
   if (!content) return "";
-  let raw = "";
+  let plain = "";
   if (typeof content === "string") {
-    raw = content;
+    plain = content.replace(/\s+/g, " ").trim();
   } else {
-    const text = typeof content.text === "string" ? content.text.trim() : "";
-    const html = typeof content.html === "string" ? content.html.trim() : "";
-    raw = text || html;
+    const text = typeof content.text === "string" ? content.text.replace(/\s+/g, " ").trim() : "";
+    if (text) {
+      plain = text;
+    } else if (typeof content.html === "string" && content.html.trim()) {
+      plain = stripHtml(content.html);
+    }
   }
-  const plain = stripHtml(raw);
   if (plain.length <= MAX_EXCERPT_CHARS) return plain;
   return `${plain.slice(0, MAX_EXCERPT_CHARS - 1).trimEnd()}\u2026`;
 }
@@ -154,7 +164,9 @@ function parseMentions(feed: Jf2Feed): ParsedMentions {
         : typeof item["wm-received"] === "string" && item["wm-received"].trim()
           ? item["wm-received"].trim()
           : null;
-    const relativeTime = rawTime ? formatRelativeTime(rawTime) : null;
+    const parsedMs = rawTime ? Date.parse(rawTime) : Number.NaN;
+    const epochMs = Number.isNaN(parsedMs) ? null : parsedMs;
+    const relativeTime = epochMs !== null && rawTime ? formatRelativeTime(rawTime) : null;
 
     result.replies.push({
       author: authorName,
@@ -162,8 +174,16 @@ function parseMentions(feed: Jf2Feed): ParsedMentions {
       excerpt: extractExcerpt(item.content),
       timestamp: relativeTime ? rawTime : null,
       relativeTime,
+      epochMs,
     });
   }
+
+  result.replies.sort((a, b) => {
+    if (a.epochMs === null && b.epochMs === null) return 0;
+    if (a.epochMs === null) return 1;
+    if (b.epochMs === null) return -1;
+    return b.epochMs - a.epochMs;
+  });
 
   return result;
 }
@@ -256,11 +276,12 @@ function renderMentions(section: HTMLElement, parsed: ParsedMentions): void {
 async function fetchAndRender(section: HTMLElement, signal: AbortSignal): Promise<void> {
   const target = resolveTargetUrl(section);
   if (!target || section.dataset.webmentionsState === target) return;
-  section.dataset.webmentionsState = target;
 
   const url = new URL(WEBMENTION_API);
   url.searchParams.set("target", target);
   url.searchParams.set("per-page", PER_PAGE);
+  url.searchParams.set("sort-by", "published");
+  url.searchParams.set("sort-dir", "down");
 
   let feed: Jf2Feed;
   try {
@@ -278,18 +299,30 @@ async function fetchAndRender(section: HTMLElement, signal: AbortSignal): Promis
   }
 
   if (signal.aborted || !section.isConnected) return;
+  section.dataset.webmentionsState = target;
   renderMentions(section, parseMentions(feed));
 }
 
 let activeController: AbortController | undefined;
+let activeSection: HTMLElement | undefined;
 let bound = false;
 
 function mountWebmentions(): void {
-  activeController?.abort();
-  activeController = undefined;
-
   const section = document.querySelector<HTMLElement>("[data-webmentions]");
-  if (!section) return;
+  if (!section) {
+    activeController?.abort();
+    activeController = undefined;
+    activeSection = undefined;
+    return;
+  }
+
+  // ClientRouter runs component scripts before dispatching astro:page-load on the same element.
+  if (section === activeSection && activeController && !activeController.signal.aborted) {
+    return;
+  }
+
+  activeController?.abort();
+  activeSection = section;
 
   const controller = new AbortController();
   activeController = controller;
@@ -318,5 +351,6 @@ export function bindWebmentions(): void {
   document.addEventListener("astro:before-swap", () => {
     activeController?.abort();
     activeController = undefined;
+    activeSection = undefined;
   });
 }

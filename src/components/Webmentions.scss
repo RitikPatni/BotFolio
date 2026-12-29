@@ -88,7 +88,9 @@
   &__author {
     display: inline-flex;
     align-items: center;
+    justify-content: flex-start;
     min-block-size: var(--spacing-target);
+    min-inline-size: var(--spacing-target);
     font-family: var(--font-mono);
     font-size: 0.875rem;
     font-weight: 500;
@@ -116,6 +118,7 @@
     }
 
     &--plain {
+      min-inline-size: 0;
       text-decoration: none;
     }
   }

@@ -294,6 +294,8 @@ test("Webmentions E2E across 375/768/1280 and light/dark themes", async (t) => {
           const parsedReq = new URL(requestedUrl);
           assert.equal(parsedReq.searchParams.get("target"), EXPECTED_TARGET);
           assert.equal(parsedReq.searchParams.get("per-page"), "50");
+          assert.equal(parsedReq.searchParams.get("sort-by"), "published");
+          assert.equal(parsedReq.searchParams.get("sort-dir"), "down");
 
           const details = await page.evaluate(() => {
             const section = document.querySelector("[data-webmentions]");
@@ -357,16 +359,31 @@ test("Webmentions E2E across 375/768/1280 and light/dark themes", async (t) => {
     }
   });
 
-  await t.test("zero counts hidden, long excerpt truncated to 280 chars, no-JS renders nothing, list page unmounted", async () => {
+  await t.test("ClientRouter navigation, newest-first reply sorting, plain/HTML excerpts, short author tap target, no-JS, and list page", async () => {
     const longText = "a".repeat(320);
+    const now = Date.now();
+    const olderPublished = new Date(now - 9 * 24 * 60 * 60 * 1000).toISOString();
+    const recentReceived = new Date(now - 10 * 60 * 1000).toISOString();
+    const newerPublished = new Date(now - 1 * 24 * 60 * 60 * 1000).toISOString();
+
     const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
     const page = await ctx.newPage();
+    let apiRequests = 0;
+    let apiAborted = 0;
+    page.on("requestfailed", (req) => {
+      if (req.url().startsWith("https://webmention.io/")) {
+        apiAborted += 1;
+      }
+    });
+
     try {
       await page.route("https://analytics.ritikpatni.me/**", (route) => route.abort());
       await page.route("**/api/likes**", (route) => route.abort());
       await page.route("**/api/pageviews**", (route) => route.abort());
-      await page.route("https://webmention.io/api/mentions.jf2**", (route) =>
-        route.fulfill({
+      await page.route("https://webmention.io/api/mentions.jf2**", async (route) => {
+        apiRequests += 1;
+        await new Promise((r) => setTimeout(r, 60));
+        return route.fulfill({
           status: 200,
           contentType: "application/json",
           body: JSON.stringify({
@@ -375,33 +392,78 @@ test("Webmentions E2E across 375/768/1280 and light/dark themes", async (t) => {
               {
                 type: "entry",
                 "wm-property": "in-reply-to",
-                url: "https://bob.example/post",
-                published: new Date(Date.now() - 3 * 60 * 60 * 1000).toISOString(),
-                author: { name: "Bob" },
+                url: "https://older.example/post",
+                published: olderPublished,
+                "wm-received": recentReceived,
+                author: { name: "Older Author" },
+                content: {
+                  html: "<style>.x{color:red}</style><script>window.__xss=1</script><p>First para.</p><p>Second para.</p>",
+                },
+              },
+              {
+                type: "entry",
+                "wm-property": "in-reply-to",
+                url: "https://undated.example/post",
+                author: { name: "Undated Author" },
                 content: { text: longText },
+              },
+              {
+                type: "entry",
+                "wm-property": "in-reply-to",
+                url: "https://jo.example/post",
+                published: newerPublished,
+                author: { name: "Jo" },
+                content: { text: "Great use of <ClientRouter /> and <link> tags." },
               },
             ],
           }),
-        }),
-      );
+        });
+      });
 
-      await page.goto(`${baseUrl}${POST_PATH}`, { waitUntil: "networkidle" });
-      await page.waitForSelector("[data-webmentions]:not([hidden])");
-
-      const single = await page.evaluate(() => ({
-        counts: Array.from(document.querySelectorAll("[data-webmentions-counts] li")).map((li) =>
-          li.textContent.replace(/\s+/g, " ").trim(),
-        ),
-        excerptLen: document.querySelector(".webmentions__excerpt")?.textContent?.length ?? 0,
-      }));
-      assert.deepEqual(single.counts, ["1 Reply"]);
-      assert.equal(single.excerptLen, 280);
-
-      // Blog list page has <head> links, does NOT mount webmentions component
+      // Start on /blog (does not mount Webmentions), then click into post via ClientRouter
       await page.goto(`${baseUrl}/blog`, { waitUntil: "networkidle" });
       await assertHeadLinks(page, "/blog list");
       const listHasMount = await page.evaluate(() => Boolean(document.querySelector("[data-webmentions]")));
       assert.equal(listHasMount, false, "/blog list page must not mount webmentions");
+
+      await page.locator(`a[href="${POST_PATH}"]`).first().click();
+      await page.waitForURL(`**${POST_PATH}`);
+      await page.waitForSelector("[data-webmentions]:not([hidden])");
+
+      assert.equal(apiAborted, 0, "ClientRouter navigation must not abort in-flight webmentions fetch");
+      assert.equal(apiRequests, 1, "ClientRouter navigation should issue a single webmentions fetch");
+
+      const multi = await page.evaluate(() => {
+        const counts = Array.from(document.querySelectorAll("[data-webmentions-counts] li")).map((li) =>
+          li.textContent.replace(/\s+/g, " ").trim(),
+        );
+        const replies = Array.from(document.querySelectorAll(".webmentions__reply")).map((li) => {
+          const author = li.querySelector(".webmentions__author");
+          const rect = author.getBoundingClientRect();
+          return {
+            author: author.textContent.trim(),
+            width: rect.width,
+            height: rect.height,
+            excerpt: li.querySelector(".webmentions__excerpt")?.textContent?.trim() ?? "",
+          };
+        });
+        return { counts, replies, xss: Boolean(window.__xss) };
+      });
+
+      assert.deepEqual(multi.counts, ["3 Replies"]);
+      assert.equal(multi.xss, false, "script tags inside HTML content must never execute");
+      assert.deepEqual(
+        multi.replies.map((r) => r.author),
+        ["Jo", "Older Author", "Undated Author"],
+        "replies must be sorted newest-first with undated entries last",
+      );
+      assert.equal(multi.replies[0].excerpt, "Great use of <ClientRouter /> and <link> tags.");
+      assert.ok(
+        multi.replies[0].width >= 44 && multi.replies[0].height >= 44,
+        `short author link must meet 44x44 tap target, got ${multi.replies[0].width}x${multi.replies[0].height}`,
+      );
+      assert.equal(multi.replies[1].excerpt, "First para. Second para.");
+      assert.equal(multi.replies[2].excerpt.length, 280);
     } finally {
       await ctx.close();
     }
