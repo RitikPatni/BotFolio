@@ -4,6 +4,7 @@ import BaseLayout from "../../layouts/BaseLayout/BaseLayout.astro";
 import FloatingLikeButton from "../../components/FloatingLikeButton.astro";
 import JsonLd from "../../components/JsonLd.astro";
 import SearchMeta from "../../components/search/SearchMeta.astro";
+import Webmentions from "../../components/Webmentions.astro";
 import { getCollection, render } from "astro:content";
 import { readingTimeMinutes } from "../../utils/readingTime";
 import { formatDisplayDate, isLaterUtcDay, isoDate } from "../../utils/date";
@@ -65,6 +66,7 @@ const standardSiteDocUri = documentUri(postSlug, post.data.date);
 const updated = post.data.updated;
 const showUpdated = Boolean(updated && isLaterUtcDay(updated, post.data.date));
 
+const canonicalUrl = new URL(`/blog/${postSlug}`, Astro.site).toString();
 const blogPosting = buildBlogPosting({
   site: Astro.site!,
   path: `/blog/${postSlug}`,
@@ -140,6 +142,8 @@ const blogPosting = buildBlogPosting({
       </script>
 
       <FloatingLikeButton slug={postSlug} title={post.data.title} />
+
+      <Webmentions targetUrl={canonicalUrl} />
 
       <nav class="post-end" aria-label="Back to notes">
         <a class="all-notes-link" href="/blog">
