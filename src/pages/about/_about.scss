@@ -46,15 +46,84 @@
     color: var(--color-text-subtle);
   }
 
-  .about-top__lead {
+  &__lead-group {
+    --about-lead-size: 2.75rem;
+    --about-lead-lh: 1.14;
+    position: relative;
+    container-type: inline-size;
     margin: 0.75rem 0 1.75rem;
+
+    &:has(.name-audio__btn:not([hidden])) {
+      .about-top__name-clause {
+        display: block;
+        margin-block-end: 4rem;
+      }
+
+      .about-top__pronounce {
+        position: absolute;
+        inset-inline-start: 0;
+        inset-block-start: calc(var(--about-lead-size) * var(--about-lead-lh) + 0.625rem);
+      }
+    }
+  }
+
+  .about-top__lead {
+    margin: 0;
     max-inline-size: 62ch;
     font-family: var(--font-serif);
-    font-size: 2.75rem;
+    font-size: var(--about-lead-size);
     font-weight: 400;
-    line-height: 1.14;
+    line-height: var(--about-lead-lh);
     letter-spacing: -0.015em;
     color: var(--color-text);
+    text-wrap: normal;
+  }
+
+  &__keep {
+    white-space: nowrap;
+  }
+
+  &__slot {
+    display: none;
+  }
+
+  &__pronounce:has(.name-audio__btn[hidden]) {
+    display: none;
+  }
+
+  @supports (anchor-name: --about-name-slot) and (left: anchor(left)) {
+    &__lead-group:has(.name-audio__btn:not([hidden])) {
+      .about-top__name-clause {
+        display: inline;
+        margin-block-end: 0;
+      }
+
+      .about-top__slot {
+        display: inline-block;
+        vertical-align: middle;
+        inline-size: min(9.375rem, 100%);
+        block-size: max(calc(var(--spacing-target) + 0.75rem), 2.375rem);
+        margin-inline: 0.5rem 0.25rem;
+        anchor-name: --about-name-slot;
+      }
+
+      .about-top__pronounce {
+        position: absolute;
+        position-anchor: --about-name-slot;
+        inset-block-start: anchor(center);
+        inset-inline-start: anchor(left);
+        max-inline-size: 100%;
+        transform: translateY(-50%);
+      }
+
+      @container (max-width: 21rem) {
+        .about-top__slot {
+          display: block;
+          margin-inline: 0;
+          margin-block: 0.5rem 0.375rem;
+        }
+      }
+    }
   }
 
   .about-top__bio {
@@ -93,6 +162,158 @@
       }
     }
   }
+}
+
+/* Approved "Hear my name" pronunciation button (Doop canvas 8edk1JahyN). */
+.name-audio {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  max-inline-size: 100%;
+  flex: none;
+
+  &:has(> .name-audio__btn[hidden]) {
+    display: none;
+  }
+
+  &__btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: clamp(7px, 0.4375rem, 10px);
+    min-block-size: var(--spacing-target);
+    min-inline-size: var(--spacing-target);
+    max-inline-size: 100%;
+    padding: 0.375rem clamp(12px, 0.75rem, 16px);
+    border: 1px solid var(--color-accent-strong);
+    border-radius: var(--radius-xs);
+    background: transparent;
+    color: var(--color-text);
+    font-family: var(--font-mono);
+    font-size: 0.875rem;
+    font-weight: 500;
+    line-height: 1.15;
+    letter-spacing: 0;
+    white-space: nowrap;
+    cursor: pointer;
+    flex: none;
+    user-select: none;
+    touch-action: manipulation;
+    transition:
+      background-color var(--dur-hover) var(--ease-hover),
+      color var(--dur-hover) var(--ease-hover),
+      border-color var(--dur-hover) var(--ease-hover),
+      transform var(--dur-press) var(--ease-out);
+
+    &[hidden] {
+      display: none;
+    }
+
+    &:focus-visible {
+      outline: 2px solid var(--color-focus);
+      outline-offset: 2px;
+      border-color: var(--color-text);
+    }
+  }
+
+  &__icon {
+    inline-size: clamp(16px, 1rem, 24px);
+    block-size: clamp(16px, 1rem, 24px);
+    flex: none;
+    color: var(--color-accent);
+    transition: color var(--dur-hover) var(--ease-hover);
+
+    &--loading,
+    &--playing,
+    &--error {
+      display: none;
+    }
+  }
+
+  &[data-state="loading"] {
+    .name-audio__btn {
+      background: var(--color-press-bg);
+      border-color: var(--color-accent-strong);
+      cursor: progress;
+    }
+
+    .name-audio__icon--speaker {
+      display: none;
+    }
+
+    .name-audio__icon--loading {
+      display: block;
+    }
+  }
+
+  &[data-state="playing"] {
+    .name-audio__btn {
+      background: var(--color-btn-primary-bg);
+      color: var(--color-btn-primary-fg);
+      border-color: var(--color-btn-primary-bg);
+
+      &:active {
+        background: var(--color-btn-primary-hover);
+        border-color: var(--color-btn-primary-hover);
+      }
+    }
+
+    .name-audio__icon--speaker {
+      display: none;
+    }
+
+    .name-audio__icon--playing {
+      display: block;
+      color: var(--color-btn-primary-fg);
+    }
+  }
+
+  &[data-state="error"] {
+    .name-audio__btn {
+      background: var(--color-press-bg);
+      border: 1px dashed var(--color-text);
+    }
+
+    .name-audio__icon--speaker {
+      display: none;
+    }
+
+    .name-audio__icon--error {
+      display: block;
+    }
+  }
+
+  &:not([data-state="playing"]) .name-audio__btn:active {
+    background: var(--color-press-bg);
+    border-color: var(--color-text);
+  }
+
+  @media (hover: hover) and (pointer: fine) {
+    &:not([data-state="playing"]) .name-audio__btn:hover {
+      background: var(--color-press-bg);
+      border-color: var(--color-text);
+
+      .name-audio__icon {
+        color: var(--color-text);
+      }
+    }
+
+    &[data-state="playing"] .name-audio__btn:hover {
+      background: var(--color-btn-primary-hover);
+      border-color: var(--color-btn-primary-hover);
+    }
+  }
+}
+
+/* Pointer-only press scale on tactile pronunciation button; keyboard and reduced motion stay instant. */
+@media (prefers-reduced-motion: no-preference) {
+  :root:not([data-input-modality="keyboard"]) .name-audio__btn:active {
+    transform: scale(0.97);
+  }
+}
+
+:root[data-input-modality="keyboard"] .name-audio__btn {
+  transition: none;
 }
 
 /* Engraved paper plate framing the untouched headshot with pixel-locked guides. */
@@ -513,11 +734,14 @@
       grid-row: 2;
     }
 
-    .about-top__lead {
-      font-size: 2.375rem;
-      line-height: 1.15;
-      letter-spacing: -0.014em;
+    &__lead-group {
+      --about-lead-size: 2.375rem;
+      --about-lead-lh: 1.15;
       margin: 0.625rem 0 1.75rem;
+    }
+
+    .about-top__lead {
+      letter-spacing: -0.014em;
     }
 
     .about-top__bio {
@@ -602,11 +826,14 @@
       grid-row: auto;
     }
 
-    .about-top__lead {
-      font-size: 1.875rem;
-      line-height: 1.18;
-      letter-spacing: -0.012em;
+    &__lead-group {
+      --about-lead-size: 1.875rem;
+      --about-lead-lh: 1.18;
       margin: 0.625rem 0 1.375rem;
+    }
+
+    .about-top__lead {
+      letter-spacing: -0.012em;
     }
 
     .about-top__bio + .about-top__bio {
@@ -669,8 +896,8 @@
   }
 
   .about-top {
-    .about-top__lead {
-      font-size: 1.75rem;
+    &__lead-group {
+      --about-lead-size: 1.75rem;
     }
 
     .about-top__bio {
@@ -686,11 +913,26 @@
 @media (prefers-reduced-motion: reduce) {
   .about-top__jump,
   .about-site__row,
-  .about-site__arrow {
+  .about-site__arrow,
+  .name-audio__btn,
+  .name-audio__icon {
     transition: none;
   }
 
   .about-site__row:hover .about-site__arrow {
     transform: none;
+  }
+}
+
+@media print {
+  .name-audio,
+  .about-top__pronounce,
+  .about-top__lead-group:has(.name-audio__btn:not([hidden])) .about-top__slot {
+    display: none;
+  }
+
+  .about-top__lead-group:has(.name-audio__btn:not([hidden])) .about-top__name-clause {
+    display: inline;
+    margin-block-end: 0;
   }
 }

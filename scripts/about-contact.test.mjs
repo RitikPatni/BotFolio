@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { existsSync } from "node:fs";
 import { readdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
@@ -277,4 +278,91 @@ test("italic fallback uses italic local faces without duplication, mobile rule r
     "Mobile contact divider must reserve 16px block-size to match approved frames",
   );
   assert.doesNotMatch(allCss, /\.about__card\b/, "Unused .about__card selector must be removed");
+});
+
+const APPROVED_PRONUNCIATION_SHA256 =
+  "86b540831a704bd6cddf39ef6074515111f0a074335892597e312991d4967373";
+
+test("/about ships approved Hear my name control with exact unmodified audio asset and no-JS/a11y/print guards", async () => {
+  const aboutPath = join(distDir, "about.html");
+  const html = await readFile(aboutPath, "utf8");
+  const mainHtml = html.match(/<main\b[^>]*>([\s\S]*?)<\/main>/i)?.[1] ?? "";
+
+  // Source audio file matches approved SHA-256 exactly
+  const sourceAudioBytes = await readFile(join(rootDir, "src/pages/about/_pronunciation.mp3"));
+  const sourceHash = createHash("sha256").update(sourceAudioBytes).digest("hex");
+  assert.equal(
+    sourceHash,
+    APPROVED_PRONUNCIATION_SHA256,
+    "src/pages/about/_pronunciation.mp3 must match the approved SHA-256 exactly",
+  );
+
+  // Native accessible button hidden pre-JS, placed beside name with polite live status
+  const btnMatch = mainHtml.match(/<button\b[^>]*\bdata-name-audio-btn\b[^>]*>[\s\S]*?<\/button>/i);
+  assert.ok(btnMatch, "/about must render the native Hear my name button");
+  assert.match(btnMatch[0], /\btype=["']button["']/i, "Hear my name button must have type='button'");
+  assert.match(btnMatch[0], /\bhidden\b/i, "Hear my name button must be hidden in static HTML for no-JS fallback");
+  assert.match(
+    btnMatch[0],
+    /\baria-label=["']Hear my name: Ritik Patni["']/i,
+    "Hear my name button must expose WCAG 2.5.3 Label-in-Name accessible name",
+  );
+  assert.equal(
+    stripTags(btnMatch[0]),
+    "Hear my name",
+    "Hear my name button visible label must be 'Hear my name'",
+  );
+  assert.doesNotMatch(btnMatch[0], /\baria-pressed=/i, "Hear my name button must not use aria-pressed");
+
+  // Permanently-mounted polite live region
+  assert.match(
+    mainHtml,
+    /<span\b[^>]*\brole=["']status["'][^>]*\baria-live=["']polite["'][^>]*\baria-atomic=["']true["'][^>]*\bdata-name-audio-status\b/i,
+    "/about must mount a polite atomic status live region for pronunciation feedback",
+  );
+
+  // Audio element uses preload="none", no autoplay, and points to exact built asset matching SHA-256
+  const audioMatch = mainHtml.match(/<audio\b[^>]*\bdata-name-audio-el\b[^>]*>/i);
+  assert.ok(audioMatch, "/about must include the pronunciation <audio> element");
+  assert.match(audioMatch[0], /\bpreload=["']none["']/i, "Pronunciation <audio> must set preload='none'");
+  assert.doesNotMatch(audioMatch[0], /\bautoplay\b/i, "Pronunciation <audio> must never autoplay");
+  const audioSrc = audioMatch[0].match(/\bsrc=["']([^"']+)["']/i)?.[1];
+  assert.ok(audioSrc && !/^https?:\/\//i.test(audioSrc) && !audioSrc.startsWith("data:"), `Pronunciation audio src must be a local built asset, got ${audioSrc}`);
+  const builtAudioPath = join(distDir, audioSrc.replace(/^\//, ""));
+  assert.ok(existsSync(builtAudioPath), `Built audio file missing: ${builtAudioPath}`);
+  const builtAudioBytes = await readFile(builtAudioPath);
+  const builtHash = createHash("sha256").update(builtAudioBytes).digest("hex");
+  assert.equal(
+    builtHash,
+    APPROVED_PRONUNCIATION_SHA256,
+    "Built pronunciation audio must match approved SHA-256 byte-for-byte",
+  );
+
+  // Ensure no other mp3/reference voice note exists in dist
+  const astroFiles = await readdir(join(distDir, "_astro"));
+  const mp3Files = astroFiles.filter((f) => f.endsWith(".mp3"));
+  assert.equal(mp3Files.length, 1, `Expected exactly 1 built mp3 asset, found ${mp3Files.join(", ")}`);
+
+  // CSS guards: press scale gated behind prefers-reduced-motion: no-preference, no-JS :has() gating, print hide
+  const astroDir = join(distDir, "_astro");
+  const cssFiles = (await readdir(astroDir)).filter((f) => f.endsWith(".css"));
+  const allCss = (
+    await Promise.all(cssFiles.map((f) => readFile(join(astroDir, f), "utf8")))
+  ).join("\n");
+
+  assert.match(
+    allCss,
+    /@media\s*\(\s*prefers-reduced-motion\s*:\s*no-preference\s*\)\s*\{[^}]*\.name-audio__btn:active\{transform:scale\(\.?97\)/,
+    "Hear my name :active scale must be gated behind prefers-reduced-motion: no-preference",
+  );
+  assert.match(
+    allCss,
+    /@media print\{[^}]*\.name-audio\b/,
+    "Hear my name control must be hidden in print media",
+  );
+  assert.match(
+    allCss,
+    /\.about-top__lead-group:has\(\.name-audio__btn:not\(\[hidden\]\)\)/,
+    "About heading slot must gate on :has(.name-audio__btn:not([hidden])) for no-JS fallback",
+  );
 });
