@@ -1,0 +1,30 @@
+---
+import "./Webmentions.scss";
+
+interface Props {
+  targetUrl?: string;
+}
+
+const { targetUrl } = Astro.props;
+---
+
+<section
+  class="webmentions"
+  aria-labelledby="webmentions-heading"
+  data-webmentions
+  data-webmentions-target={targetUrl}
+  data-pagefind-ignore
+  hidden
+>
+  <div class="webmentions__header">
+    <h2 id="webmentions-heading" class="webmentions__heading">Webmentions</h2>
+    <ul class="webmentions__counts" aria-label="Webmention counts" data-webmentions-counts></ul>
+  </div>
+  <ol class="webmentions__replies" aria-label="Replies" data-webmentions-replies hidden></ol>
+</section>
+
+<script>
+  import { bindWebmentions } from "../utils/webmentions.client";
+
+  bindWebmentions();
+</script>
