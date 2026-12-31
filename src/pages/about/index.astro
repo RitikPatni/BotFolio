@@ -4,6 +4,7 @@ import JsonLd from "../../components/JsonLd.astro";
 import ConnectBand from "../../components/ConnectBand.astro";
 import { buildSiteGraph } from "../../utils/structuredData";
 import headshotUrl from "./_headshot.jpg?url";
+import pronunciationUrl from "./_pronunciation.mp3?url";
 import "./_about.scss";
 
 const ON_THIS_SITE_LINKS = [
@@ -28,9 +29,101 @@ const ON_THIS_SITE_LINKS = [
       <section class="about-top" aria-labelledby="about-heading">
         <div class="about-top__intro">
           <p class="about-top__eyebrow">About</p>
-          <h1 id="about-heading" class="about-top__lead">
-            I'm Ritik Patni, a frontend developer who cares about design, accessibility and speed. I also photograph wildlife.
-          </h1>
+          <div class="about-top__lead-group">
+            <h1 id="about-heading" class="about-top__lead"><span class="about-top__name-clause">I'm Ritik Patni,{" "}</span><span class="about-top__slot" aria-hidden="true"></span><span class="about-top__keep">a frontend</span> developer who cares about design, accessibility and speed. I also photograph wildlife.</h1>
+            <div class="about-top__pronounce">
+              <span class="name-audio" data-name-audio data-state="rest">
+                <button
+                  type="button"
+                  class="name-audio__btn"
+                  data-name-audio-btn
+                  aria-label="Hear my name: Ritik Patni"
+                  hidden
+                >
+                  <svg
+                    class="name-audio__icon name-audio__icon--speaker"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="1.75"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    aria-hidden="true"
+                    focusable="false"
+                  >
+                    <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+                    <path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path>
+                    <path d="M19.07 4.93a10 10 0 0 1 0 14.14"></path>
+                  </svg>
+                  <svg
+                    class="name-audio__icon name-audio__icon--loading"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="1.75"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    aria-hidden="true"
+                    focusable="false"
+                  >
+                    <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+                    <circle cx="16.5" cy="12" r="1"></circle>
+                    <circle cx="20.5" cy="12" r="1"></circle>
+                  </svg>
+                  <svg
+                    class="name-audio__icon name-audio__icon--playing"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="2"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    aria-hidden="true"
+                    focusable="false"
+                  >
+                    <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" fill="currentColor"></polygon>
+                    <path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path>
+                    <path d="M19.07 4.93a10 10 0 0 1 0 14.14"></path>
+                  </svg>
+                  <svg
+                    class="name-audio__icon name-audio__icon--error"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="1.75"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    aria-hidden="true"
+                    focusable="false"
+                  >
+                    <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+                    <line x1="22" y1="9" x2="16" y2="15"></line>
+                    <line x1="16" y1="9" x2="22" y2="15"></line>
+                  </svg>
+                  <span class="name-audio__label" data-name-audio-label>Hear my name</span>
+                </button>
+                <audio data-name-audio-el preload="none" src={pronunciationUrl}></audio>
+                <span
+                  class="visually-hidden"
+                  role="status"
+                  aria-live="polite"
+                  aria-atomic="true"
+                  data-name-audio-status
+                ></span>
+              </span>
+            </div>
+          </div>
+          {/* Reveal pronunciation control synchronously before first paint so JS visitors
+              see zero CLS while no-JS visitors never get an inert button. */}
+          <script is:inline data-astro-rerun>
+            (() => {
+              document
+                .querySelectorAll("[data-name-audio-btn][hidden]")
+                .forEach((button) => {
+                  button.hidden = false;
+                });
+            })();
+          </script>
         </div>
 
         <figure class="headshot-plate">
@@ -103,4 +196,374 @@ const ON_THIS_SITE_LINKS = [
 
     <ConnectBand variant="about" />
   </div>
+
+  <script>
+    type NameAudioWindow = Window & {
+      __rpNameAudioBound?: boolean;
+    };
+
+    type AudioState = {
+      requestId: number;
+      startedId: number;
+      failedId: number;
+      loadingShownAt: number;
+      pendingAfterHold: "playing" | "rest" | null;
+      loadingDelayTimer: number | undefined;
+      loadingHoldTimer: number | undefined;
+      errorResetTimer: number | undefined;
+    };
+
+    const DEFAULT_LABEL = "Hear my name";
+    const DEFAULT_ARIA_LABEL = "Hear my name: Ritik Patni";
+    const ERROR_LABEL = "Audio failed";
+    const ERROR_ARIA_LABEL = "Audio failed, Hear my name: Ritik Patni";
+    const LOADING_STATUS = "Loading pronunciation of Ritik Patni.";
+    const PLAYING_STATUS = "Playing pronunciation of Ritik Patni.";
+    const ERROR_STATUS = "Audio failed. Activate to try again.";
+    const LOADING_DELAY_MS = 150;
+    const LOADING_MIN_HOLD_MS = 300;
+    const ERROR_RESET_MS = 3000;
+
+    const states = new WeakMap<HTMLElement, AudioState>();
+    const boundAudioEls = new WeakSet<HTMLAudioElement>();
+
+    const getState = (root: HTMLElement): AudioState => {
+      let state = states.get(root);
+      if (!state) {
+        state = {
+          requestId: 0,
+          startedId: 0,
+          failedId: 0,
+          loadingShownAt: 0,
+          pendingAfterHold: null,
+          loadingDelayTimer: undefined,
+          loadingHoldTimer: undefined,
+          errorResetTimer: undefined,
+        };
+        states.set(root, state);
+      }
+      return state;
+    };
+
+    const clearTimers = (state: AudioState) => {
+      if (state.loadingDelayTimer !== undefined) {
+        window.clearTimeout(state.loadingDelayTimer);
+        state.loadingDelayTimer = undefined;
+      }
+      if (state.loadingHoldTimer !== undefined) {
+        window.clearTimeout(state.loadingHoldTimer);
+        state.loadingHoldTimer = undefined;
+      }
+      if (state.errorResetTimer !== undefined) {
+        window.clearTimeout(state.errorResetTimer);
+        state.errorResetTimer = undefined;
+      }
+    };
+
+    const announce = (
+      root: HTMLElement,
+      status: HTMLElement | null,
+      reqId: number,
+      message: string,
+    ) => {
+      if (!status) {
+        return;
+      }
+      if (!message) {
+        status.textContent = "";
+        return;
+      }
+      if (status.textContent === message) {
+        status.textContent = "";
+        window.requestAnimationFrame(() => {
+          if (status.isConnected && getState(root).requestId === reqId) {
+            status.textContent = message;
+          }
+        });
+      } else {
+        status.textContent = message;
+      }
+    };
+
+    const applyRest = (root: HTMLElement) => {
+      const button = root.querySelector<HTMLButtonElement>("[data-name-audio-btn]");
+      const label = root.querySelector<HTMLElement>("[data-name-audio-label]");
+      const status = root.querySelector<HTMLElement>("[data-name-audio-status]");
+      root.dataset.state = "rest";
+      if (button) {
+        button.removeAttribute("aria-busy");
+        button.setAttribute("aria-label", DEFAULT_ARIA_LABEL);
+      }
+      if (label) {
+        label.textContent = DEFAULT_LABEL;
+      }
+      if (status) {
+        status.textContent = "";
+      }
+    };
+
+    const applyPlaying = (root: HTMLElement, reqId: number) => {
+      const button = root.querySelector<HTMLButtonElement>("[data-name-audio-btn]");
+      const label = root.querySelector<HTMLElement>("[data-name-audio-label]");
+      const status = root.querySelector<HTMLElement>("[data-name-audio-status]");
+      root.dataset.state = "playing";
+      if (button) {
+        button.removeAttribute("aria-busy");
+        button.setAttribute("aria-label", DEFAULT_ARIA_LABEL);
+      }
+      if (label) {
+        label.textContent = DEFAULT_LABEL;
+      }
+      announce(root, status, reqId, PLAYING_STATUS);
+    };
+
+    const applyError = (root: HTMLElement, reqId: number) => {
+      const state = getState(root);
+      if (state.requestId !== reqId || state.failedId === reqId) {
+        return;
+      }
+      state.failedId = reqId;
+      clearTimers(state);
+      state.loadingShownAt = 0;
+      state.pendingAfterHold = null;
+
+      const button = root.querySelector<HTMLButtonElement>("[data-name-audio-btn]");
+      const label = root.querySelector<HTMLElement>("[data-name-audio-label]");
+      const status = root.querySelector<HTMLElement>("[data-name-audio-status]");
+      root.dataset.state = "error";
+      if (button) {
+        button.removeAttribute("aria-busy");
+        button.setAttribute("aria-label", ERROR_ARIA_LABEL);
+      }
+      if (label) {
+        label.textContent = ERROR_LABEL;
+      }
+      announce(root, status, reqId, ERROR_STATUS);
+
+      state.errorResetTimer = window.setTimeout(() => {
+        state.errorResetTimer = undefined;
+        if (!root.isConnected || state.requestId !== reqId) {
+          return;
+        }
+        applyRest(root);
+      }, ERROR_RESET_MS);
+    };
+
+    const handlePlaybackStarted = (root: HTMLElement, reqId: number) => {
+      const state = getState(root);
+      if (state.requestId !== reqId || state.startedId === reqId) {
+        return;
+      }
+      state.startedId = reqId;
+      if (state.loadingDelayTimer !== undefined) {
+        window.clearTimeout(state.loadingDelayTimer);
+        state.loadingDelayTimer = undefined;
+      }
+
+      if (state.loadingShownAt > 0) {
+        const remaining = Math.max(
+          0,
+          LOADING_MIN_HOLD_MS - (Date.now() - state.loadingShownAt),
+        );
+        if (remaining > 0) {
+          state.pendingAfterHold = "playing";
+          state.loadingHoldTimer = window.setTimeout(() => {
+            state.loadingHoldTimer = undefined;
+            state.loadingShownAt = 0;
+            if (!root.isConnected || state.requestId !== reqId) {
+              return;
+            }
+            const next = state.pendingAfterHold;
+            state.pendingAfterHold = null;
+            if (next === "playing") {
+              applyPlaying(root, reqId);
+            } else {
+              applyRest(root);
+            }
+          }, remaining);
+          return;
+        }
+        state.loadingShownAt = 0;
+      }
+
+      applyPlaying(root, reqId);
+    };
+
+    const handlePlaybackEnded = (root: HTMLElement) => {
+      const state = getState(root);
+      if (state.loadingDelayTimer !== undefined) {
+        window.clearTimeout(state.loadingDelayTimer);
+        state.loadingDelayTimer = undefined;
+      }
+      if (state.loadingHoldTimer !== undefined) {
+        state.pendingAfterHold = "rest";
+        return;
+      }
+      state.loadingShownAt = 0;
+      applyRest(root);
+    };
+
+    const resetRoot = (root: HTMLElement) => {
+      const state = getState(root);
+      state.requestId += 1;
+      clearTimers(state);
+      state.loadingShownAt = 0;
+      state.pendingAfterHold = null;
+      const audio = root.querySelector<HTMLAudioElement>("[data-name-audio-el]");
+      if (audio) {
+        audio.pause();
+        try {
+          if (audio.readyState > 0) {
+            audio.currentTime = 0;
+          }
+        } catch {
+          // Ignore seek errors on unloaded media elements.
+        }
+      }
+      applyRest(root);
+    };
+
+    const attachAudioListeners = (root: HTMLElement) => {
+      const audio = root.querySelector<HTMLAudioElement>("[data-name-audio-el]");
+      if (!audio || boundAudioEls.has(audio)) {
+        return;
+      }
+      boundAudioEls.add(audio);
+
+      audio.addEventListener("playing", () => {
+        const state = getState(root);
+        if (state.requestId > 0) {
+          handlePlaybackStarted(root, state.requestId);
+        }
+      });
+
+      audio.addEventListener("ended", () => {
+        handlePlaybackEnded(root);
+      });
+
+      audio.addEventListener("error", () => {
+        const state = getState(root);
+        if (state.requestId > 0) {
+          applyError(root, state.requestId);
+        }
+      });
+    };
+
+    const syncNameAudioControls = () => {
+      document.querySelectorAll<HTMLElement>("[data-name-audio]").forEach((root) => {
+        const button = root.querySelector<HTMLButtonElement>("[data-name-audio-btn]");
+        if (button) {
+          button.hidden = false;
+        }
+        attachAudioListeners(root);
+      });
+    };
+
+    const playNameAudio = async (root: HTMLElement) => {
+      const button = root.querySelector<HTMLButtonElement>("[data-name-audio-btn]");
+      const label = root.querySelector<HTMLElement>("[data-name-audio-label]");
+      const status = root.querySelector<HTMLElement>("[data-name-audio-status]");
+      const audio = root.querySelector<HTMLAudioElement>("[data-name-audio-el]");
+      if (!button || !audio) {
+        return;
+      }
+
+      attachAudioListeners(root);
+      const state = getState(root);
+      const reqId = state.requestId + 1;
+      state.requestId = reqId;
+      clearTimers(state);
+      state.loadingShownAt = 0;
+      state.pendingAfterHold = null;
+
+      if (root.dataset.state === "error") {
+        root.dataset.state = "rest";
+        button.setAttribute("aria-label", DEFAULT_ARIA_LABEL);
+        if (label) {
+          label.textContent = DEFAULT_LABEL;
+        }
+      }
+
+      if (!audio.paused) {
+        audio.pause();
+      }
+      if (audio.error) {
+        audio.load();
+      } else {
+        try {
+          if (audio.readyState > 0) {
+            audio.currentTime = 0;
+          }
+        } catch {
+          // Ignore seek errors on unloaded media elements.
+        }
+      }
+
+      state.loadingDelayTimer = window.setTimeout(() => {
+        state.loadingDelayTimer = undefined;
+        if (!root.isConnected || state.requestId !== reqId || state.startedId === reqId) {
+          return;
+        }
+        state.loadingShownAt = Date.now();
+        root.dataset.state = "loading";
+        button.setAttribute("aria-busy", "true");
+        button.setAttribute("aria-label", DEFAULT_ARIA_LABEL);
+        if (label) {
+          label.textContent = DEFAULT_LABEL;
+        }
+        announce(root, status, reqId, LOADING_STATUS);
+      }, LOADING_DELAY_MS);
+
+      try {
+        const playPromise = audio.play();
+        if (playPromise !== undefined) {
+          await playPromise;
+        }
+        if (root.isConnected && state.requestId === reqId && !audio.paused) {
+          handlePlaybackStarted(root, reqId);
+        }
+      } catch (err) {
+        if (!root.isConnected || state.requestId !== reqId) {
+          return;
+        }
+        if (err instanceof DOMException && err.name === "AbortError") {
+          return;
+        }
+        applyError(root, reqId);
+      }
+    };
+
+    const bindNameAudio = () => {
+      syncNameAudioControls();
+
+      const win = window as NameAudioWindow;
+      if (win.__rpNameAudioBound) {
+        return;
+      }
+      win.__rpNameAudioBound = true;
+
+      document.addEventListener("astro:page-load", syncNameAudioControls);
+      document.addEventListener("astro:before-swap", () => {
+        document.querySelectorAll<HTMLElement>("[data-name-audio]").forEach(resetRoot);
+      });
+
+      document.addEventListener("click", (event) => {
+        const target = event.target;
+        const button =
+          target instanceof Element
+            ? target.closest<HTMLButtonElement>("[data-name-audio-btn]")
+            : null;
+        if (!button) {
+          return;
+        }
+        const root = button.closest<HTMLElement>("[data-name-audio]");
+        if (!root) {
+          return;
+        }
+        void playNameAudio(root);
+      });
+    };
+
+    bindNameAudio();
+  </script>
 </BaseLayout>
