@@ -343,7 +343,23 @@ test("/about ships approved Hear my name control with exact unmodified audio ass
   const mp3Files = astroFiles.filter((f) => f.endsWith(".mp3"));
   assert.equal(mp3Files.length, 1, `Expected exactly 1 built mp3 asset, found ${mp3Files.join(", ")}`);
 
-  // CSS guards: press scale gated behind prefers-reduced-motion: no-preference, no-JS :has() gating, print hide
+  // Inline heading text must keep whitespace after "Patni," without relying on tag-boundary replacement
+  const h1Match = mainHtml.match(/<h1\b[^>]*\bid=["']about-heading["'][^>]*>([\s\S]*?)<\/h1>/i);
+  assert.ok(h1Match, "/about must render <h1 id='about-heading'>");
+  const inlineHeadingText = h1Match[1]
+    .replace(/<span\b[^>]*\baria-hidden=["']true["'][^>]*>[\s\S]*?<\/span>/gi, "")
+    .replace(/<[^>]+>/g, "")
+    .replace(/&rsquo;|&#39;/g, "'")
+    .replace(/\s+/g, " ")
+    .trim();
+  assert.equal(
+    inlineHeadingText,
+    "I'm Ritik Patni, a frontend developer who cares about design, accessibility and speed. I also photograph wildlife.",
+    "/about <h1> inline text must preserve the space after 'Patni,' when tags are stripped directly",
+  );
+
+  // CSS guards: press scale gated behind prefers-reduced-motion: no-preference, no-JS :has() gating, print hide,
+  // non-anchor 200% zoom fallback container guard, and em-based anchor slot stacking container query
   const astroDir = join(distDir, "_astro");
   const cssFiles = (await readdir(astroDir)).filter((f) => f.endsWith(".css"));
   const allCss = (
@@ -364,5 +380,15 @@ test("/about ships approved Hear my name control with exact unmodified audio ass
     allCss,
     /\.about-top__lead-group:has\(\.name-audio__btn:not\(\[hidden\]\)\)/,
     "About heading slot must gate on :has(.name-audio__btn:not([hidden])) for no-JS fallback",
+  );
+  assert.match(
+    allCss,
+    /@container\s*\(\s*(?:max-width\s*:\s*10\.75em|width\s*<=\s*10\.75em)\s*\)\s*\{[\s\S]*?\.about-top__name-clause\{[^}]*max-inline-size\s*:\s*8ch[\s\S]*?\.about-top__pronounce\{[^}]*inset-block-start\s*:\s*calc\(\s*2\s*\*\s*var\(--about-lead-size\)\s*\*\s*var\(--about-lead-lh\)\s*\+\s*0?\.625rem\s*\)/,
+    "Non-anchor fallback must include @container (max-width: 10.75em) 2-line offset guard for 200% text zoom",
+  );
+  assert.match(
+    allCss,
+    /@container\s*\(\s*(?:max-width\s*:\s*21em|width\s*<=\s*21em)\s*\)\s*\{[^}]*\.about-top__slot\{[^}]*display\s*:\s*block/,
+    "Anchor-positioned slot must stack using @container (max-width: 21em)",
   );
 });
